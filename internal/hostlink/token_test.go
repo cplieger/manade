@@ -62,7 +62,7 @@ func TestParseTokenRefusals(t *testing.T) {
 		"bad name":        payload(`{"name":"NAS","address":"192.0.2.1:1","ca":"` + b32 + `","secret":"` + b32 + `"}`),
 		"no address":      payload(`{"name":"nas","address":"","ca":"` + b32 + `","secret":"` + b32 + `"}`),
 		"address no port": payload(`{"name":"nas","address":"192.0.2.1","ca":"` + b32 + `","secret":"` + b32 + `"}`),
-		"address a name":  payload(`{"name":"nas","address":"cp.example:7464","ca":"` + b32 + `","secret":"` + b32 + `"}`),
+		"address half":    payload(`{"name":"nas","address":"cp.example","ca":"` + b32 + `","secret":"` + b32 + `"}`),
 		"short ca":        payload(`{"name":"nas","address":"192.0.2.1:1","ca":"` + b31 + `","secret":"` + b32 + `"}`),
 		"short secret":    payload(`{"name":"nas","address":"192.0.2.1:1","ca":"` + b32 + `","secret":"` + b31 + `"}`),
 		"no secret":       payload(`{"name":"nas","address":"192.0.2.1:1","ca":"` + b32 + `"}`),

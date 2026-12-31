@@ -171,7 +171,7 @@ func Run(ctx context.Context, self *config.Self, opts *Options) error {
 	s := newSupervisor(&named, opts, sectionPath, systemSeams(&named, opts.Log))
 	s.link = l
 	s.seams.Dials = l.dials
-	l.changed = s.dialsChanged
+	l.changed, l.lookup = s.dialsChanged, lookupControlPlane(s.seams.readOriginal)
 	return s.runLinked(ctx, l.targets)
 }
 

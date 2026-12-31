@@ -55,7 +55,7 @@ type Self struct {
 	LogLevelInvalid bool
 }
 
-// ControlPlaneAddr is where a host dials: Addr, ip:port, or Socket, a
+// ControlPlaneAddr is where a host dials: Addr, ip:port or name:port, or Socket, a
 // unix socket's path; one of them when set.
 type ControlPlaneAddr struct {
 	Addr, Socket string
@@ -141,7 +141,7 @@ func (s *Self) readJoinToken() error {
 	return nil
 }
 
-// parseControlPlane reads CONTROL_PLANE: an IP literal and port, or
+// parseControlPlane reads CONTROL_PLANE: an IP literal or a name, and a port, or
 // unix:// and an absolute, clean path. The error quotes nothing of raw.
 func parseControlPlane(raw string) (ControlPlaneAddr, error) {
 	if raw == "" {
@@ -154,7 +154,7 @@ func parseControlPlane(raw string) (ControlPlaneAddr, error) {
 	} else if CheckDialAddress(raw) == nil {
 		return ControlPlaneAddr{Addr: raw}, nil
 	}
-	return ControlPlaneAddr{}, errors.New("want ip:port or unix://path, not a host name")
+	return ControlPlaneAddr{}, errors.New("want ip:port, name:port or unix://path")
 }
 
 // readRegistryAuth reads REGISTRY_AUTH or REGISTRY_AUTH_FILE,

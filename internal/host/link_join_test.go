@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/core/keylock"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/settings"
@@ -300,5 +302,78 @@ func TestAThrottledJoinWaitsAsAsked(t *testing.T) {
 	}
 	if p := l.status().Problem; !strings.Contains(p, "asks this host to wait") {
 		t.Errorf("problem = %q, want the wait the control plane asked for", p)
+	}
+}
+
+// A machine joins by the control plane's name. It dials no address of it that its rules do
+// not hold yet, tries the next one where one does not answer, keeps the name and not the
+// number, and follows it to another number.
+func TestAMachineFollowsTheControlPlanesName(t *testing.T) {
+	cp := newControlPlane(t)
+	_, port, _ := net.SplitHostPort(cp.addr)
+	name := "cp.example:" + port
+	l := linkOf(t, selfWith(t, "", cp.token(t, "nas", name), ""), nil)
+	var mu sync.Mutex
+	answer, dialled := []string{"127.0.0.9", "127.0.0.2"}, map[string]bool{}
+	l.lookup = func(_ context.Context, asked string) (found []netip.Addr, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if asked != "cp.example" {
+			t.Errorf("asked for %q", asked)
+		}
+		for _, a := range answer {
+			found = append(found, netip.MustParseAddr(a))
+		}
+		return found, nil
+	}
+	var held egress.Dials
+	l.changed = func() {
+		d, _ := l.dials()
+		mu.Lock()
+		defer mu.Unlock()
+		held = d
+	}
+	up := runLinkWith(t, l, func(ctx context.Context, addr string) (net.Conn, error) {
+		ap := netip.MustParseAddrPort(addr)
+		mu.Lock()
+		dialled[ap.Addr().String()] = true
+		text := held.Newest + " " + held.LastGood + " " + held.Join
+		mu.Unlock()
+		if !strings.Contains(text+" ", " "+ap.Addr().String()+" ") {
+			t.Errorf("%s is dialled while the rules hold %+v", addr, text)
+		}
+		if ap.Addr().String() == "127.0.0.2" {
+			return nil, errors.New("nobody there")
+		}
+		return plainDial(ctx, netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), ap.Port()).String())
+	})
+	waitFor(t, "the machine to connect", func() bool { return up.State().Connected() })
+	id, _ := identityAt(t, l.path)
+	if id.Newest != name || id.LastGood != name {
+		t.Errorf("it keeps %s and %s, want the name", id.Newest, id.LastGood)
+	}
+	mu.Lock()
+	if !dialled["127.0.0.2"] {
+		t.Error("the address where nobody answers was not tried first")
+	}
+	answer = []string{"127.0.0.5"}
+	mu.Unlock()
+	cp.srv.CloseHost("nas")
+	waitFor(t, "the machine to connect at the other number", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return dialled["127.0.0.5"] && up.State().Connected()
+	})
+}
+
+func TestAControlPlanesNameThatNobodyKnows(t *testing.T) {
+	l := linkOf(t, selfWith(t, "", "", ""), nil)
+	l.dial = func(context.Context, string) (net.Conn, error) {
+		t.Error("it dials")
+		return nil, errors.New("no")
+	}
+	l.lookup = func(context.Context, string) ([]netip.Addr, error) { return nil, nil }
+	if _, err := l.connect(t.Context(), "cp.example:7464"); err == nil || !strings.Contains(err.Error(), "looking up the control plane's name") {
+		t.Errorf("%v, want the lookup named", err)
 	}
 }

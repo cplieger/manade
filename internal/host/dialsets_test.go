@@ -97,10 +97,24 @@ func TestTheExceptionSetsAreFilled(t *testing.T) {
 			t.Errorf("control plane = %+v", cp)
 		}
 	})
-	t.Run("aNameLeavesItsSetsEmpty", func(t *testing.T) {
+	t.Run("aNameHasWhatItsLookupFound", func(t *testing.T) {
 		f, n := netOf(t, section(), egress.Dials{Newest: "10.0.0.2:7464", LastGood: "cp.lan:7464"})
-		if cp := n.controlPlane(); len(cp.LastGood.Addrs) != 0 || cp.LastGood.Port != 0 || len(cp.Newest.Addrs) != 1 {
-			t.Errorf("control plane = %+v, want the name's sets empty", cp)
+		if cp := n.controlPlane(); len(cp.LastGood.Addrs) != 0 || cp.LastGood.Port != 7464 || len(cp.Newest.Addrs) != 1 || !slices.Equal(cp.Resolvers, n.Original.Addrs) || len(cp.Resolvers) == 0 {
+			t.Errorf("control plane = %+v, want the name's sets empty before its first lookup, and the way to the container's resolvers %v", cp, n.Original.Addrs)
+		}
+		hash := n.policyHash(section())
+		for _, found := range []string{"10.0.0.8", "10.0.0.9"} {
+			if err := n.setDials(t.Context(), egress.Dials{Newest: "10.0.0.2:7464", LastGood: egress.Dial("cp.lan:7464", []netip.Addr{netip.MustParseAddr(found)})}, true); err != nil {
+				t.Fatal(err)
+			}
+			if last := f.kernel.set("manade-cplast4"); !slices.Equal(last, []string{found}) {
+				t.Errorf("manade-cplast4 = %q, want exactly %s", last, found)
+			}
+			if now := n.policyHash(section()); now == hash || n.narrowedFrom(section()) != "" {
+				t.Error("another address of the name keeps the proof of the one before")
+			} else {
+				hash = now
+			}
 		}
 		if l := dialLookups(f); len(l) != 0 {
 			t.Errorf("lookups = %q, want none for a dial target", l)

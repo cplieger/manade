@@ -236,7 +236,7 @@ func bring(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*ho
 	n.dial.Store(&dialState{})
 	if p.Dials != nil {
 		if d, enrolled := p.Dials(); enrolled {
-			n.dial.Store(n.literalDials(d))
+			n.dial.Store(n.dialing(d))
 		}
 	}
 	n.keep6 = !h.Egress.Open && !h.Egress.IPv6 && n.dial.Load().needs6()
@@ -282,8 +282,7 @@ type netFacts struct {
 	read6 bool
 }
 
-// dialAddrs answers the IP literals an enrolled host dials its control
-// plane at.
+// dialAddrs answers the addresses an enrolled host dials its control plane at.
 func dialAddrs(p *seams) []netip.Addr {
 	if p.Dials == nil {
 		return nil
@@ -294,8 +293,8 @@ func dialAddrs(p *seams) []netip.Addr {
 	}
 	var out []netip.Addr
 	for _, a := range []string{d.Newest, d.LastGood, d.Join} {
-		if ap, err := netip.ParseAddrPort(a); err == nil {
-			out = append(out, ap.Addr().Unmap())
+		if t, _, ok := egress.ParseDial(a); ok {
+			out = append(out, t.Addrs...)
 		}
 	}
 	return out

@@ -189,7 +189,7 @@ func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (JoinToken, er
 func checkAddress(addr string) error {
 	unusable := func(msg string) error { return &httpwire.Error{Code: codes.HostAddressUnusable, Message: msg} }
 	if addr == "" {
-		return unusable("installation.host_address is empty: set it to the control plane's IP and host listener port, which a host on another machine dials")
+		return unusable("installation.host_address is empty: set it to the control plane's address or name and the port of its host listener, which a host on another machine dials")
 	}
 	if err := config.CheckDialAddress(addr); err != nil {
 		return unusable("installation.host_address is not an address a host dials: " + err.Error())

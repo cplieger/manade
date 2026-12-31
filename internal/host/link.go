@@ -15,6 +15,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -149,7 +151,9 @@ type link struct {
 	// dial opens a TCP connection to addr, the supervisor's marked dialer
 	// in production; read under mu.
 	dial func(ctx context.Context, addr string) (net.Conn, error)
-	up   *hostlink.Uplink
+	// lookup finds the addresses of a control plane's name; set before run.
+	lookup func(ctx context.Context, name string) ([]netip.Addr, error)
+	up     *hostlink.Uplink
 	// changed is told, outside mu, of each change of dials' answer; set
 	// before run, nil in tests.
 	changed func()
@@ -163,8 +167,10 @@ type link struct {
 	// joinProblem is an enrolment's refusal or failed answer, kept until a
 	// later identity write succeeds; joinWait is its last unanswered try.
 	joinProblem, joinWait string
-	renewAt               time.Time
-	d                     decision
+	// found holds, by name:port, the addresses that the last lookup found, in order.
+	found   map[string][]netip.Addr
+	renewAt time.Time
+	d       decision
 	// mu guards every field below up and serialises the identity file's
 	// writes.
 	mu sync.Mutex
@@ -177,7 +183,7 @@ func newLink(ctx context.Context, self *config.Self, path string, log *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	l := &link{self: self, path: path, log: cmp.Or(log, slog.Default()), now: time.Now, rearm: make(chan struct{}, 1)}
+	l := &link{self: self, path: path, log: cmp.Or(log, slog.Default()), now: time.Now, rearm: make(chan struct{}, 1), found: map[string][]netip.Addr{}}
 	l.dial = func(ctx context.Context, addr string) (net.Conn, error) {
 		return controlPlaneDialer().DialContext(ctx, "tcp", addr)
 	}
@@ -228,8 +234,8 @@ func (l *link) wake() {
 
 // targets answers what the next redial tries, in order: the socket, or
 // CONTROL_PLANE alone, or the newest address then the last good one.
-// A saved address that is not an IP literal is skipped, as the egress
-// rules' dial sets skip it, so the host never resolves a name.
+// A saved address that no host could dial is skipped, as the egress rules' dial sets skip
+// it.
 func (l *link) targets() []hostlink.Target {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -268,16 +274,71 @@ func (l *link) dials() (egress.Dials, bool) {
 	switch {
 	case l.self.ControlPlane.Addr != "":
 		if l.d.connect || l.d.join != nil {
-			d.Newest = l.self.ControlPlane.Addr
+			d.Newest = l.withFound(l.self.ControlPlane.Addr)
 		}
 		return d, true
 	case l.d.connect:
-		d.Newest, d.LastGood = l.id.Newest, l.id.LastGood
+		d.Newest, d.LastGood = l.withFound(l.id.Newest), l.withFound(l.id.LastGood)
 	}
 	if l.d.join != nil {
-		d.Join = l.d.join.Address
+		d.Join = l.withFound(l.d.join.Address)
 	}
 	return d, true
+}
+
+// withFound is addr as egress.Dials has it, a name with its addresses; mu is held.
+func (l *link) withFound(addr string) string { return egress.Dial(addr, l.found[addr]) }
+
+// maxFound is how many addresses of a name a host dials.
+const maxFound = 8
+
+// connect opens a TCP connection to addr. The addresses of a name are looked up first,
+// and stand in the rules before the host dials them: jobs are kept away from each.
+func (l *link) connect(ctx context.Context, addr string) (net.Conn, error) {
+	dial := l.dialer()
+	name, port, ok := config.DialName(addr)
+	if !ok {
+		return dial(ctx, addr)
+	}
+	addrs, err := l.lookup(ctx, name)
+	if err == nil && len(addrs) == 0 {
+		err = connerr.Fixed("no address")
+	}
+	if err != nil {
+		return nil, connerr.Wrap("looking up the control plane's name", err)
+	}
+	for i := range addrs {
+		addrs[i] = addrs[i].Unmap()
+	}
+	slices.SortFunc(addrs, func(a, b netip.Addr) int { return cmp.Or(cmp.Compare(a.BitLen(), b.BitLen()), a.Compare(b)) })
+	addrs = slices.Compact(addrs)
+	addrs = addrs[:min(len(addrs), maxFound)]
+	l.mu.Lock()
+	changed := !slices.Equal(l.found[addr], addrs)
+	l.found[addr] = addrs
+	l.mu.Unlock()
+	if changed {
+		l.tell()
+	}
+	for i, a := range addrs {
+		each, cancel := share(ctx, len(addrs)-i)
+		var conn net.Conn
+		conn, err = dial(each, netip.AddrPortFrom(a, port).String())
+		cancel()
+		if err == nil {
+			return conn, nil
+		}
+	}
+	return nil, err
+}
+
+// share gives one of n tries its part of the time that ctx has left.
+func share(ctx context.Context, n int) (context.Context, context.CancelFunc) {
+	end, ok := ctx.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, time.Until(end)/time.Duration(n))
 }
 
 func (l *link) tell() {
@@ -329,7 +390,7 @@ func (l *link) dialTLS(ctx context.Context, addr string) (net.Conn, error) {
 func (l *link) handshake(ctx context.Context, addr string, cfg *tls.Config) (*tls.Conn, error) {
 	dctx, cancel := context.WithTimeout(ctx, linkDialTimeout)
 	defer cancel()
-	raw, err := l.dialer()(dctx, addr)
+	raw, err := l.connect(dctx, addr)
 	if err != nil {
 		return nil, err
 	}

@@ -6,7 +6,9 @@ import (
 	"errors"
 	"maps"
 	"net/netip"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cplieger/go/core/errcode"
@@ -132,17 +134,37 @@ func read(data []byte, v any) (path string, code errcode.Code) {
 	}), code
 }
 
-// CheckDialAddress refuses an address a host could not dial without a
-// lookup: an IPv4 literal or a bracketed IPv6 literal, with a port from 1 to
-// 65535, and never the unspecified address, which names no machine. The
-// error quotes nothing of raw.
+// CheckDialAddress refuses an address a host could not dial: it wants an IPv4 literal, a
+// bracketed IPv6 literal or a name of the DNS, with a port from 1 to 65535, and never the
+// unspecified address, which names no machine. The error quotes nothing of raw.
 func CheckDialAddress(raw string) error {
 	ap, err := netip.ParseAddrPort(raw)
 	switch {
-	case err != nil || ap.Port() == 0 || ap.Addr().Zone() != "" || ap.Addr().Is4In6():
-		return errors.New("want ip:port: hosts dial an IP address")
+	case err != nil:
+		if _, _, ok := DialName(raw); ok {
+			return nil
+		}
+		return errDialAddress
+	case ap.Port() == 0 || ap.Addr().Zone() != "" || ap.Addr().Is4In6():
+		return errDialAddress
 	case ap.Addr().IsUnspecified():
-		return errors.New("want the control plane's own IP, not a wildcard address")
+		return errors.New("want the control plane's own address, not a wildcard address")
 	}
 	return nil
+}
+
+var errDialAddress = errors.New("want ip:port or name:port")
+
+// dialNameRe is a name of the DNS whose last label is no number, or a program could read
+// it as an address.
+var dialNameRe = regexp.MustCompile(`^(?i:(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?)$`)
+
+// DialName splits a dial address that is a name and a port; ok is false for any other.
+func DialName(raw string) (name string, port uint16, ok bool) {
+	name, p, found := strings.Cut(raw, ":")
+	n, err := strconv.ParseUint(p, 10, 16)
+	if !found || err != nil || n == 0 || p[0] == '0' || len(name) > 253 || !dialNameRe.MatchString(name) {
+		return "", 0, false
+	}
+	return name, uint16(n), true
 }

@@ -36,21 +36,23 @@ func roles(cp *egress.ControlPlane, d egress.Dials) []role {
 	}
 }
 
-// literalDials answers d's state, each target an IP literal and port; a
-// target that is not one (an identity written before literals were
-// required) leaves its sets empty.
-func (n *hostNet) literalDials(d egress.Dials) *dialState {
+// dialing answers d's state. A target that is neither an address nor a name leaves its
+// sets empty.
+func (n *hostNet) dialing(d egress.Dials) *dialState {
 	st := &dialState{dials: d, cp: &egress.ControlPlane{}}
 	for _, r := range roles(st.cp, d) {
 		if r.addr == "" {
 			continue
 		}
-		ap, err := netip.ParseAddrPort(r.addr)
-		if err != nil || ap.Port() == 0 {
-			n.log.Warn("host.dial_target.invalid", "detail", "it is not ip:port, so its exception sets stay empty")
+		t, name, ok := egress.ParseDial(r.addr)
+		if !ok {
+			n.log.Warn("host.dial_target.invalid", "detail", "it is not ip:port or name:port, so its exception sets stay empty")
 			continue
 		}
-		r.t.Port, r.t.Addrs = ap.Port(), []netip.Addr{ap.Addr().Unmap()}
+		*r.t = t
+		if name {
+			st.cp.Resolvers = n.Original.Addrs
+		}
 	}
 	return st
 }
@@ -68,7 +70,8 @@ func targetHost(addr string) (string, error) {
 	return host, nil
 }
 
-// needs6 reports a target the host dials over IPv6: an IPv6 literal.
+// needs6 reports a target the host dials over IPv6: an IPv6 literal, or a name that had no
+// other address when it was looked up last.
 func (st *dialState) needs6() bool {
 	if st.cp == nil {
 		return false
@@ -127,7 +130,7 @@ func (n *hostNet) setDials(ctx context.Context, d egress.Dials, enrolled bool) e
 	}
 	next := &dialState{}
 	if enrolled {
-		next = n.literalDials(d)
+		next = n.dialing(d)
 		if d.Narrows(cur.dials) {
 			next.prev = &cur.dials
 		}

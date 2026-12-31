@@ -4,15 +4,46 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/netip"
+	"strings"
 
 	"github.com/cplieger/manade/internal/config"
 )
 
 // Dials are an enrolled host's dial targets as given, each host:port or
 // empty for a target the host does not hold: the zero Dials on a socket
-// host. Newest is CONTROL_PLANE when that is set.
+// host. Newest is CONTROL_PLANE when that is set. After a name stand the addresses that
+// it has, each after a space, so that others are another policy (ParseDial).
 type Dials struct {
 	Newest, LastGood, Join string
+}
+
+// Dial is the text of the target name, which is host:port, with the addresses found.
+func Dial(name string, found []netip.Addr) string {
+	for _, a := range found {
+		name += " " + a.String()
+	}
+	return name
+}
+
+// ParseDial reads a target of Dials: an address, or a name with its addresses, none before
+// the first lookup. ok is false for what is neither.
+func ParseDial(text string) (t Target, name, ok bool) {
+	first, rest, _ := strings.Cut(text, " ")
+	if ap, err := netip.ParseAddrPort(first); err == nil {
+		return Target{Port: ap.Port(), Addrs: []netip.Addr{ap.Addr().Unmap()}}, false, ap.Port() != 0
+	}
+	_, port, ok := config.DialName(first)
+	if !ok {
+		return Target{}, false, false
+	}
+	t.Port = port
+	for _, a := range strings.Fields(rest) {
+		if at, err := netip.ParseAddr(a); err == nil {
+			t.Addrs = append(t.Addrs, at)
+		}
+	}
+	return t, true, true
 }
 
 // Narrows reports whether d only removes targets from prev: it differs,
