@@ -213,8 +213,9 @@ func TestARunnerThatRanTooLongLeavesWhatItWrote(t *testing.T) {
 	}
 }
 
-// A machine whose clock jumps ahead says of a job that has just begun that it ran for hours.
-func TestAClockThatJumpsAheadEndsNoJob(t *testing.T) {
+// A machine whose clock jumps ahead says of a job that has just begun that it ran for hours,
+// and one whose clock jumps back that a job of hours has just begun.
+func TestAClockThatJumpsMovesNoEnd(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())
 	b := r.small()
@@ -222,11 +223,18 @@ func TestAClockThatJumpsAheadEndsNoJob(t *testing.T) {
 	runner := r.hosts[0].running()[0]
 	r.pass()
 	r.poll(b, github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, ID: "7", Runner: runner, Name: "a", RunID: 1})
+	most := r.cfg.Profiles[0].MaxLifetime.Duration()
 	r.now = r.now.Add(time.Minute)
-	r.hosts[0].ran(runner, 2*r.cfg.Profiles[0].MaxLifetime.Duration())
+	r.hosts[0].ran(runner, 2*most)
 	r.pass()
 	if !slices.Contains(r.hosts[0].running(), runner) {
-		t.Error("the job was ended a minute after it began")
+		t.Fatal("the job was ended a minute after it began")
+	}
+	r.now = r.now.Add(most)
+	r.hosts[0].ran(runner, time.Minute)
+	r.pass()
+	if x := r.runs.exitOf(runner); len(x) != 1 || x[0].Reason != exitLifetime {
+		t.Errorf("a minute past the longest time it ended as %+v, want lifetime", x)
 	}
 }
 
