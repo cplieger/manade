@@ -20,6 +20,13 @@ type ConditionCode string
 // Values are the names of Codes.
 func (ConditionCode) Values() []string { return Codes.Names() }
 
+// Open says that a page has to show one that it does not know: an older page meets a newer
+// manade.
+func (ConditionCode) Open() bool { return true }
+
+// Bytes is how long one can be.
+func (ConditionCode) Bytes() (lo, hi int) { return 1, 64 }
+
 const (
 	codeHostDisconnected     ConditionCode = "host_disconnected"
 	codeHostTestFailed       ConditionCode = "host_test_failed"

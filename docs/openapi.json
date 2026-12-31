@@ -857,7 +857,7 @@
         "additionalProperties": true,
         "properties": {
           "code": {
-            "type": "string"
+            "$ref": "#/components/schemas/ConditionCode"
           },
           "facts": {
             "$ref": "#/components/schemas/Facts"
@@ -882,15 +882,17 @@
           }
         },
         "required": [
+          "since",
           "code",
           "id",
-          "level",
-          "since"
+          "level"
         ],
         "type": "object"
       },
       "ConditionCode": {
-        "enum": [
+        "maxLength": 64,
+        "type": "string",
+        "x-extensible-enum": [
           "host_disconnected",
           "host_test_failed",
           "host_stopped",
@@ -946,7 +948,8 @@
           "backup_late",
           "backup_old_stay"
         ],
-        "type": "string"
+        "x-max-bytes": 64,
+        "x-min-bytes": 1
       },
       "Connection": {
         "additionalProperties": false,

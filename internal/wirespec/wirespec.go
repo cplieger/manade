@@ -102,7 +102,7 @@ func Product(ctx context.Context, dir string) (r *wiregen.Registry, err error) {
 		return nil, err
 	}
 	return &wiregen.Registry{Table: d, Enums: productEnums, TSNames: map[wiregen.Type]string{
-		wiregen.TypeRef[backupapi.Change](): "BackupChange", wiregen.TypeRef[backupapi.Condition](): "BackupCondition",
+		wiregen.TypeRef[backupapi.Change](): "BackupChange", wiregen.TypeRef[backupapi.Condition](): "BackupCondition", wiregen.TypeRef[httpwire.Condition[status.ConditionCode]](): "Condition",
 	}, OpenAPI: wiregen.OpenAPIInfo{
 		Title:       "manade",
 		Description: "The API of manade: everything a person can do has a call, and a program does the same with an API key.",

@@ -21,12 +21,12 @@ import (
 
 	"github.com/actions/scaleset"
 	"github.com/cplieger/go/core/masked/maskedtest"
-	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/wire"
 )
 
@@ -180,7 +180,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 		t.Errorf("the job was kept from %q, want the package server it tried among them", names)
 	}
 	me.counts(t, "closed", "open")
-	if s := read[wire.StatusView](t, me.call(t, http.MethodGet, "/api/status", nil), http.StatusOK); len(s.Conditions) > 0 {
+	if s := read[wire.StatusView](t, me.call(t, http.MethodGet, "/api/status", nil), http.StatusOK); len(s.Conditions.Conditions) > 0 {
 		t.Errorf("after the jobs %+v is wrong, want nothing", s.Conditions)
 	}
 	behind := gone()
@@ -257,7 +257,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 func (c *caller) takesOver(t *testing.T, place, profile, kind string, number int) {
 	t.Helper()
 	inTheWay := func() bool {
-		return slices.ContainsFunc(read[wire.StatusView](t, c.call(t, http.MethodGet, "/api/status", nil), http.StatusOK).Conditions, func(w health.Condition) bool {
+		return slices.ContainsFunc(read[wire.StatusView](t, c.call(t, http.MethodGet, "/api/status", nil), http.StatusOK).Conditions.Conditions, func(w httpwire.Condition[status.ConditionCode]) bool {
 			it, _ := w.Facts.Text("number")
 			what, _ := w.Facts.Text("kind")
 			return w.Code == "name_taken" && w.ID == place+":"+profile && what == kind && it == strconv.Itoa(number)

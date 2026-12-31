@@ -55,7 +55,7 @@ func statusNow(ctx context.Context, o *Options) (wire.StatusView, error) {
 	}
 	snap := o.Pool.Snapshot()
 	v := wire.StatusView{
-		StartedAt: o.Started, Version: o.Version, TimeZone: settingsapi.ZoneName(zone), Conditions: now, Running: snap.Revision == set.Revision,
+		StartedAt: o.Started, Version: o.Version, TimeZone: settingsapi.ZoneName(zone), Conditions: httpwire.ConditionsOf[status.ConditionCode](ctx, now), Running: snap.Revision == set.Revision,
 		Jobs: wire.JobCounts{Running: count(len(snap.Busy)), Queued: count(len(snap.Waiting))},
 	}
 	o.seen.look(listStatus, v)

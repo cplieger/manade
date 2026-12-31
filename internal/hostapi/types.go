@@ -22,7 +22,7 @@ import (
 // work together whatever their Minors, so what came with a Minor is asked only
 // of a host that has it. TestTheVersionFitsTheDocument says when to raise
 // which; a new protection raises Major although no document shows it.
-var Version = httpwire.APIVersion{Major: 1, Minor: 7}
+var Version = httpwire.APIVersion{Major: 2, Minor: 0}
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.

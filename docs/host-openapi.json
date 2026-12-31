@@ -1294,7 +1294,7 @@
   "info": {
     "description": "The API a runner host serves to the control plane over the link it opened.",
     "title": "manade host API",
-    "version": "1.7"
+    "version": "2.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3419,10 +3419,10 @@
         }
       }
     },
-    "/status": {
+    "/state": {
       "get": {
         "description": "Answers the host's link, section, limits, profiles and checks. The request is authenticated by the listener that admitted the host's link.",
-        "operationId": "status.get",
+        "operationId": "state.get",
         "responses": {
           "200": {
             "content": {
@@ -3578,7 +3578,7 @@
         "security": [],
         "summary": "Read the host's status",
         "tags": [
-          "status"
+          "state"
         ],
         "x-access": {
           "class": "public"
@@ -3609,7 +3609,7 @@
     },
     {
       "description": "The host's link, section, limits, profiles and checks.",
-      "name": "status"
+      "name": "state"
     }
   ],
   "x-concepts": [

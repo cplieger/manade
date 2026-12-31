@@ -562,7 +562,9 @@ func TestAShorterHistoryGoesADayLater(t *testing.T) {
 func TestSomebodyConfirmsTheSettings(t *testing.T) {
 	a := newApp(t)
 	waits := func() bool {
-		return slices.ContainsFunc(want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions, func(c health.Condition) bool { return c.Code == "settings_unconfirmed" || c.Code == "jobs_held" })
+		return slices.ContainsFunc(want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions.Conditions, func(c httpwire.Condition[status.ConditionCode]) bool {
+			return c.Code == "settings_unconfirmed" || c.Code == "jobs_held"
+		})
 	}
 	if waits() {
 		t.Error("a new manade waits for its settings to be confirmed")

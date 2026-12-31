@@ -13,9 +13,6 @@ import (
 // minutes, so one that is lost ends no alert.
 const figuresEvery = 150 * time.Second
 
-// figuresMeasured is the line that has them.
-const figuresMeasured = "controlplane.figures.measured"
-
 // RecordFigures writes what the LogQL rules read, at once and every figuresEvery until ctx
 // ends: the same series that the PromQL rules read, each reduced to its worst value.
 func (m *Metrics) RecordFigures(ctx context.Context) {
@@ -25,7 +22,7 @@ func (m *Metrics) RecordFigures(ctx context.Context) {
 	for {
 		fams, _ := m.reg.Gather(ctx) // measure logs a dropped sample itself
 		now := reduce(fams, began, unixSeconds(time.Now()))
-		m.log.Info(figuresMeasured, now.after(&last)...)
+		m.log.Info("controlplane.figures.measured", now.after(&last)...)
 		last = now
 		select {
 		case <-ctx.Done():

@@ -73,7 +73,7 @@ func NewClient(rt http.RoundTripper) *Client {
 // Status reads the host's status.
 func (c *Client) Status(ctx context.Context) (Status, error) {
 	var st Status
-	err := c.callJSON(ctx, "status", quickTimeout, http.MethodGet, "/status", nil, &st)
+	err := c.callJSON(ctx, "state", quickTimeout, http.MethodGet, "/state", nil, &st)
 	return st, err
 }
 

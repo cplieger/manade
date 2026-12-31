@@ -33,7 +33,7 @@ func (w *wrote) in(form slogx.Format, now time.Time) alertrules.Entry {
 	var out bytes.Buffer
 	h, _ := slogx.NewHandler(slogx.Options{Output: &out, Format: form})
 	args := []any{}
-	if w.msg == figuresMeasured {
+	if w.msg == "controlplane.figures.measured" {
 		args = (&figures{}).after(&figures{})
 		for i := 0; i < len(args); i += 2 {
 			args[i+1] = w.figures[args[i].(string)]
@@ -45,7 +45,7 @@ func (w *wrote) in(form slogx.Format, now time.Time) alertrules.Entry {
 
 // measured is a record of figures so long ago, all of them 0 but these.
 func measured(ago time.Duration, figures map[string]int64) wrote {
-	return wrote{msg: figuresMeasured, ago: ago, figures: figures}
+	return wrote{msg: "controlplane.figures.measured", ago: ago, figures: figures}
 }
 
 // Each rule over the log fires on a real Loki in the case it is for, and is silent in one
