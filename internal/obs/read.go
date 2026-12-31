@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/status"
@@ -40,7 +41,7 @@ type descs struct {
 	probeFailed, probeResult, profileReady, imageChecked, imageDue     *measure.Desc
 	dataFree, ownMemory, admissible, ipv6Learned, domainsAt, addresses *measure.Desc
 	sectionPending, sectionRefused, sectionCurrent, waitingSection     *measure.Desc
-	rulesRestored, oomKills, refused, startLatency                     *measure.Desc
+	rulesRestored, oomKills, refused, startLatency, dockerErrors       *measure.Desc
 	reconciled, reconcileDue                                           *measure.Desc
 	storeSize, storeFree, writeFailures, housekeepingDue               *measure.Desc
 	condition                                                          *measure.Desc
@@ -68,9 +69,9 @@ func newDescs() descs {
 			"Scale sets the pool recorded that the current settings would not ensure.", measure.UnitCount, labelScope),
 		queued: gauge("jobs_queued", "Queued jobs the last whole read listed.", measure.UnitCount, labelScope, labelProfile),
 		waiting: measure.NewGaugeDesc("jobs_waiting", "Jobs waiting for a runner, by why they wait.", measure.UnitCount,
-			[]string{labelProfile, "reason"}, measure.WithValues("reason", values(pool.JobReasons)...)),
+			[]string{labelScope, labelProfile, "reason"}, measure.WithValues("reason", values(pool.JobReasons)...)),
 		unstarted: gauge("jobs_assigned_unstarted", "Jobs GitHub assigned that no runner has started.", measure.UnitCount, labelScope, labelProfile),
-		runners: measure.NewGaugeDesc("runners", "Runners on the host by state.", measure.UnitCount, []string{labelHost, "state"},
+		runners: measure.NewGaugeDesc("runners", "Runners on the host by state.", measure.UnitCount, []string{labelHost, labelProfile, "state"},
 			measure.WithValues("state", stateStarting, stateIdle, stateBusy)),
 		capCPUs:   gauge("capacity_cpus", "The CPUs the pool funds on the host.", measure.UnitCount, host...),
 		capMemory: gauge("capacity_memory_bytes", "The memory the pool funds on the host.", measure.UnitBytes, host...),
@@ -121,6 +122,9 @@ func newDescs() descs {
 			[]string{labelHost, "family"}, measure.WithValues("family", familyIPv4)),
 		startLatency: measure.NewHistogramDesc("host_runner_start_seconds", "The host's daemon call latency in a runner start.",
 			measure.UnitSeconds, []string{labelHost, "call"}, hostapi.LatencyBuckets),
+		dockerErrors: measure.NewCounterDesc("docker_errors_total",
+			"Calls that the host's own Docker did not answer, or with an error of its own, by call.", measure.UnitCount,
+			[]string{labelHost, "op"}, measure.WithValues("op", docker.Ops...)),
 		reconciled: gauge("reconcile_last_success_timestamp_seconds",
 			"When the host's reconcile loop last ended a pass, 0 before the first.", measure.UnitSeconds, host...),
 		reconcileDue: gauge("reconcile_deadline_timestamp_seconds",
@@ -146,7 +150,7 @@ func (d *descs) all() []*measure.Desc {
 		d.probeFailed, d.probeResult, d.profileReady, d.imageChecked, d.imageDue,
 		d.dataFree, d.ownMemory, d.admissible, d.ipv6Learned, d.domainsAt, d.addresses,
 		d.sectionPending, d.sectionRefused, d.sectionCurrent, d.waitingSection,
-		d.rulesRestored, d.oomKills, d.refused, d.startLatency,
+		d.rulesRestored, d.oomKills, d.refused, d.startLatency, d.dockerErrors,
 		d.reconciled, d.reconcileDue,
 		d.storeSize, d.storeFree, d.writeFailures, d.housekeepingDue, d.condition,
 	}
@@ -218,17 +222,24 @@ func (m *Metrics) emitQueue(e *measure.Emitter, s *pool.Snapshot) {
 		}
 	}
 	type key struct {
-		profile string
-		reason  pool.JobReason
+		scope, profile string
+		reason         pool.JobReason
 	}
-	counts := map[key]int{}
-	for i := range s.Waiting {
-		counts[key{s.Waiting[i].Profile, s.Waiting[i].Reason}]++
-	}
-	for _, p := range s.Profiles {
+	counts, repos := map[key]int{}, map[string]string{}
+	for _, set := range s.Sets {
 		for _, r := range pool.JobReasons {
-			e.Emit(d.waiting, float64(counts[key{p, r}]), p, string(r))
+			counts[key{set.Name, set.Profile, r}] = 0
 		}
+	}
+	for i := range s.Repos {
+		repos[s.Repos[i].Repo] = s.Repos[i].Name
+	}
+	for i := range s.Waiting {
+		w := &s.Waiting[i]
+		counts[key{cmp.Or(w.ScaleSet.Name, repos[w.Repo]), w.Profile, w.Reason}]++ // the repository where it has no scale set
+	}
+	for k, n := range counts {
+		e.Emit(d.waiting, float64(n), k.scope, k.profile, string(k.reason))
 	}
 }
 
@@ -237,13 +248,20 @@ func (m *Metrics) emitQueue(e *measure.Emitter, s *pool.Snapshot) {
 // status only while it answers, so they leave the page while it does not.
 func (m *Metrics) emitHost(e *measure.Emitter, v *pool.HostView) {
 	d, h := &m.d, v.Host
-	var starting, idle, busy int
-	for _, r := range v.Runners {
-		starting, idle, busy = starting+r.Starting, idle+r.Idle, busy+r.Busy
+	runners := map[string]pool.RunnerCounts{}
+	for _, p := range v.Profiles {
+		runners[p] = pool.RunnerCounts{}
 	}
-	e.Emit(d.runners, float64(starting), h, stateStarting)
-	e.Emit(d.runners, float64(idle), h, stateIdle)
-	e.Emit(d.runners, float64(busy), h, stateBusy)
+	for _, r := range v.Runners {
+		n := runners[r.Profile]
+		n.Starting, n.Idle, n.Busy = n.Starting+r.Starting, n.Idle+r.Idle, n.Busy+r.Busy
+		runners[r.Profile] = n
+	}
+	for p, n := range runners {
+		e.Emit(d.runners, float64(n.Starting), h, p, stateStarting)
+		e.Emit(d.runners, float64(n.Idle), h, p, stateIdle)
+		e.Emit(d.runners, float64(n.Busy), h, p, stateBusy)
+	}
 	e.Emit(d.resCPUs, float64(v.Reserved.MilliCPUs)/1000, h)
 	e.Emit(d.resMemory, float64(v.Reserved.Memory), h)
 	if c := v.Capacity; c != nil {
@@ -283,6 +301,11 @@ func (m *Metrics) emitCounters(e *measure.Emitter, h string, st *hostapi.Status)
 	}
 	if gh := st.GitHub; gh != nil {
 		e.Emit(d.refused, float64(gh.Refused), h, familyIPv4)
+	}
+	for _, c := range st.DockerErrors {
+		if slices.Contains(docker.Ops, c.Call) { // a newer host can have one more
+			e.Emit(d.dockerErrors, float64(c.Count), h, c.Call)
+		}
 	}
 	for _, c := range st.StartLatency {
 		buckets := make([]uint64, len(c.Buckets))

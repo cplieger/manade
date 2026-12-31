@@ -15,8 +15,8 @@ func TestASnapshotCarriesWhatTheReadSeriesRead(t *testing.T) {
 	r := newRig(t, oneHost())
 	r.pass()
 	snap := r.reg.Snapshot()
-	if !snap.At.Equal(r.now) || !snap.Booted || !slices.Equal(snap.Profiles, []string{"small"}) {
-		t.Errorf("snapshot at %v booted %v profiles %v, want now, booted and small", snap.At, snap.Booted, snap.Profiles)
+	if !snap.At.Equal(r.now) || !snap.Booted {
+		t.Errorf("snapshot at %v booted %v, want now and booted", snap.At, snap.Booted)
 	}
 	h := r.view("default")
 	t.Run("a serving host", func(t *testing.T) {

@@ -310,6 +310,10 @@ func (r *recorder) QueueRead(res ReadResult) {
 	r.set(`manade_rest_reads_total{result="`+string(res)+`"}`, 1, true)
 }
 
+func (r *recorder) Foreign(scope string, n int) {
+	r.set(`manade_scale_sets_foreign{scope="`+scope+`"}`, float64(n), false)
+}
+
 var _ Recorder = (*recorder)(nil)
 
 // sample reads one series from r: a counter never counted is 0, any other

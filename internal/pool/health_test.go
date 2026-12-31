@@ -13,8 +13,8 @@ import (
 func TestHealthBeforeTheFirstGeneration(t *testing.T) {
 	t.Parallel()
 	reg := NewRegistry(&Settings{Config: oneHost()}, &Deps{})
-	if h := reg.Health(); h != (Health{Applied: true}) {
-		t.Errorf("health %+v before Run installs a generation, want only Applied", h)
+	if h := reg.Health(); h != (Health{Applied: true, Listening: true}) {
+		t.Errorf("health %+v before Run installs a generation, want only Applied and Listening", h)
 	}
 }
 
@@ -170,4 +170,31 @@ func TestEnsuresThatHangShareOneTimeout(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A session whose loop is not back a minute after it said it would be has hung. One that
+// was closed says nothing any more for the one in its place.
+func TestASessionThatHangsIsSeen(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, oneHost())
+	ss := r.small().ss
+	old, open := &session{}, &session{}
+	r.reg.begin(open)
+	if !r.reg.Health().Listening {
+		t.Error("a session that has not begun counts as one that hangs")
+	}
+	heard{r.reg, open}.Due(ss, r.now.Add(time.Minute))
+	heard{r.reg, old}.Due(ss, r.now.Add(-time.Hour))
+	r.now = r.now.Add(time.Minute + sessionGrace)
+	if !r.reg.Health().Listening {
+		t.Error("one that has a moment left counts as one that hangs")
+	}
+	r.now = r.now.Add(time.Second)
+	if r.reg.Health().Listening {
+		t.Error("one that is over by more than a minute counts as well")
+	}
+	r.reg.over(open)
+	if !r.reg.Health().Listening {
+		t.Error("one that has ended counts as one that hangs")
+	}
 }

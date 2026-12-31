@@ -77,10 +77,23 @@ func noWider(p *Posture, hosts map[string]Host) bool {
 // beyond names the fields by which a job of c has rights that one of b has not, in
 // the order of the elevated-access table.
 func (c *Container) beyond(b *Container) (fields []string) {
-	for _, x := range []struct {
-		name string
-		more bool
-	}{
+	for _, x := range c.rights(b) {
+		if x.more {
+			fields = append(fields, x.name)
+		}
+	}
+	return fields
+}
+
+// right is a field that can give a job more than the usual, and whether it does.
+type right struct {
+	name string
+	more bool
+}
+
+// rights answers each such field of c, held against b.
+func (c *Container) rights(b *Container) []right {
+	return []right{
 		{"allow_privilege_escalation", c.AllowPrivilegeEscalation && !b.AllowPrivilegeEscalation},
 		{"capabilities", !subset(c.Capabilities, b.Capabilities)},
 		{"allow_root", c.AllowRoot && !b.AllowRoot},
@@ -89,10 +102,5 @@ func (c *Container) beyond(b *Container) (fields []string) {
 		{"mounts", slices.ContainsFunc(c.Mounts, func(m Mount) bool {
 			return !slices.ContainsFunc(b.Mounts, func(o Mount) bool { return o.Source == m.Source && (m.ReadOnly || !o.ReadOnly) })
 		})},
-	} {
-		if x.more {
-			fields = append(fields, x.name)
-		}
 	}
-	return fields
 }

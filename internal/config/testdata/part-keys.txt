@@ -1,4 +1,4 @@
-1.6
+1.7
 containers
 containers.*.allow_privilege_escalation
 containers.*.allow_root

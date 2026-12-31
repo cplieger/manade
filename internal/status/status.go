@@ -191,7 +191,7 @@ func (f *Facts) excused(stopped map[string][]config.Finding) map[string]bool {
 	cs.hosts(f)
 	cs.settings(f.Known, stopped)
 	for i := range cs {
-		if at := slices.IndexFunc(Codes, func(k health.Code) bool { return k.Name == cs[i].Code }); Codes[at].Subject == subjectHost {
+		if at := slices.IndexFunc(Codes, func(k health.Code) bool { return k.Name == cs[i].Code }); Codes[at].Subject == subjectHost && cs[i].Code != string(codeHostLimits) {
 			out[cs[i].ID] = true
 		}
 	}
@@ -265,22 +265,29 @@ func folderID(name string) string { return name + ":folder" }
 func (cs *conditions) hosts(f *Facts) {
 	for i := range f.Pool.Hosts {
 		h := &f.Pool.Hosts[i]
-		_, joined := f.Known.Pins[h.Host]
-		coming := !f.Known.Joins[h.Host].IsZero() && !joined
-		switch why := pool.HostReason(h.State); {
-		case why == pool.HostDisconnected && h.Accepting && !coming && f.Pool.Booted:
-			cs.add(codeHostDisconnected, h.Host, h.StateSince)
-		case why == pool.HostUnproved && h.ProbeFailed:
-			cs.add(codeHostCheckFailed, h.Host, h.StateSince).SetText(factReason, health.Text(h.Detail))
-		case why == pool.HostNotReady && h.Detail == pool.DetailCapacityOverLimits:
-			cs.add(codeHostRoom, h.Host, h.StateSince)
-		}
+		cs.idle(f, h)
 		if h.WaitedFor > 0 {
 			cs.add(codeHostWaits, h.Host, time.Time{}).SetNumber(factWaiting, float64(h.WaitedFor))
 		}
 		if h.Status != nil {
 			cs.told(h.Host, h.Status)
 		}
+	}
+}
+
+// idle adds why h takes no job, where somebody can do something about it.
+func (cs *conditions) idle(f *Facts, h *pool.HostView) {
+	_, joined := f.Known.Pins[h.Host]
+	coming := !f.Known.Joins[h.Host].IsZero() && !joined
+	switch why := pool.HostReason(h.State); {
+	case why == pool.HostDisconnected && h.Accepting && !coming && f.Pool.Booted:
+		cs.add(codeHostDisconnected, h.Host, h.StateSince)
+	case why == pool.HostUnproved && h.ProbeFailed:
+		cs.add(codeHostCheckFailed, h.Host, h.StateSince).SetText(factReason, health.Text(h.Detail))
+	case h.Accepting && h.Status != nil && unlimited(h.Status):
+		cs.add(codeHostMemory, h.Host, time.Time{})
+	case why == pool.HostNotReady && h.Detail == pool.DetailCapacityOverLimits:
+		cs.add(codeHostRoom, h.Host, h.StateSince)
 	}
 }
 
@@ -292,10 +299,21 @@ func (cs *conditions) told(name string, st *hostapi.Status) {
 	case s.State == hostapi.SectionEgressFailed:
 		cs.add(codeHostSettings, name, s.FailedAt).SetText(factReason, health.Text(s.State))
 	}
+	if n := len(st.Limits.Unenforced); n > 0 {
+		names := make([]string, n)
+		for i, l := range st.Limits.Unenforced {
+			names[i] = string(l)
+		}
+		cs.add(codeHostLimits, name, time.Time{}).SetText(factLimits, health.Text(strings.Join(names, " ")))
+	}
 	if l := &st.Link; l.RenewalFailure != nil {
 		cs.add(codeHostCertificate, name, l.RenewalFailure.At).SetInstant(factNotAfter, l.CertificateNotAfter)
 	}
 }
+
+// unlimited reports that the machine's container has no limit on its memory. A cgroup that
+// could not be read has no processors either.
+func unlimited(st *hostapi.Status) bool { return st.Memory.Limit == 0 && st.Limits.CPUSet != "" }
 
 func (cs *conditions) gitHub(o *store.Overview) {
 	if len(o.Credentials) == 0 {
@@ -407,15 +425,18 @@ func (f *Facts) unready(name string, excused map[string]bool) string {
 	if len(hosts) == 0 {
 		return reasonNoHost
 	}
-	// One that never can run its jobs is none of its machines.
-	needs, never := f.Known.Settings.Settings.Profiles[name].Architecture, hostapi.Reason("")
+	// One that never can run its jobs is none of its machines. Another processor says the
+	// least about it, since the settings name machines of all kinds.
+	p, never := f.Known.Settings.Settings.Profiles[name], string(hostapi.ReasonOtherArchitecture)
 	hosts = slices.DeleteFunc(hosts, func(h *pool.HostView) bool {
-		reason := neverOn(h, name, needs)
-		never = cmp.Or(never, reason)
+		reason := neverOn(h, name, &p)
+		if reason != "" && never == string(hostapi.ReasonOtherArchitecture) {
+			never = reason
+		}
 		return reason != ""
 	})
 	if len(hosts) == 0 {
-		return string(never)
+		return never
 	}
 	why := ""
 	for _, h := range hosts {
@@ -433,20 +454,23 @@ func (f *Facts) unready(name string, excused map[string]bool) string {
 	return why
 }
 
-// neverOn is why h, as it was seen last, can never run a job of the profile name, which
-// needs a processor; "" where it can, or nobody knows.
-func neverOn(h *pool.HostView, name string, needs config.Architecture) hostapi.Reason {
+// neverOn is why h, as it was seen last, can never run a job of p, the profile name; ""
+// where it can, or nobody knows.
+func neverOn(h *pool.HostView, name string, p *config.Profile) string {
 	st := cmp.Or(h.Seen, h.Status)
 	if st == nil {
 		return ""
 	}
-	if !needs.Fits(st.Architecture) {
-		return hostapi.ReasonOtherArchitecture
+	if !p.Architecture.Fits(st.Architecture) {
+		return string(hostapi.ReasonOtherArchitecture)
 	}
 	for i := range st.Profiles {
-		if p := &st.Profiles[i]; p.Name == name && p.Reason.Lasting() {
-			return p.Reason
+		if on := &st.Profiles[i]; on.Name == name && on.Reason.Lasting() {
+			return string(on.Reason)
 		}
+	}
+	if c := h.Capacity; c != nil && !unlimited(st) && (int64(p.MilliCPUs) > c.MilliCPUs || int64(p.Memory) > c.Memory || c.Disk > 0 && int64(p.Disk) > c.Disk) {
+		return reasonTooLarge
 	}
 	return ""
 }

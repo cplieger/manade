@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/forgeapi/v3/github/actions"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/core/urlform"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -78,7 +80,9 @@ type ScaleSets struct {
 	gh    *Key
 	info  scaleset.SystemInfo
 	web   string
-	mu    sync.Mutex
+	// told holds, by scope, the scale sets of others that the log has named last.
+	told map[string]string
+	mu   sync.Mutex
 }
 
 // scopeClient is one scope's client, nil until its first use under the name and
@@ -97,7 +101,7 @@ func NewScaleSets(gh *Key, tr http.RoundTripper, r *REST, version string) *Scale
 
 func newScaleSets(gh *Key, tr http.RoundTripper, r *REST, version, web string) *ScaleSets {
 	return &ScaleSets{
-		rest: r, key: gh.App, now: time.Now, byKey: map[string]*scopeClient{}, gh: gh, web: web,
+		rest: r, key: gh.App, now: time.Now, byKey: map[string]*scopeClient{}, gh: gh, web: web, told: map[string]string{},
 		// scaleset keeps its own retries above the client, and raises the
 		// timeout for its long poll.
 		hc:   &http.Client{Transport: tr, Timeout: 3 * requestTimeout},
@@ -186,7 +190,7 @@ func (s *ScaleSets) Ensure(ctx context.Context, cfg *config.Config, at *Stand, s
 
 func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, save func(ScaleSet) error) (sets []ScaleSet, taken map[string]Taken, err error) {
 	if at.Scope.Kind != config.ScopeOrg {
-		return putAll(ctx, c, cfg, at, defaultGroupID, save)
+		return s.putAll(ctx, c, cfg, at, defaultGroupID, save)
 	}
 	profile := at.Scope.Profiles[0]
 	ss, other, err := s.grouped(ctx, at, save)
@@ -198,11 +202,11 @@ func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.
 	}
 	with := *at
 	with.Made = map[string]ScaleSet{profile: ss}
-	return putAll(ctx, c, cfg, &with, int(ss.Group), save)
+	return s.putAll(ctx, c, cfg, &with, int(ss.Group), save)
 }
 
 // putAll finds or makes the scale set of each profile that serves at, in group.
-func putAll(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, group int, save func(ScaleSet) error) (sets []ScaleSet, taken map[string]Taken, err error) {
+func (s *ScaleSets) putAll(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, group int, save func(ScaleSet) error) (sets []ScaleSet, taken map[string]Taken, err error) {
 	all, err := c.ListRunnerScaleSets(ctx, group)
 	if err != nil {
 		return nil, nil, err
@@ -227,7 +231,41 @@ func putAll(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Sta
 		}
 		sets = append(sets, ss)
 	}
+	if at.Scope.Kind != config.ScopeOrg { // there it has a group of its own
+		s.strangers(at, all, sets, taken)
+	}
 	return sets, taken, nil
+}
+
+// strangers counts those of all that manade did not make and that are not among taken,
+// such as what an older version has left under a name that nobody uses any more, and
+// names them once: nobody else would, and only a person knows whether a workflow still
+// asks for them.
+func (s *ScaleSets) strangers(at *Stand, all []scaleset.RunnerScaleSet, ours []ScaleSet, taken map[string]Taken) {
+	scope, known := at.Scope, map[int64]bool{}
+	for _, ss := range slices.AppendSeq(slices.Clone(ours), maps.Values(at.Made)) {
+		known[int64(ss.ID)] = true
+	}
+	for _, t := range taken {
+		known[t.ID] = true
+	}
+	var names []string
+	for i := range all {
+		if !known[int64(all[i].ID)] {
+			names = append(names, textsafe.SanitizeSingleLineBounded(all[i].Name, 64))
+		}
+	}
+	s.rest.rec.Foreign(scope.Name, len(names))
+	slices.Sort(names)
+	said := strings.Join(names, " ")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.told[scope.Key] != said {
+		s.told[scope.Key] = said
+		if said != "" {
+			s.rest.log.Warn("github.scale_set.foreign", "detail", "manade did not make them and works with none of them; delete them at GitHub if no workflow asks for them", "scope", scope.Name, "scale_sets", said)
+		}
+	}
 }
 
 // grouped answers what manade made at the organization at with the number of its

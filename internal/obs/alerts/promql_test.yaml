@@ -115,6 +115,8 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="host_stopped", id="nas", job="manade", instance="manade:29261"}'
         values: 1x100
+      - series: 'manade_condition{code="host_without_memory_limit", id="nas", job="manade", instance="manade:29261"}'
+        values: 1x100
       - series: 'manade_condition{code="name_taken", id="repository:12:small", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="no_connection", job="manade", instance="manade:29261"}'
@@ -335,6 +337,19 @@ tests:
                 details.
           - exp_labels:
               severity: critical
+              code: host_without_memory_limit
+              id: nas
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_without_memory_limit nas"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
               code: name_taken
               id: repository:12:small
               job: manade
@@ -546,6 +561,8 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="data_reach_wide", id="store:folder", job="manade", instance="manade:29261"}'
         values: 1x100
+      - series: 'manade_condition{code="host_limits_not_enforced", id="nas", job="manade", instance="manade:29261"}'
+        values: 1x100
       - series: 'manade_condition{code="host_list_refused", id="host:1", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="host_setting_refused", id="host:1", job="manade", instance="manade:29261"}'
@@ -621,6 +638,18 @@ tests:
               instance: manade:29261
             exp_annotations:
               summary: "manade: data_reach_wide store:folder"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: host_limits_not_enforced
+              id: nas
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_limits_not_enforced nas"
               description: >
                 Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
@@ -784,10 +813,10 @@ tests:
       - series: 'manade_runner_starts_total{host="nas", scope="acme/web", profile="small", result="ok", job="manade", instance="manade:29261"}'
         values: 0x7 1x18
     alert_rule_test:
-      - eval_time: 9m
+      - eval_time: 5m
         alertname: ManadeRunnerStartsFailing
         exp_alerts: []
-      - eval_time: 12m
+      - eval_time: 9m
         alertname: ManadeRunnerStartsFailing
         exp_alerts:
           - exp_labels:
@@ -801,8 +830,8 @@ tests:
               summary: "nas cannot start small runners for acme/app"
               description: >
                 Every start of a runner of this kind on this machine failed
-                for minutes. The machine refused the image or the container,
-                or GitHub refused the runner. The log says which.
+                in the last 15 minutes. The machine refused the image or the
+                container, or GitHub refused the runner. The log says which.
 
   - name: ManadeAssignedNotStarted
     interval: 1m
@@ -816,10 +845,10 @@ tests:
       - series: 'manade_runner_exits_total{host="nas", scope="acme/busy", profile="small", reason="completed", job="manade", instance="manade:29261"}'
         values: 0+1x30
     alert_rule_test:
-      - eval_time: 14m
+      - eval_time: 9m
         alertname: ManadeAssignedNotStarted
         exp_alerts: []
-      - eval_time: 16m
+      - eval_time: 11m
         alertname: ManadeAssignedNotStarted
         exp_alerts:
           - exp_labels:
@@ -831,7 +860,7 @@ tests:
             exp_annotations:
               summary: "No runner took jobs of acme/app for small"
               description: >
-                For 15 minutes a job that GitHub gave manade had no runner,
+                For 10 minutes a job that GitHub gave manade had no runner,
                 and no other one of this kind ended there. Starts fail, or no
                 machine has room for this kind.
 
@@ -905,11 +934,17 @@ tests:
         values: 0x30
       - series: 'manade_host_connected{host="new", job="manade", instance="manade:29261"}'
         values: 0x8 1x20
+      - series: 'manade_reconcile_deadline_timestamp_seconds{host="nas", job="manade", instance="starting:29261"}'
+        values: 0x30
+      - series: 'manade_host_connected{host="nas", job="manade", instance="starting:29261"}'
+        values: 1x30
+      - series: 'manade_booting{job="manade", instance="starting:29261"}'
+        values: 1x30
     alert_rule_test:
-      - eval_time: 6m
+      - eval_time: 3m
         alertname: ManadeReconcileStalled
         exp_alerts: []
-      - eval_time: 13m
+      - eval_time: 10m
         alertname: ManadeReconcileStalled
         exp_alerts:
           - exp_labels:

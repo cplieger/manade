@@ -49,11 +49,11 @@ func (c *Client) Logs(ctx context.Context, id string, n int) ([]string, error) {
 		case rerr == nil:
 			return nil, fmt.Errorf("%w: the log tail passes %d bytes", ErrTooLarge, logReadLimit)
 		case !errors.Is(rerr, io.EOF):
-			return nil, fmt.Errorf("docker logs: %w", rerr)
+			return nil, c.broke(ctx, "logs", fmt.Errorf("docker logs: %w", rerr))
 		}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("docker logs: %w", err)
+		return nil, c.broke(ctx, "logs", fmt.Errorf("docker logs: %w", err))
 	}
 	if partial {
 		_, text, _ = bytes.Cut(text, []byte("\n"))
@@ -127,14 +127,14 @@ func (c *Client) CopyArchive(ctx context.Context, id, p string, w io.Writer, lim
 	}
 	defer httpclient.DrainClose(body)
 	if _, err := io.Copy(w, io.LimitReader(body, limit)); err != nil {
-		return true, fmt.Errorf("docker archive: %w", err)
+		return true, c.broke(ctx, "archive", fmt.Errorf("docker archive: %w", err))
 	}
 	var probe [1]byte
 	switch n, err := io.ReadFull(body, probe[:]); {
 	case n > 0:
 		return true, fmt.Errorf("%w: the archive passes %d bytes", ErrTooLarge, limit)
 	case !errors.Is(err, io.EOF):
-		return true, fmt.Errorf("docker archive: %w", err)
+		return true, c.broke(ctx, "archive", fmt.Errorf("docker archive: %w", err))
 	}
 	return true, nil
 }
@@ -194,5 +194,5 @@ func (c *Client) Events(ctx context.Context, fn func(containerID string)) error 
 	if err == nil {
 		err = errors.New("docker events: the daemon closed the stream")
 	}
-	return err
+	return c.broke(ctx, "events", err)
 }

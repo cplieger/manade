@@ -125,8 +125,17 @@ func (e *daemonError) Unwrap() error { return e.status }
 type dialer func(ctx context.Context) (net.Conn, error)
 
 // Observer is told how long each call took the daemon to answer, by its op
-// ("create", "start", ...), whether it succeeded or not. It must not block.
-type Observer func(op string, took time.Duration)
+// ("create", "start", ...), and whether the daemon failed: it did not answer, or not in
+// time, or with an error of its own. What it refuses, such as a container that is not
+// there, is an answer. An answer that began and broke off is told once more, as failed and
+// with no time. It must not block.
+type Observer func(op string, took time.Duration, failed bool)
+
+// Ops are the calls an Observer is told of.
+var Ops = []string{
+	"archive", "attach", "create", "distribution", "events", "images", "info", "inspect", "list", "load", "logs", "network", "ping", "pull",
+	"remove", "start", "stop", "version", "volume", "volumes",
+}
 
 // Client talks to one daemon at one negotiated version. It is safe for
 // concurrent use.
@@ -154,7 +163,7 @@ func Dial(ctx context.Context, socket string, observe Observer) (*Client, error)
 
 func dialWith(ctx context.Context, dial dialer, observe Observer) (*Client, error) {
 	if observe == nil {
-		observe = func(string, time.Duration) {}
+		observe = func(string, time.Duration, bool) {}
 	}
 	tr := &http.Transport{
 		DialContext:     func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
@@ -233,7 +242,7 @@ func (c *Client) request(ctx context.Context, hc *http.Client, op, method, path 
 	}
 	start := time.Now()
 	resp, err := hc.Do(req)
-	c.observe(op, time.Since(start))
+	c.observe(op, time.Since(start), err != nil && !errors.Is(ctx.Err(), context.Canceled) || err == nil && resp.StatusCode >= http.StatusInternalServerError)
 	if err != nil {
 		// Wrap drops the URL, whose path and query carry container names and
 		// image references.
@@ -243,6 +252,15 @@ func (c *Client) request(ctx context.Context, hc *http.Client, op, method, path 
 		return nil, apiError(op, resp, status)
 	}
 	return resp.Body, nil
+}
+
+// broke tells the observer of an answer that began and ended in err, unless its caller
+// gave it up, and answers err.
+func (c *Client) broke(ctx context.Context, op string, err error) error {
+	if err != nil && !errors.Is(ctx.Err(), context.Canceled) {
+		c.observe(op, 0, true)
+	}
+	return err
 }
 
 // mentionsNoSpace reports the daemon's text for a refusal for want of space,

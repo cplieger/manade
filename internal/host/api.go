@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/jobspec"
 )
 
 // backend serves the host API from the supervisor.
@@ -99,14 +101,16 @@ func (b *backend) Restarting() <-chan struct{} { return b.s.restarting }
 // The daemon calls whose latency a runner start reports.
 var latencyCalls = []string{"create", "start"}
 
-// latencies holds one histogram per call in latencyCalls.
+// latencies holds one histogram per call in latencyCalls, and how often each call of
+// docker.Ops failed.
 type latencies struct {
-	h  map[string]*hostapi.CallLatency
-	mu sync.Mutex
+	h      map[string]*hostapi.CallLatency
+	failed map[string]hostapi.Count
+	mu     sync.Mutex
 }
 
 func newLatencies() *latencies {
-	l := &latencies{h: map[string]*hostapi.CallLatency{}}
+	l := &latencies{h: map[string]*hostapi.CallLatency{}, failed: map[string]hostapi.Count{}}
 	for _, c := range latencyCalls {
 		l.h[c] = &hostapi.CallLatency{Call: c, Buckets: make([]hostapi.Count, len(hostapi.LatencyBuckets))}
 	}
@@ -114,10 +118,13 @@ func newLatencies() *latencies {
 }
 
 // observe is the daemon client's observer: it counts each create and start
-// call's latency.
-func (l *latencies) observe(op string, took time.Duration) {
+// call's latency, and each call that failed.
+func (l *latencies) observe(op string, took time.Duration, failed bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if failed {
+		l.failed[op]++
+	}
 	h, ok := l.h[op]
 	if !ok {
 		return
@@ -130,6 +137,17 @@ func (l *latencies) observe(op string, took time.Duration) {
 	}
 	h.Count++
 	h.Sum += sec
+}
+
+// errors answers how often each call failed, all of them from the first on.
+func (l *latencies) errors() []hostapi.CallErrors {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := make([]hostapi.CallErrors, len(docker.Ops))
+	for i, op := range docker.Ops {
+		out[i] = hostapi.CallErrors{Call: op, Count: l.failed[op]}
+	}
+	return out
 }
 
 func (l *latencies) snapshot() []hostapi.CallLatency {
@@ -160,6 +178,7 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 		DNS:               hostapi.DNSStatus{Configured: h.DNS, Original: n.Original.Addrs, OriginalUnknown: n.Original.Unknown},
 		Profiles:          s.runners.profileStatus(),
 		StartLatency:      s.lat.snapshot(),
+		DockerErrors:      s.lat.errors(),
 		Outward:           s.outward,
 		OwnAddress:        n.ownStatus(),
 		IPv6:              n.iPv6Status(),
@@ -178,11 +197,21 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 		return st
 	}
 	st.Limits = hostapi.HostLimits{
-		CPUSet: cg.CPUSet, MilliCPUs: hostapi.Quantity(cg.MilliCPUs), Memory: hostapi.Bytes(cg.Memory), PIDs: hostapi.Quantity(cg.PIDs), Disk: s.plat.Disk,
+		CPUSet: cg.CPUSet, MilliCPUs: hostapi.Quantity(cg.MilliCPUs), Memory: hostapi.Bytes(cg.Memory), PIDs: hostapi.Quantity(cg.PIDs), Disk: s.plat.Disk, Unenforced: unenforced(&s.plat),
 	}
 	st.Memory = memoryStatus(cg, sv.Profiles)
 	st.OOM = s.oomStatus(ctx, cg)
 	return st
+}
+
+func unenforced(p *jobspec.Platform) (out []hostapi.Limit) {
+	if !p.PIDs {
+		out = append(out, hostapi.LimitPIDs)
+	}
+	if !p.Swap {
+		out = append(out, hostapi.LimitSwap)
+	}
+	return out
 }
 
 // oomStatus is the host's OOM kill total across its restarts, or why the

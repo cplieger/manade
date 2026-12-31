@@ -126,7 +126,7 @@ func newFeed(r *cpRun, st *store.Store, secrets *settings.Secrets) (*feed, error
 	if a.connector, err = forgewire.New(forgewire.Config{Custody: a.custody, ClientOptions: a.opts, Logger: r.log, Apps: true}); err != nil {
 		return nil, err
 	}
-	a.reader = accounts.NewReader(&accounts.Options{Store: st, Custody: a.custody, Log: r.log, Connection: a.conn, Options: a.opts, Step: a.goesOn})
+	a.reader = accounts.NewReader(&accounts.Options{Store: st, Custody: a.custody, Log: r.log, Connection: a.conn, Options: a.opts, Step: a.goesOn, Failed: func() { r.metrics.GitHubError(github.OpAccount) }})
 	return a, nil
 }
 
@@ -386,17 +386,40 @@ func (a *feed) follow(ctx context.Context) (stop func()) {
 func (a *feed) publish(ctx context.Context) (<-chan struct{}, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	var was []config.Scope
+	if a.last != nil {
+		was = a.last.scopes
+	}
 	s, changed, err := a.settings(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if changed {
+		for _, sc := range reinstalled(was, s.Config.Scopes) {
+			a.r.log.Info("connection.installation.changed", "detail", "the GitHub App was installed there anew, and manade goes on with that", "account", sc.Owner, "installation", sc.InstallationID)
+		}
 		a.turn++
 		s.Turn = a.turn
 		a.running = a.apply(s)
 		a.r.log.Info("pool.settings.taken_over", "revision", s.Revision, "accounts", len(s.Sides), "repositories", len(s.Config.Repos))
 	}
 	return a.running, nil
+}
+
+// reinstalled answers one place of each account whose App has another installation in now
+// than in was.
+func reinstalled(was, now []config.Scope) (out []config.Scope) {
+	before := map[int64]int64{}
+	for i := range was {
+		before[was[i].Account] = was[i].InstallationID
+	}
+	for i := range now {
+		if sc := &now[i]; before[sc.Account] != 0 && sc.InstallationID != 0 && before[sc.Account] != sc.InstallationID {
+			out = append(out, *sc)
+			before[sc.Account] = 0 // once
+		}
+	}
+	return out
 }
 
 // signal asks for a reading of every key now.

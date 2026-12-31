@@ -66,7 +66,9 @@ func healthyParts() *cpParts {
 	ok := health.SignalFunc(func() bool { return true })
 	return &cpParts{
 		store: ok, hosts: ok, serving: ok, api: ok, recorder: ok, housekeeper: ok, accounts: ok,
-		pool: func() pool.Health { return pool.Health{Booted: true, Passing: true, Reconciling: true, Applied: true} },
+		pool: func() pool.Health {
+			return pool.Health{Booted: true, Passing: true, Reconciling: true, Applied: true, Listening: true}
+		},
 	}
 }
 
@@ -81,13 +83,20 @@ func TestControlPlaneHealth(t *testing.T) {
 		{name: "accounts", want: reasonAccounts, set: func(p *cpParts) { p.accounts = failing }},
 		{name: "hostListener", want: reasonHosts, set: func(p *cpParts) { p.hosts = failing }},
 		{name: "pool", want: reasonPool, set: func(p *cpParts) {
-			p.pool = func() pool.Health { return pool.Health{Booted: true, Reconciling: true, Applied: true} }
+			p.pool = func() pool.Health {
+				return pool.Health{Booted: true, Reconciling: true, Applied: true, Listening: true}
+			}
 		}},
 		{name: "reconcile", want: reasonReconcile, set: func(p *cpParts) {
-			p.pool = func() pool.Health { return pool.Health{Booted: true, Passing: true, Applied: true} }
+			p.pool = func() pool.Health { return pool.Health{Booted: true, Passing: true, Applied: true, Listening: true} }
 		}},
 		{name: "applier", want: reasonApplier, set: func(p *cpParts) {
-			p.pool = func() pool.Health { return pool.Health{Booted: true, Passing: true, Reconciling: true} }
+			p.pool = func() pool.Health {
+				return pool.Health{Booted: true, Passing: true, Reconciling: true, Listening: true}
+			}
+		}},
+		{name: "session", want: "a loop that waits for GitHub's messages has hung", set: func(p *cpParts) {
+			p.pool = func() pool.Health { return pool.Health{Booted: true, Passing: true, Reconciling: true, Applied: true} }
 		}},
 		{name: "recorder", want: reasonRecorder, set: func(p *cpParts) { p.recorder = failing }},
 		{name: "housekeeper", want: reasonHousekeeper, set: func(p *cpParts) { p.housekeeper = failing }},
@@ -119,7 +128,7 @@ func TestControlPlaneHealthWhileStarting(t *testing.T) {
 		t.Errorf("/healthz before the store opened = %d %q, want 503 starting", code, reasons)
 	}
 	p := healthyParts()
-	p.pool = func() pool.Health { return pool.Health{Applied: true} }
+	p.pool = func() pool.Health { return pool.Health{Applied: true, Listening: true} }
 	h.ready(p)
 	if code, reasons := healthz(t, &h); code != http.StatusServiceUnavailable || !slices.Equal(reasons, []string{reasonStarting}) {
 		t.Errorf("/healthz before the boot pass = %d %q, want 503 starting", code, reasons)

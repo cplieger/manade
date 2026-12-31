@@ -114,9 +114,10 @@ func (g *generation) shutdown(endSessions func()) {
 // while the current generation's pass loop ended a pass within passLease;
 // Reconciling while each connected host's reconcile loop waits on a call
 // or beat within reconcileLease; Applied while no settings revision has
-// taken longer than applyLease to apply. GitHub and the hosts are
-// upstreams, so no session, poll or host state counts.
-type Health struct{ Booted, Passing, Reconciling, Applied bool }
+// taken longer than applyLease to apply; Listening while every session's loop is
+// back in time. GitHub and the hosts are upstreams, so what they answer does not
+// count, and a loop that a call of theirs has hung does.
+type Health struct{ Booted, Passing, Reconciling, Applied, Listening bool }
 
 // health reads the generation's health at now; Applied is the
 // registry's.

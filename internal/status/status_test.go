@@ -82,6 +82,11 @@ func TestWhatIsWrong(t *testing.T) {
 		f.Pool.Hosts[1].Status = &hostapi.Status{Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Reason: reason}}}
 		f.Known.Pins["pi"] = store.Pin{}
 	}
+	large := func(f *Facts, memory config.Amount) {
+		p := f.Known.Settings.Settings.Profiles["small"]
+		p.MilliCPUs, p.Memory = 2000, memory
+		f.Known.Settings.Settings.Profiles["small"] = p
+	}
 	needs := func(f *Facts, a config.Architecture) {
 		p := f.Known.Settings.Settings.Profiles["small"]
 		p.Architecture = a
@@ -147,6 +152,42 @@ func TestWhatIsWrong(t *testing.T) {
 			host(f).WaitedFor = 2
 		}, "host_waits_for_jobs:nas:2"},
 		"a check that has not run": {func(f *Facts) { h := host(f); h.State, h.Serving = pool.HostState(pool.HostUnproved), false }, "" + noneReady},
+		"a machine without a limit on its memory": {func(f *Facts) {
+			h := host(f)
+			h.State, h.Detail, h.Serving = pool.HostState(pool.HostNotReady), pool.DetailCapacityOverLimits, false
+			h.Status.Limits.CPUSet, h.Capacity = "0-3", &pool.Resources{MilliCPUs: 4000}
+		}, "host_without_memory_limit:nas:"},
+		"a paused machine without a limit on its memory": {func(f *Facts) {
+			h := host(f)
+			h.Accepting, h.Serving, h.Status.Limits.CPUSet = false, false, "0-3"
+		}, ""},
+		"a kernel that holds no job to two limits": {func(f *Facts) {
+			host(f).Status.Limits.Unenforced = []hostapi.Limit{hostapi.LimitPIDs, hostapi.LimitSwap}
+		}, "host_limits_not_enforced:nas:pids swap"},
+		"a kernel that lacks a limit, without the image": {func(f *Facts) {
+			host(f).Status.Limits.Unenforced = []hostapi.Limit{hostapi.LimitSwap}
+			host(f).Status.Profiles = []hostapi.ProfileStatus{{Name: "small", Reason: "pulling"}}
+		}, "host_limits_not_enforced:nas:swap profile_not_ready:small:pulling"},
+		"a kind that is too large for every machine": {func(f *Facts) {
+			beside(f, "")
+			f.Pool.Hosts[1].Status.Profiles[0].Ready = true
+			large(f, 6<<30)
+			f.Pool.Hosts[0].Capacity, f.Pool.Hosts[1].Capacity = &pool.Resources{MilliCPUs: 4000, Memory: 5 << 30}, &pool.Resources{MilliCPUs: 1000, Memory: 8 << 30}
+		}, " profile_not_ready:small:too_large"},
+		"a kind that is too large for the only machine with its processor": {func(f *Facts) {
+			host(f).Seen = &hostapi.Status{Architecture: "arm64"}
+			beside(f, "")
+			f.Pool.Hosts[1].Seen = &hostapi.Status{Architecture: "amd64"}
+			large(f, 6<<30)
+			needs(f, "amd64")
+			f.Pool.Hosts[1].Capacity = &pool.Resources{MilliCPUs: 4000, Memory: 5 << 30}
+		}, " profile_not_ready:small:too_large"},
+		"a kind that is too large for one machine": {func(f *Facts) {
+			beside(f, "pulling")
+			large(f, 6<<30)
+			f.Pool.Hosts[0].Capacity, f.Pool.Hosts[1].Capacity = &pool.Resources{MilliCPUs: 4000, Memory: 5 << 30}, &pool.Resources{MilliCPUs: 4000, Memory: 8 << 30}
+		}, " profile_not_ready:small:pulling"},
+		"a machine that has not said what it has": {func(f *Facts) { large(f, 6<<30) }, ""},
 		"too much room": {func(f *Facts) {
 			h := host(f)
 			h.State, h.Detail = pool.HostState(pool.HostNotReady), pool.DetailCapacityOverLimits
