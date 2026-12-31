@@ -102,6 +102,7 @@ These codes have no `id`.
 | `api_closed` | Nobody can sign in and no API key works. The jobs go on, if `store_unreadable` is not there too. Each call of the API says what helps | Read `signin.accounts.open_failed` or `api.certificates.open_failed` in the log. Repair what the line names, then restart manade |
 | `key_file_missing` | The key file is gone, so manade cannot open its secrets. No job starts, and a code of your authenticator app does not count. API keys and passkeys work. `path` says where the file belongs | Put the file back and restart manade. If it is lost, see [If the key file is lost](backups.md#if-the-key-file-is-lost) |
 | `key_file_foreign` | The key file is that of another installation. The rest is the same | Put the right file in its place and restart manade |
+| `key_file_gone` | The key file went away while manade runs. manade still has the key in memory, so everything goes on, but it takes no new key for GitHub. After a restart, the same as for `key_file_missing` is true. `path` says where the file belongs | Put the file back before you restart manade. It then goes on by itself |
 | `tls_files_failing` | manade cannot use the certificate from [`certificate_path`](configuration.md#reach) | Look whether both files are there and belong together |
 | `tls_files_expiring` | That certificate ends soon, and nobody has renewed it | Repair the program that renews it |
 | `trusted_proxies_refused` | A stored proxy is no address and no network | Correct [`trusted_proxies`](configuration.md#reach) |

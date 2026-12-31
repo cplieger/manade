@@ -168,9 +168,11 @@ Mount the two files into the container of manade first. manade uses its own cert
 
 #### Put a reverse proxy in front
 
-1. Send your proxy to the port `29260` of manade over HTTPS, and have it pass on the `Host` header.
+1. Send your proxy to the port `29260` of manade over HTTPS, and have it pass on the `Host` header. It also has to write `X-Forwarded-For` and `X-Forwarded-Proto` itself, as Caddy and Traefik do without a setting.
 2. Set the address with the command from above.
 3. Open manade by the number of the computer, and save the address of the proxy under `trusted_proxies`.
+
+From then on, manade sees each visitor behind the proxy by their own address. If somebody there types wrong passwords, only they have to wait. Without step 3, everybody behind the proxy counts as one visitor.
 
 ### Factors
 
@@ -200,11 +202,21 @@ The file has no secret: not the text of a key for GitHub, no password and no API
 
 ## Bring a file of settings in
 
-[`settings.import`](api-reference.md#post-apisettingsimport-settingsimport) takes a file that manade has written:
+First ask what the file would change. [`settings.import.check`](api-reference.md#post-apisettingsimportcheck-settingsimportcheck) saves nothing:
 
 ```sh
-manade "$API/settings/import" --data-binary @manade-settings.json | jq .
+manade "$API/settings/import/check" --data-binary @manade-settings.json | jq .
 ```
+
+`changed` names the settings that would be new, and `after` has their values. `tables` says how many keys for GitHub would come and go. If a shorter time would delete something, the warning `save_deletes` says how much.
+
+If the answer is what you want, bring the file in with [`settings.import`](api-reference.md#post-apisettingsimport-settingsimport). Put the `tag` from the answer in the place of `TAG`:
+
+```sh
+manade "$API/settings/import?tag=TAG" --data-binary @manade-settings.json | jq .
+```
+
+If somebody has saved anything since, manade answers `stale_version` and changes nothing. Then ask again. You can leave `?tag=TAG` out, and manade takes the file without this comparison.
 
 manade takes all of the file or nothing. Each section in the file replaces the one that is there. A kind of job that is not in the file is then gone. If a value breaks a rule, the answer names it and nothing changes.
 
