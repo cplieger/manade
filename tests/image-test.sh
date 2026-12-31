@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The app image's own test: the binary in the shipped base refuses to start without its
-# data folder, starts with one and no network, passes the image's healthcheck, stops
-# cleanly, and carries its licence tree. GitHub and a machine come with the tests of
-# internal/hostit.
+# data folder, starts with one, passes the image's healthcheck, answers its API over
+# HTTPS from outside, stops cleanly, and carries its licence tree. GitHub and a machine
+# come with the tests of internal/hostit.
 # Usage: tests/image-test.sh [IMAGE] (default: manade:smoke)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -71,9 +71,9 @@ docker create --name "$C_HEALTH" --network none --entrypoint "${probe[1]}" "$IMA
 run_to_exit "$C_HEALTH"
 [ "$rc" -eq 1 ] || fail "the healthcheck with no server exited $rc, want 1: $out"
 
-# A first start needs no network: whoever sets manade up connects GitHub later.
-docker run -d --name "$C_RUN" --network none -v "$DATA:/data" "$IMAGE" >/dev/null
-for _ in $(seq 1 90); do
+docker run -d --name "$C_RUN" -p 127.0.0.1::29260 -v "$DATA:/data" "$IMAGE" >/dev/null
+# The healthcheck's start period is two minutes, and a check comes every 30 seconds.
+for _ in $(seq 1 180); do
   state=$(docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' "$C_RUN")
   [ "$state" = "running starting" ] || break
   sleep 1
@@ -82,12 +82,21 @@ done
 version=$(docker exec "$C_RUN" /manade version)
 token=$(docker exec "$C_RUN" /manade admin setup-token 2>/dev/null) || fail "manade admin setup-token failed"
 [ -n "$token" ] || fail "manade admin setup-token printed nothing"
+TREE=$(mktemp -d)
+docker cp "$C_RUN:/data/tls-public/bundle.pem" "$TREE/" >/dev/null || fail "manade wrote no certificate for its users"
+port=$(docker port "$C_RUN" 29260/tcp | sed 's/.*://')
+answer=$(curl -sS --max-time 20 --cacert "$TREE/bundle.pem" -H 'Sec-Fetch-Site: same-origin' \
+  --connect-to "127.0.0.1:29260:127.0.0.1:$port" https://127.0.0.1:29260/api/auth/state) \
+  || fail "the API does not answer over HTTPS from outside: $answer"
+case "$answer" in
+  *'"setup_required":true'*) ;;
+  *) fail "a first start does not offer the setup: $answer" ;;
+esac
 timeout 60 docker stop -t 50 "$C_RUN" >/dev/null || fail "manade did not stop within 50 seconds"
 rc=$(docker inspect -f '{{.State.ExitCode}}' "$C_RUN")
 [ "$rc" -eq 0 ] || fail "a stopped manade exited $rc, want 0"
-printf 'manade image: %s starts, is healthy, gives a setup token and stops cleanly\n' "$version"
+printf 'manade image: %s starts, is healthy, answers over HTTPS and stops cleanly\n' "$version"
 
-TREE=$(mktemp -d)
 docker cp "$C_EMPTY:/usr/share/licenses" "$TREE/" >/dev/null || fail "the image has no readable /usr/share/licenses"
 for f in manade/LICENSE manade/THIRD_PARTY_NOTICES.md go/LICENSE github.com/actions/scaleset/LICENSE; do
   [ -s "$TREE/licenses/$f" ] || fail "the licence tree lacks $f"
