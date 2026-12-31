@@ -19,6 +19,7 @@ import (
 
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/go/core/lifecycle"
+	"github.com/cplieger/go/core/memlimit"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
@@ -67,12 +68,16 @@ var (
 	drainHook   = func() {}
 )
 
+// storeFiles is how many files the store has: manade's own rows, and the accounts.
+const storeFiles = 2
+
 // serveControlPlane runs the control plane until ctx ends. The ops
 // listener binds first and stops last, so /healthz and /readyz answer
 // starting while the store opens and draining until the pool has shut down.
 func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	level := logTo(stderr)
 	log := slog.Default()
+	memlimit.Set(memlimit.Config{Logger: log, Beside: storeFiles * sqlitestore.MemoryPerFile})
 	hc := &cpHealth{}
 	defer sayStart(ctx, log, hc)()
 	cfg, err := config.LoadControlPlane()
