@@ -76,7 +76,7 @@ func noWider(p *Posture, hosts map[string]Host) bool {
 
 // beyond names the fields by which a job of c has rights that one of b has not, in
 // the order of the elevated-access table.
-func (c *Container) beyond(b *Container) (fields []string) {
+func (c *Container) beyond(b *Container) (fields []string) { // GrantFields has their names
 	for _, x := range []struct {
 		name string
 		more bool

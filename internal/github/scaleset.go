@@ -186,7 +186,7 @@ func (s *ScaleSets) Ensure(ctx context.Context, cfg *config.Config, at *Stand, s
 
 func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, save func(ScaleSet) error) (sets []ScaleSet, taken map[string]Taken, err error) {
 	if at.Scope.Kind != config.ScopeOrg {
-		return putAll(ctx, c, cfg, at, defaultGroupID, save)
+		return s.putAll(ctx, c, cfg, at, defaultGroupID, save)
 	}
 	profile := at.Scope.Profiles[0]
 	ss, other, err := s.grouped(ctx, at, save)
@@ -198,11 +198,11 @@ func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.
 	}
 	with := *at
 	with.Made = map[string]ScaleSet{profile: ss}
-	return putAll(ctx, c, cfg, &with, int(ss.Group), save)
+	return s.putAll(ctx, c, cfg, &with, int(ss.Group), save)
 }
 
 // putAll finds or makes the scale set of each profile that serves at, in group.
-func putAll(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, group int, save func(ScaleSet) error) (sets []ScaleSet, taken map[string]Taken, err error) {
+func (s *ScaleSets) putAll(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, group int, save func(ScaleSet) error) (sets []ScaleSet, taken map[string]Taken, err error) {
 	all, err := c.ListRunnerScaleSets(ctx, group)
 	if err != nil {
 		return nil, nil, err
@@ -227,7 +227,32 @@ func putAll(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Sta
 		}
 		sets = append(sets, ss)
 	}
+	s.strangers(at.Scope, all, sets)
 	return sets, taken, nil
+}
+
+// strangers counts those of all at scope that are neither ours nor in the way of a profile,
+// such as what an older manade has left under a name that nobody uses any more, and names
+// them once: nobody else would, and only a person knows whether a workflow still asks for
+// them.
+func (s *ScaleSets) strangers(scope *config.Scope, all []scaleset.RunnerScaleSet, ours []ScaleSet) {
+	var names []string
+	for i := range all {
+		if !scope.Serves(all[i].Name) && !slices.ContainsFunc(ours, func(o ScaleSet) bool { return o.ID == all[i].ID }) {
+			names = append(names, textsafe.SanitizeSingleLineBounded(all[i].Name, 64))
+		}
+	}
+	s.rest.rec.Foreign(scope.Name, len(names))
+	slices.Sort(names)
+	said := strings.Join(names, " ")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.told[scope.Key] != said {
+		s.told[scope.Key] = said
+		if said != "" {
+			s.rest.log.Warn("github.scale_set.foreign", "detail", "manade did not make them and no profile has their name; delete them at GitHub if no workflow asks for them", "scope", scope.Name, "scale_sets", said)
+		}
+	}
 }
 
 // grouped answers what manade made at the organization at with the number of its

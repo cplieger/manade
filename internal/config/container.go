@@ -74,6 +74,9 @@ func (c *Container) Entrypoint() []string {
 	return []string{runnerCommand}
 }
 
+// GrantFields are the fields that Grants can name.
+var GrantFields = []string{"allow_privilege_escalation", "capabilities", "allow_root", "docker_socket", "privileged", "mounts"}
+
 // Grants names each field that gives a job more than the usual, in the order
 // of the elevated-access table.
 func (c *Container) Grants() []string { return c.beyond(&Container{}) }

@@ -63,6 +63,8 @@ type Options struct {
 	// Step is called when Read begins and before each account, so that its caller sees a
 	// long reading go on. It may be nil.
 	Step func()
+	// Failed is called when what a key reaches could not be read. It may be nil.
+	Failed func()
 }
 
 // NewReader answers a Reader over o. It reads nothing.
@@ -71,7 +73,11 @@ func NewReader(o *Options) *Reader {
 	if step == nil {
 		step = func() {}
 	}
-	return &Reader{store: o.Store, custody: o.Custody, log: o.Log, now: time.Now, step: step, conn: o.Connection, opts: o.Options}
+	failed := o.Failed
+	if failed == nil {
+		failed = func() {}
+	}
+	return &Reader{failed: failed, store: o.Store, custody: o.Custody, log: o.Log, now: time.Now, step: step, conn: o.Connection, opts: o.Options}
 }
 
 // Read reads the accounts of key, and saves every one it read whole by itself.
@@ -90,6 +96,7 @@ func (r *Reader) Read(ctx context.Context, key *store.Credential) error {
 	}
 	var problem string
 	if err != nil {
+		r.failed()
 		problem = ProblemOf(err)
 		err = r.store.NoteCredential(ctx, key.Key, key.Binding, problem)
 	} else {

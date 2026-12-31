@@ -73,6 +73,8 @@ type Metrics struct {
 	jobQueue     *measure.LabeledHistogram
 	jobDuration  *measure.LabeledHistogram
 	applied      *measure.Gauge
+	elevated     *measure.LabeledGauge
+	foreign      *measure.LabeledGauge
 	// src is nil until Ready.
 	src atomic.Pointer[Sources]
 	log *slog.Logger
@@ -116,9 +118,14 @@ func New(version string, log *slog.Logger) (*Metrics, error) {
 	reg := measure.NewRegistry("manade", measure.WithLogger(log))
 	hsp := []string{labelHost, labelScope, labelProfile}
 	m := &Metrics{
-		reg: reg, log: log, allowed: labelSets{runners: map[hostSet]bool{}, profiles: map[string]bool{}, hosts: map[string]bool{}},
+		reg: reg, log: log, allowed: labelSets{runners: map[hostSet]bool{}, profiles: map[string]bool{}, hosts: map[string]bool{}, scopes: map[string]bool{}},
 		applied: measure.NewGauge("generation_applied_timestamp_seconds",
 			"When the control plane last built a pool generation from the settings, 0 before the first.", measure.UnitSeconds),
+		elevated: measure.NewLabeledGauge("profile_elevated",
+			"1 where the jobs of the profile have more than the usual rights, by the setting that gives it.", measure.UnitNone,
+			[]string{labelProfile, "grant"}, measure.WithValues("grant", config.GrantFields...)),
+		foreign: measure.NewLabeledGauge("scale_sets_foreign",
+			"Scale sets at GitHub that manade did not make and that have the name of no profile there, at the last look.", measure.UnitCount, []string{labelScope}),
 		restReads: measure.NewLabeledCounter("rest_reads_total",
 			"Queued-jobs list reads by result; unchanged is a 304, which costs no primary rate limit.", measure.UnitCount,
 			[]string{"result"}, measure.WithValues("result", values(github.ReadResults)...)),
@@ -144,7 +151,7 @@ func New(version string, log *slog.Logger) (*Metrics, error) {
 	build := measure.NewInfo("build_info", "The control plane's build version.", []string{"version"})
 	build.Set(version)
 	for _, x := range []measure.Metric{
-		build, m.applied, m.restReads, m.githubErrs, m.starts, m.exits, m.linkErrs, m.enrolRefused, m.jobQueue, m.jobDuration,
+		build, m.applied, m.elevated, m.foreign, m.restReads, m.githubErrs, m.starts, m.exits, m.linkErrs, m.enrolRefused, m.jobQueue, m.jobDuration,
 		measure.NewCollector(m.collect, m.d.all()...),
 	} {
 		if err := reg.Register(x); err != nil {
@@ -174,14 +181,17 @@ type hostSet struct{ host, scope, profile string }
 
 // labelSets is what one generation's settings allow the recorded series.
 type labelSets struct {
-	runners         map[hostSet]bool
-	profiles, hosts map[string]bool
+	runners                 map[hostSet]bool
+	profiles, hosts, scopes map[string]bool
 }
 
 // setsOf answers cfg's label sets: each host a profile lists, in each
 // scope the profile serves, a scope it is leaving included.
 func setsOf(cfg *config.Config) labelSets {
-	s := labelSets{runners: map[hostSet]bool{}, profiles: map[string]bool{}, hosts: map[string]bool{}}
+	s := labelSets{runners: map[hostSet]bool{}, profiles: map[string]bool{}, hosts: map[string]bool{}, scopes: map[string]bool{}}
+	for i := range cfg.Scopes {
+		s.scopes[cfg.Scopes[i].Name] = true
+	}
 	for i := range cfg.Hosts {
 		s.hosts[cfg.Hosts[i].Name] = true
 	}
@@ -216,6 +226,20 @@ func (m *Metrics) Generation(cfg *config.Config, at time.Time) {
 			m.linkErrs.Delete(h)
 		}
 	}
+	for s := range next.scopes {
+		m.foreign.Add(0, s)
+	}
+	for s := range m.allowed.scopes {
+		if !next.scopes[s] {
+			m.foreign.Delete(s)
+		}
+	}
+	for i := range cfg.Profiles {
+		grants := cfg.Profiles[i].Grants()
+		for _, g := range config.GrantFields {
+			m.elevated.Set(b2f(slices.Contains(grants, g)), cfg.Profiles[i].Name, g)
+		}
+	}
 	m.allowed = next
 	m.applied.Set(unixSeconds(at))
 }
@@ -247,6 +271,9 @@ func (m *Metrics) followProfiles(next map[string]bool) {
 	for p := range m.allowed.profiles {
 		if !next[p] {
 			m.jobQueue.Delete(p)
+			for _, g := range config.GrantFields {
+				m.elevated.Delete(p, g)
+			}
 			for _, r := range pool.JobResults {
 				m.jobDuration.Delete(p, string(r))
 			}
@@ -310,6 +337,15 @@ func (m *Metrics) HostLinkError(host string) {
 	defer m.mu.Unlock()
 	if m.allowed.hosts[host] {
 		m.linkErrs.Inc(host)
+	}
+}
+
+// Foreign takes how many scale sets at the scope called scope are somebody else's.
+func (m *Metrics) Foreign(scope string, n int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.allowed.scopes[scope] {
+		m.foreign.Set(float64(n), scope)
 	}
 }
 

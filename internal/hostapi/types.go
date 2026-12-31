@@ -257,6 +257,9 @@ type Status struct {
 	// StartLatency holds one histogram per daemon call a runner start
 	// makes (create, start), over LatencyBuckets.
 	StartLatency []CallLatency `json:"start_latency"`
+	// DockerErrors counts, for each call to the daemon, how often it failed since
+	// this host started.
+	DockerErrors []CallErrors `json:"docker_errors"`
 	Outward      Outward       `json:"outward"`
 	OOM          OOMStatus     `json:"oom"`
 	Limits       HostLimits    `json:"limits"`
@@ -319,6 +322,9 @@ type HostLimits struct {
 	// Disk is true only on overlay2 over XFS with pquota, the one place a
 	// profile's disk is enforced.
 	Disk bool `json:"disk"`
+	// SwapUncounted is true where the kernel does not count swap, so a job can
+	// use it without a limit.
+	SwapUncounted bool `json:"swap_uncounted,omitempty"`
 }
 
 // MemoryStatus is what jobs may use of the host's memory limit.
@@ -516,6 +522,12 @@ type CallLatency struct {
 	Count   Count   `json:"count"`
 	// Sum is in seconds.
 	Sum float64 `json:"sum"`
+}
+
+// CallErrors is how often one daemon call failed.
+type CallErrors struct {
+	Call  string `json:"call"`
+	Count Count  `json:"count"`
 }
 
 // RunnerRequest is a POST /runners/launch body.
