@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,14 +51,25 @@ func settingsSet(o *Options) settingsapi.Set {
 			},
 		}},
 		// Without one of each no job runs.
-		Needs:  [][]string{{listConnections}, {s.Repositories.Name, s.Accounts.Name}, {joinedHost}},
-		Has:    map[string]func(context.Context, *sqlitestore.Tx) (bool, error){joinedHost: store.HasHost},
+		Needs: [][]string{{listConnections}, {servedRepository}, {joinedHost}},
+		Has: map[string]func(context.Context, *sqlitestore.Tx) (bool, error){
+			joinedHost: store.HasHost,
+			servedRepository: func(ctx context.Context, tx *sqlitestore.Tx) (bool, error) {
+				ones, err1 := s.Repositories.Get(ctx, tx)
+				whole, err2 := s.Accounts.Get(ctx, tx)
+				return len(ones.Value)+len(whole.Value) > 0, errors.Join(err1, err2)
+			},
+		},
 		Landed: o.Backups.Apply,
 	}
 }
 
-// joinedHost is a machine that has joined, which no section and no table of a file says.
-const joinedHost = "joined_host"
+// What manade cannot work without and no section or table of a file says by itself: a
+// repository that is ticked, alone or with its account, and a machine that has joined.
+const (
+	servedRepository = "served_repository"
+	joinedHost       = "joined_host"
+)
 
 // keysOf reads the keys for GitHub of a file of settings.
 func keysOf(rows []map[string]any) ([]store.Credential, error) {

@@ -22,7 +22,7 @@ const (
 	listConnections  = "connections"
 	listJobs         = "jobs"
 	listStatus       = "status"
-	// listToday changes with each day, in every time zone.
+	// listToday changes with each day, in every time zone, and with the one of the settings.
 	listToday = "today"
 )
 
@@ -98,7 +98,11 @@ func (a *API) look(ctx context.Context) {
 			a.o.seen.look(list, "not to be read")
 		}
 	}
-	a.o.seen.look(listToday, time.Now().Truncate(15*time.Minute)) // midnight is at one of these everywhere
+	zone, err := a.o.Store.Zone(ctx)
+	if err != nil {
+		return // the lists above say it
+	}
+	a.o.seen.look(listToday, [2]string{time.Now().UTC().Truncate(15 * time.Minute).String(), zone.String()}) // midnight is at one of these everywhere
 }
 
 func fault[T any](_ T, err error) error { return err }
