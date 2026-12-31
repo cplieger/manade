@@ -114,7 +114,7 @@ func refusal(t *testing.T, a reply, status int, code errcode.Code) httpwire.Enve
 	return e
 }
 
-var portsRe = regexp.MustCompile(`msg=controlplane.service.ready .*\bhttps=(\S+) http=(\S+)`)
+var portsRe = regexp.MustCompile(`msg=(?:controlplane.service.ready|store.files.open_failed) .*\bhttps=(\S+) http=(\S+)`)
 
 // ports answers a caller on each of the API's ports, over HTTPS with the control
 // plane's own root and nothing else.

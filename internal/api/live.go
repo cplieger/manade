@@ -68,6 +68,9 @@ func (a *API) listening() bool {
 // the settings, from GitHub, from the machines and from the clock, so each is read as its
 // call reads it, which tells the open pages of a change.
 func (a *API) Watch(ctx context.Context) {
+	if a.o.Store.Fault() != nil {
+		return
+	}
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
 	for {

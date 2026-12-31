@@ -72,13 +72,19 @@ func startControlPlane(t *testing.T) (out *syncBuffer, stop func() int) {
 // ended.
 func beginControlPlane(t *testing.T) (out *syncBuffer, ended <-chan int, stop func()) {
 	t.Helper()
+	return beginUntil(t, "controlplane.service.ready")
+}
+
+// beginUntil starts the control plane and waits for the line in its log.
+func beginUntil(t *testing.T, line string) (out *syncBuffer, ended <-chan int, stop func()) {
+	t.Helper()
 	t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
 	ctx, cancel := context.WithCancel(t.Context())
 	out = &syncBuffer{}
 	code := make(chan int, 1)
 	go func() { code <- serveControlPlane(ctx, out) }()
 	t.Cleanup(cancel)
-	waitFor(t, "the control plane to start", out, "controlplane.service.ready")
+	waitFor(t, "the control plane to start", out, line)
 	return out, code, cancel
 }
 

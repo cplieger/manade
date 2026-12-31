@@ -16,6 +16,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -174,6 +175,60 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 				t.Errorf("opening after the stop = %v, want the outage's error and no lock held", err)
 			}
 		})
+	}
+}
+
+// Where the file of manade's own rows alone is damaged, the owner is still signed in, every
+// call that needs it says so, and the owner brings a backup back.
+func TestTheOwnerBringsABackupBackOverADamagedStore(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
+	useSocket(t)
+	out, stop := startControlPlane(t)
+	person := makeOwner(t, out, dir)
+	for wait := time.Now().Add(30 * time.Second); strings.Count(out.String(), "backup.made") < 2 && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+	} // the first nightly one, which a start without any makes at once
+	if code := stop(); code != 0 {
+		t.Fatalf("the control plane ended with %d", code)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, store.Folder, "manade.db"), os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(make([]byte, 64)); err != nil || f.Close() != nil {
+		t.Fatal(err)
+	}
+
+	out, ended, _ := beginUntil(t, "store.files.open_failed")
+	again, _ := ports(t, out, dir)
+	again.Jar = person.Jar
+	hint := again.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
+	for _, path := range []string{"/api/status", "/api/jobs", "/api/hosts", "/api/connections", poolPath} {
+		refusal(t, again.call(t, http.MethodGet, path, nil), http.StatusServiceUnavailable, "store_damaged")
+	}
+	refusal(t, again.call(t, http.MethodDelete, "/api/forges/one?version=1", nil, "Account-Expect", hint), http.StatusServiceUnavailable, "store_unavailable")
+	runs := read[backupapi.Runs](t, again.call(t, http.MethodGet, "/api/backups/runs", nil), http.StatusOK).Runs
+	if len(runs) == 0 {
+		t.Fatal("no backup is named")
+	}
+	read[backupapi.Asked](t, again.call(t, http.MethodPost, "/api/backups/restore", backupapi.Restore{Run: runs[0].Run, Agreed: []backupapi.Agreement{"other_store", "today_unreadable:manade"}}, "Account-Expect", hint), http.StatusAccepted)
+	select {
+	case code := <-ended:
+		if code != 0 {
+			t.Fatalf("the control plane ended with %d; log:\n%s", code, out)
+		}
+	case <-time.After(time.Minute):
+		t.Fatalf("the control plane did not end by itself; log:\n%s", out)
+	}
+
+	out, stop = startControlPlane(t)
+	again, _ = ports(t, out, dir)
+	again.Jar = person.Jar
+	if a := again.call(t, http.MethodGet, "/api/status", nil); a.status != http.StatusOK {
+		t.Errorf("after the restore the status answers %d %s", a.status, a.body)
+	}
+	if code := stop(); code != 0 {
+		t.Errorf("the control plane ended with %d", code)
 	}
 }
 

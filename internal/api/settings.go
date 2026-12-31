@@ -27,7 +27,7 @@ import (
 func settingsSet(o *Options) settingsapi.Set {
 	s := o.Store.Sections()
 	return settingsapi.Set{
-		Name: "settings", Settings: s.All, File: func() (*sqlitestore.DB, error) { return o.Store.DB(), nil },
+		Name: "settings", Settings: s.All, File: func() (*sqlitestore.DB, error) { return o.Store.DB(), o.Store.Fault() },
 		Read: scoped(access.RightView), Save: scoped(access.RightSettings), May: may, Who: who,
 		Rows: []settingsapi.Row{
 			section(o.Store, s.General, func(c *config.Settings) *settingsapi.GeneralSettings { return &c.General }, settingsapi.Section[settingsapi.GeneralSettings, settingsapi.NoSecrets]{Title: "General"}),
