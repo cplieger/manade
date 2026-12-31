@@ -48,6 +48,7 @@ type Reader struct {
 	log     *slog.Logger
 	now     func() time.Time
 	step    func()
+	failed  func()
 	conn    forgeapi.Connection
 	opts    []forgeapi.Option
 }

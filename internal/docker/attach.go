@@ -31,7 +31,7 @@ func (c *Client) Attach(ctx context.Context, id string) (*Stream, error) {
 	defer cancel()
 	start := time.Now()
 	s, err := c.attach(ctx, id)
-	c.observe("attach", time.Since(start))
+	c.observe("attach", time.Since(start), err != nil && !errors.Is(ctx.Err(), context.Canceled))
 	return s, err
 }
 

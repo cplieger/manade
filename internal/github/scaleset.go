@@ -78,7 +78,9 @@ type ScaleSets struct {
 	gh    *Key
 	info  scaleset.SystemInfo
 	web   string
-	mu    sync.Mutex
+	// told holds, by scope, the scale sets of others that the log has named last.
+	told map[string]string
+	mu   sync.Mutex
 }
 
 // scopeClient is one scope's client, nil until its first use under the name and
@@ -97,7 +99,7 @@ func NewScaleSets(gh *Key, tr http.RoundTripper, r *REST, version string) *Scale
 
 func newScaleSets(gh *Key, tr http.RoundTripper, r *REST, version, web string) *ScaleSets {
 	return &ScaleSets{
-		rest: r, key: gh.App, now: time.Now, byKey: map[string]*scopeClient{}, gh: gh, web: web,
+		rest: r, key: gh.App, now: time.Now, byKey: map[string]*scopeClient{}, gh: gh, web: web, told: map[string]string{},
 		// scaleset keeps its own retries above the client, and raises the
 		// timeout for its long poll.
 		hc:   &http.Client{Transport: tr, Timeout: 3 * requestTimeout},
