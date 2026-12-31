@@ -9,8 +9,8 @@ import (
 	"github.com/cplieger/forgeapi/v3/creds"
 )
 
-// What GitHub refuses lasts until somebody does something, and what kept an answer passes
-// by itself, whatever word forgeapi has for it.
+// What GitHub or the way to it refuses lasts until somebody does something, and what kept
+// an answer passes by itself, whatever word forgeapi has for it.
 func TestWhatARefusalSays(t *testing.T) {
 	for name, tc := range map[string]struct {
 		err    error
@@ -27,7 +27,8 @@ func TestWhatARefusalSays(t *testing.T) {
 		"one held back for the same":       {&forgeapi.Error{Kind: forgeapi.KindDeferred, Code: forgeapi.CodeReserveHeld}, "rate_limited", true},
 		"no network":                       {&forgeapi.Error{Kind: forgeapi.KindTransient, Code: forgeapi.CodeUnreachable}, "instance_unreachable", true},
 		"an outage":                        {&forgeapi.Error{Kind: forgeapi.KindTransient, Status: 502}, "unread", true},
-		"a proxy that takes no connection": {&forgeapi.Error{Kind: forgeapi.KindUpstream, Code: forgeapi.CodeProxyRefused}, forgeapi.CodeProxyRefused, true},
+		"a proxy that takes no connection": {&forgeapi.Error{Kind: forgeapi.KindUpstream, Code: forgeapi.CodeProxyRefused}, "proxy_refused", false},
+		"a certificate of somebody else":   {&forgeapi.Error{Kind: forgeapi.KindUpstream, Code: forgeapi.CodeTLSRefused}, "tls_refused", false},
 		"something else":                   {errors.New("a test"), "unread", true},
 	} {
 		got := ProblemOf(fmt.Errorf("a reading: %w", tc.err))

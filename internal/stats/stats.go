@@ -189,7 +189,12 @@ type JobKey struct{ Repository, Workflow, Job, Profile string }
 
 // KeyOf is the job of r.
 func KeyOf(r *store.Run) JobKey {
-	file, _, _ := strings.Cut(r.WorkflowRef, "@")
+	file := r.WorkflowRef
+	if i := strings.Index(file, "@refs/"); i >= 0 { // a file's name can have the sign too, and so can a branch
+		file = file[:i]
+	} else if i = strings.LastIndex(file, "@"); i >= 0 { // called at a commit
+		file = file[:i]
+	}
 	return JobKey{r.Repository, file, r.Job, r.Profile}
 }
 

@@ -95,21 +95,22 @@ func (w Wanted) args() []any {
 // Take reports whether somebody asks for a row with these values, and behind which filters
 // it counts: all of them where it is asked for, and else the one that alone refuses it.
 func (w Wanted) Take(values []string) (in bool, behind []int) {
-	var refusing []int
-	all := make([]int, 0, len(values))
 	for i, v := range values {
-		all = append(all, i)
-		if len(w[i]) > 0 && !slices.Contains(w[i], v) {
-			refusing = append(refusing, i)
+		if len(w[i]) == 0 || slices.Contains(w[i], v) {
+			continue
 		}
+		if behind != nil {
+			return false, nil
+		}
+		behind = []int{i}
 	}
-	switch len(refusing) {
-	case 0:
-		return true, all
-	case 1:
-		return false, refusing
+	if behind != nil {
+		return false, behind
 	}
-	return false, nil
+	for i := range values {
+		behind = append(behind, i)
+	}
+	return true, behind
 }
 
 // filter is one of a list by its name, and the text of a row that has to be among what

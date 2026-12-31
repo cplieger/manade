@@ -20,6 +20,10 @@ const (
 	// one that lacks a right for it.
 	problemRefused = "refused"
 	problemScope   = forgeapi.CodeScopeInsufficient
+	// problemProxy is a proxy that takes no connection from manade, and problemCertificate a
+	// certificate on the way to GitHub that is not to be trusted.
+	problemProxy       = forgeapi.CodeProxyRefused
+	problemCertificate = forgeapi.CodeTLSRefused
 	// problemSuspended is an installation somebody suspended at GitHub.
 	problemSuspended = "installation_suspended"
 	// ProblemNotInstalled is an account the App is no longer installed at, so its key
@@ -70,5 +74,5 @@ func Unused(problem string) bool { return slices.Contains(UnusedProblems, proble
 // failed on its way, the next one may not, and until then what was read before stands.
 func Unread(problem string) bool {
 	return problem != "" && !Unused(problem) &&
-		!slices.Contains([]string{problemReconnect, problemRefused, problemScope, problemSuspended, ProblemNotInstalled, problemNotReached}, problem)
+		!slices.Contains([]string{problemReconnect, problemRefused, problemScope, problemProxy, problemCertificate, problemSuspended, ProblemNotInstalled, problemNotReached}, problem)
 }

@@ -164,7 +164,7 @@ var Codes = slices.Concat(health.Codes{
 		text(factRunner, "The version in the image."),
 		health.FactSpec{Name: factNotAfter, Kind: health.FactInstant, Meaning: "When GitHub sends it no more jobs."}),
 	urgent(code(codeNoConnection, "", health.LevelProblem, "There is no key for GitHub, so no job runs.")),
-	code(codeConnectionUnusable, subjectConnection, health.LevelProblem, "GitHub does not take a key any more, or the key's text is lost, so none of its accounts is served.",
+	code(codeConnectionUnusable, subjectConnection, health.LevelProblem, "GitHub does not take a key any more, the key's text is lost, or a proxy or a certificate on the way to GitHub refuses the connection. None of its accounts is served until somebody repairs that.",
 		text(factReason, "A code for what is wrong, as connections.get has it.")),
 	code(codeConnectionUnused, subjectConnection, health.LevelWarning, "A key serves no account.",
 		health.FactSpec{Name: factReason, Kind: health.FactText, Values: accounts.UnusedProblems, Meaning: "It reaches none, or each one that it reaches has another key. connections.take_account gives it one of those."}),
