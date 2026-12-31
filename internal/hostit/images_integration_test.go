@@ -73,7 +73,7 @@ func TestImages(t *testing.T) {
 	h.inner("create", "--name", "manadetest-own", jobspec.ImageRef(&config.Profile{Image: "base"}, "dev"))
 	h.inner("commit", "--change", "VOLUME /scratch", "manadetest-own", own)
 	h.inner("rm", "manadetest-own")
-	profiles = append(profiles, jobProfile(t, "own", own, nil, "/usr/bin/test", "-d", "/scratch"))
+	profiles = append(profiles, jobProfile(t, "own", own, nil, "/usr/bin/grep", "-q", " /scratch ", "/proc/self/mountinfo"))
 	volumes := h.inner("volume", "ls", "-q")
 	if _, err := h.deliver(2, settings(open, profiles...)); err != nil {
 		t.Fatal(err)
