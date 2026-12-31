@@ -154,3 +154,21 @@ The code `profile_not_ready` gives the first of these reasons.
 | `egress_change_failed` | A change of its settings failed, and it tries again | Read the log of the machine |
 | `disk_limit_unsupported`, `swap_limit_unsupported` | The machine cannot limit the disk or the swap of a job | Set that limit to 0, or use another machine |
 | `stopping` | The machine was told to stop | Start it again |
+
+## What happened to a machine
+
+Jobs waited all night, and in the morning every machine is ready. [`hosts.events`](api-reference.md#get-apihostsnameevents-hostsevents) lists what happened to one, newest first:
+
+```sh
+manade "$API/hosts/default/events" | jq -r '.items[] | [.at, .kind, .is, .detail] | @tsv'
+```
+
+| `kind` | What happened |
+| --- | --- |
+| `state` | From then on the machine took jobs (`ready` in `is`), or it did not, and `is` and `detail` say why. Without `is`, manade itself was stopped |
+| `restarted` | Its container started again |
+| `tested` | A test of its network had another result than the one before |
+| `network_changed`, `network_restored` | It loaded other network rules, or the same ones once more |
+| `image_changed` | It has another image for a kind of job |
+
+[`hosts.tests`](api-reference.md#get-apihostsnametests-hoststests) lists its network tests with each check: what a job tried to reach, and what came of it. manade keeps both lists for 30 days.

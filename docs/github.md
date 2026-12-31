@@ -128,7 +128,7 @@ The code `place_not_served` gives a reason. A scale set is GitHub's name for a s
 | `visibility_unproved` | GitHub did not confirm that the repository is private | Wait. manade asks again every minute. If the reason stays, read `pool.visibility.read_failed` in the log |
 | `ensure_failed` | manade could not make its scale set at GitHub | Read `pool.scale_sets.ensure_failed` in the log. Check the rights of the key. manade tries again every minute |
 | `scale_set_lost` | Somebody deleted the scale set at GitHub | Wait. manade makes it again |
-| `held_by_other_pool` | Another program takes the jobs of this scale set | Stop the other manade that works with the same repository |
+| `held_by_other_pool` | Another program takes the jobs of this scale set. The fact `held_by` is its name | Stop the other manade that works with the same repository |
 | `foreign_job` | A job of a repository that manade does not serve waits there | Wait until GitHub takes the job back, after about 5 minutes. Or serve that repository too |
 
 ## When a repository or an account moves
