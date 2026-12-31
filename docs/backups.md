@@ -196,6 +196,18 @@ Use this way if the old computer is broken.
 
 `status.get` says what is still missing.
 
+## If the data is gone
+
+manade does not start empty when a backup or its key file is still there. `/healthz` answers `unhealthy`, and the line `store.files.open_failed` in the log says in `help` what you can do:
+
+1. Check that the right disk or volume is mounted at `/data`. If it was not, mount it and start manade again.
+2. If the data is really gone, [bring back a backup](#on-the-server).
+3. To begin with nothing instead, run this with manade stopped, and start manade:
+
+   ```sh
+   docker compose run --rm manade store reset manade accounts
+   ```
+
 ## If the key file is lost
 
 Without the file at `KEY_PATH`, manade cannot open its secrets. Nobody can sign in, and the log says `store.key_file.missing`. Put the file back from a copy and restart manade.

@@ -84,7 +84,7 @@ The `id` is `manade` for the settings and the history, or `accounts` for the peo
 | `store_disk_low` (warning) | The disk has less free space than the file is large, or less than 256 MB. An update or a backup may not fit | Free some space on the disk that holds `DATA_DIR` |
 | `store_log_long` (warning) | The write log of a file is longer than 64 MB. A read stays open, or the disk is slow | If the code stays, restart manade |
 | `backup_folder_gone` | The folder for the backups is not there, so manade makes none | Mount the share again, or choose another folder with [`backups.move`](api-reference.md#post-apibackupsmove-backupsmove) |
-| `backup_failed` (warning) | The last backup failed. manade tries a nightly one again after 15 minutes | Read `backup.failed` in the log |
+| `backup_failed` | The last backup failed. manade tries a nightly one again after 15 minutes | Read `backup.failed` in the log |
 | `backup_late` | The nightly backup is 2 hours late | Read the lines in the log that begin with `backup.`, and check the folder |
 | `backup_old_stay` (warning) | manade could not delete an old backup, so the folder grows | Let manade delete files in the folder, or delete the old ones yourself |
 | `settings_unconfirmed` (warning) | Nobody has looked at the settings since they changed without a person, such as by a backup, a file or a new version. What waits stands in `effects`: `deletes` for the history and the backups, `starts` for new jobs. The code has no `id` | [Look at the settings](backups.md#look-at-the-settings-afterwards), and say that they are right |
