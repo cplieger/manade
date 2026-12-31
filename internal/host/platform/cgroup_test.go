@@ -39,6 +39,32 @@ func TestReadV2PrivateNamespace(t *testing.T) {
 	}
 }
 
+// A limit above what the computer has gives jobs no memory that is not there.
+func TestTheMemoryLimitIsNeverMoreThanTheComputerHas(t *testing.T) {
+	const eight = "MemTotal:        8388608 kB\nMemFree:         1000 kB\n"
+	for name, tc := range map[string]struct {
+		layout           map[string]string
+		at, limit, total string
+		want             int64
+	}{
+		"v2, above it":    {v2Layout(), "/sys/fs/cgroup/memory.max", "9663676416\n", eight, 8 * gib},
+		"v2, below it":    {v2Layout(), "/sys/fs/cgroup/memory.max", "5368709120\n", eight, 5 * gib},
+		"v2, no limit":    {v2Layout(), "/sys/fs/cgroup/memory.max", "max\n", eight, 0},
+		"v1, a small one": {v1Layout(), "", "", "MemTotal: 1048576 kB\n", gib},
+	} {
+		over := map[string]string{"/proc/meminfo": tc.total}
+		if tc.at != "" {
+			over[tc.at] = tc.limit
+		}
+		if c, err := Read(tree(t, with(tc.layout, over))); err != nil || c.Memory != tc.want {
+			t.Errorf("%s: %+v, %v; want %d", name, c, err, tc.want)
+		}
+	}
+	if _, err := Read(tree(t, with(v2Layout(), map[string]string{"/proc/meminfo": "MemFree: 1 kB\n"}))); !errors.Is(err, errCgroup) {
+		t.Errorf("without MemTotal: %v, want errCgroup", err)
+	}
+}
+
 func TestOwnMemoryExcludesPageCache(t *testing.T) {
 	t.Run("v2", func(t *testing.T) {
 		c, err := Read(tree(t, v2Layout()))

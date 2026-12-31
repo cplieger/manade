@@ -11,7 +11,7 @@ services:
       ALLOWED_HOSTS: "manade"  # the name a program that reads the metrics uses
     ports:
       - "29260:29260"  # HTTPS
-      - "29263:29263"  # plain HTTP, for a reverse proxy on this computer; it sends everybody else to HTTPS
+      - "29263:29263"  # plain HTTP, which only sends a caller on to HTTPS
       - "127.0.0.1:29261:29261"  # metrics and health, without a sign-in
     volumes:
       - "manade-data:/data"
@@ -34,7 +34,7 @@ services:
     privileged: true  # for the Docker inside
     # What all jobs may have together, and about 0.5 GB for the machine itself. A job of the
     # kind that is there at first takes 4 GB, so 9g lets two run at once, and 5g one.
-    # Without a limit the machine takes no job.
+    # The computer has to have that much itself. Without a limit the machine takes no job.
     mem_limit: 9g
     depends_on:
       - manade  # so that a stop ends this one first, and its last jobs are still written down
