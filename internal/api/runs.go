@@ -30,7 +30,7 @@ type (
 )
 
 func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
-	params, unknown := reflect.TypeFor[wire.RunParams](), []errcode.Code{codes.RunNotFound}
+	params, unknown := reflect.TypeFor[wire.RunParams](), []errcode.Code{codes.RunUnknown}
 	const one = "/runs/{id}"
 	rows := []httpwire.Endpoint{
 		{
@@ -115,7 +115,7 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	}
 }
 
-var errNoRun = &httpwire.Error{Code: codes.RunNotFound, Message: "there is no finished job of this number"}
+var errNoRun = &httpwire.Error{Code: codes.RunUnknown, Message: "there is no finished job of this number"}
 
 // evidence answers one part of what a failed job left, as a file to save: a job chose
 // its bytes, so no browser may show them as anything else.

@@ -284,7 +284,7 @@ func (cs *conditions) idle(f *Facts, h *pool.HostView) {
 	case why == pool.HostDisconnected && h.Accepting && !coming && f.Pool.Booted:
 		cs.add(codeHostDisconnected, h.Host, h.StateSince)
 	case why == pool.HostUnproved && h.ProbeFailed:
-		cs.add(codeHostCheckFailed, h.Host, h.StateSince).SetText(factReason, health.Text(h.Detail))
+		cs.add(codeHostTestFailed, h.Host, h.StateSince).SetText(factReason, health.Text(h.Detail))
 	case h.Accepting && h.Status != nil && unlimited(h.Status):
 		cs.add(codeHostMemory, h.Host, time.Time{})
 	case why == pool.HostNotReady && h.Detail == pool.DetailCapacityOverLimits:

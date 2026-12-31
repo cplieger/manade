@@ -151,8 +151,8 @@ func TestAMachineFromAddingToTakingAway(t *testing.T) {
 		t.Fatalf("taken away: %d %s, want 204", w.Code, w.Body)
 	}
 	// Who sends it once more after a lost answer takes this for done.
-	refused(t, a.serve(a.tagged(t, http.MethodDelete, "/hosts/nas", tag, "")), http.StatusNotFound, "host_not_found")
-	refused(t, a.serve(a.request(t, http.MethodGet, "/hosts/nas", "")), http.StatusNotFound, "host_not_found")
+	refused(t, a.serve(a.tagged(t, http.MethodDelete, "/hosts/nas", tag, "")), http.StatusNotFound, "host_unknown")
+	refused(t, a.serve(a.request(t, http.MethodGet, "/hosts/nas", "")), http.StatusNotFound, "host_unknown")
 	if l := want[httpwire.List[wire.HostView]](t, a.serve(a.request(t, http.MethodGet, "/hosts", "")), http.StatusOK); l.Total != 1 || l.Items[0].Name != "default" {
 		t.Errorf("the list %+v, want default alone", l)
 	}
@@ -209,11 +209,11 @@ func TestAMachineOnAnotherComputer(t *testing.T) {
 	if next.Code == first.Code || !a.host(t, "shed").State.JoinEndsAt.Equal(next.EndsAt) {
 		t.Errorf("a new code %+v, want another than the first", next)
 	}
-	refused(t, a.serve(code("nobody")), http.StatusNotFound, "host_not_found")
+	refused(t, a.serve(code("nobody")), http.StatusNotFound, "host_unknown")
 	if h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/shed/cancel-join", "")), http.StatusOK); !h.State.JoinEndsAt.IsZero() {
 		t.Errorf("%+v, want no code open any more", h.State)
 	}
-	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/nobody/cancel-join", "")), http.StatusNotFound, "host_not_found")
+	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/nobody/cancel-join", "")), http.StatusNotFound, "host_unknown")
 	for _, name := range []string{"manade-control-plane", "-x"} {
 		w := a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"`+name+`"}`))
 		if e, err := httpwire.DecodeEnvelope(w.Body.Bytes()); err != nil || len(e.Fields) != 1 || e.Fields[0].Path != "name" {
@@ -229,7 +229,7 @@ func TestNoCodeForAMachineThatGoes(t *testing.T) {
 		s.Installation.HostAddress, s.Hosts["shed"] = "192.0.2.1:7464", s.Hosts["default"]
 	})
 	a.saved(t, func(s *config.Settings) { delete(s.Hosts, "shed") })
-	refused(t, a.serve(a.person(t, http.MethodPost, "/hosts/shed/join", "")), http.StatusNotFound, "host_not_found")
+	refused(t, a.serve(a.person(t, http.MethodPost, "/hosts/shed/join", "")), http.StatusNotFound, "host_unknown")
 	o, err := a.store.Overview(t.Context())
 	if err != nil || len(o.Joins) != 0 {
 		t.Errorf("codes %v, %v; want none", o.Joins, err)

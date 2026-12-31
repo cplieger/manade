@@ -173,7 +173,7 @@ func (g *generation) endStray(ctx context.Context, i int, lr *hostapi.Runner) {
 	g.mu.Lock()
 	st, held := g.l.strays[lr.Name]
 	if held && st.closing == "" && lr.State == hostapi.StateRunning { // it is ended here
-		st.closing = map[bool]ExitReason{true: exitStopped, false: exitLifetime}[st.ending]
+		st.closing = map[bool]ExitReason{true: exitCancelled, false: exitLifetime}[st.ending]
 		g.l.strays[lr.Name] = st
 	}
 	reason := cmp.Or(st.closing, recordlessExit(lr))

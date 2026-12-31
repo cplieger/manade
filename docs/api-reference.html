@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="345ee371d2bb1e85">
+<meta name="document-digest" content="42445a11869d05a0">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -162,7 +162,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opConnectionsFinishApp"><code>POST /api/connections/finish-app</code> connections.finish_app</a> - Take over a new GitHub App</li>
 <li><a href="#opConnectionsGet"><code>GET /api/connections/{key}</code> connections.get</a> - Read a key for GitHub</li>
 <li><a href="#opConnectionsList"><code>GET /api/connections</code> connections.list</a> - List the keys for GitHub</li>
-<li><a href="#opConnectionsRead"><code>POST /api/connections/{key}/read</code> connections.read</a> - Read what a key reaches</li>
+<li><a href="#opConnectionsRefresh"><code>POST /api/connections/{key}/refresh</code> connections.refresh</a> - Read what a key reaches</li>
 <li><a href="#opConnectionsStartApp"><code>POST /api/connections/start-app</code> connections.start_app</a> - Begin to make a GitHub App</li>
 <li><a href="#opConnectionsTakeAccount"><code>POST /api/connections/{key}/take-account</code> connections.take_account</a> - Serve an account with this key</li>
 <li><a href="#opConnectionsTakeOver"><code>POST /api/connections/take-over</code> connections.take_over</a> - Work with a scale set that manade did not make</li>
@@ -188,7 +188,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><a href="#opHostsApplyNow"><code>POST /api/hosts/{name}/apply-now</code> hosts.apply_now</a> - Apply a machine&#39;s settings now</li>
 <li><a href="#opHostsCancelJoin"><code>POST /api/hosts/{name}/cancel-join</code> hosts.cancel_join</a> - End a machine&#39;s join code</li>
-<li><a href="#opHostsCheck"><code>POST /api/hosts/{name}/check</code> hosts.check</a> - Check what a machine&#39;s jobs can reach</li>
 <li><a href="#opHostsCreate"><code>POST /api/hosts</code> hosts.create</a> - Add a machine</li>
 <li><a href="#opHostsDelete"><code>DELETE /api/hosts/{name}</code> hosts.delete</a> - Take a machine away</li>
 <li><a href="#opHostsGet"><code>GET /api/hosts/{name}</code> hosts.get</a> - Read a machine</li>
@@ -197,13 +196,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opHostsPause"><code>POST /api/hosts/{name}/pause</code> hosts.pause</a> - Pause a machine</li>
 <li><a href="#opHostsResume"><code>POST /api/hosts/{name}/resume</code> hosts.resume</a> - Have a machine take jobs again</li>
 <li><a href="#opHostsSave"><code>PUT /api/hosts/{name}</code> hosts.save</a> - Save a machine&#39;s settings</li>
+<li><a href="#opHostsTest"><code>POST /api/hosts/{name}/test</code> hosts.test</a> - Test what a machine&#39;s jobs can reach</li>
 </ul>
 </li>
 <li><a href="#areaJobs">Area <code>jobs</code></a>
 <ul>
+<li><a href="#opJobsCancel"><code>POST /api/jobs/{id}/cancel</code> jobs.cancel</a> - End a job</li>
 <li><a href="#opJobsGet"><code>GET /api/jobs/{id}</code> jobs.get</a> - Read a job that runs or waits</li>
 <li><a href="#opJobsList"><code>GET /api/jobs</code> jobs.list</a> - List the jobs that run or wait</li>
-<li><a href="#opJobsStop"><code>POST /api/jobs/{id}/stop</code> jobs.stop</a> - End a job</li>
 </ul>
 </li>
 <li><a href="#areaJournal">Area <code>journal</code></a>
@@ -383,10 +383,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeHostOffers">Shape <code>HostOffers</code></a></li>
 <li><a href="#shapeHostOffersHostsApplyNow">Shape <code>HostOffers.hosts.apply_now</code></a></li>
 <li><a href="#shapeHostOffersHostsCancelJoin">Shape <code>HostOffers.hosts.cancel_join</code></a></li>
-<li><a href="#shapeHostOffersHostsCheck">Shape <code>HostOffers.hosts.check</code></a></li>
 <li><a href="#shapeHostOffersHostsDelete">Shape <code>HostOffers.hosts.delete</code></a></li>
 <li><a href="#shapeHostOffersHostsPause">Shape <code>HostOffers.hosts.pause</code></a></li>
 <li><a href="#shapeHostOffersHostsResume">Shape <code>HostOffers.hosts.resume</code></a></li>
+<li><a href="#shapeHostOffersHostsTest">Shape <code>HostOffers.hosts.test</code></a></li>
 <li><a href="#shapeHostRefusal">Shape <code>HostRefusal</code></a></li>
 <li><a href="#shapeHostSettings">Shape <code>HostSettings</code></a></li>
 <li><a href="#shapeHostSettingsInput">Shape <code>HostSettingsInput</code></a></li>
@@ -402,7 +402,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeInviteRequest">Shape <code>InviteRequest</code></a></li>
 <li><a href="#shapeJobCounts">Shape <code>JobCounts</code></a></li>
 <li><a href="#shapeJobOffers">Shape <code>JobOffers</code></a></li>
-<li><a href="#shapeJobOffersJobsStop">Shape <code>JobOffers.jobs.stop</code></a></li>
+<li><a href="#shapeJobOffersJobsCancel">Shape <code>JobOffers.jobs.cancel</code></a></li>
 <li><a href="#shapeJobState">Shape <code>JobState</code></a></li>
 <li><a href="#shapeJobStats">Shape <code>JobStats</code></a></li>
 <li><a href="#shapeJobUsage">Shape <code>JobUsage</code></a></li>
@@ -733,7 +733,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>account_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>account_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -840,13 +840,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>account_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>account_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
@@ -4552,7 +4552,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>connection_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -4612,7 +4612,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
-<h3 id="opConnectionsRead"><code>POST /api/connections/{key}/read</code> connections.read</h3>
+<h3 id="opConnectionsRefresh"><code>POST /api/connections/{key}/refresh</code> connections.refresh</h3>
 <p>Read what a key reaches</p>
 <p>Has the accounts and repositories that the key reaches read again now. The answer comes at once, and reading in connections.get says when it ended. A repeat asks once more.</p>
 <dl>
@@ -4624,7 +4624,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 </dl>
 <table>
-<caption>Parameters of connections.read</caption>
+<caption>Parameters of connections.refresh</caption>
 <thead>
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
@@ -4635,7 +4635,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <table>
-<caption>Answers of connections.read</caption>
+<caption>Answers of connections.refresh</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
@@ -4644,7 +4644,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <table>
-<caption>Errors of connections.read</caption>
+<caption>Errors of connections.refresh</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
 </thead>
@@ -4652,7 +4652,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>connection_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -4757,7 +4757,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>connection_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_not_reached</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
@@ -5268,7 +5268,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>pool_behind</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -5320,61 +5320,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
-<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
-<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
-<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
-</tbody>
-</table>
-<h3 id="opHostsCheck"><code>POST /api/hosts/{name}/check</code> hosts.check</h3>
-<p>Check what a machine&#39;s jobs can reach</p>
-<p>Has a machine check now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and check_ended_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.</p>
-<dl>
-<dt>Access</dt>
-<dd>an API key with scope <code>jobs</code></dd>
-<dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>jobs</code> or <code>key</code> (HTTP bearer) with scope <code>jobs</code></dd>
-<dt>After a lost answer</dt>
-<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
-</dl>
-<table>
-<caption>Parameters of hosts.check</caption>
-<thead>
-<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
-</thead>
-<tbody>
-<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>63</code> bytes</td><td></td></tr>
-<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
-<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
-</tbody>
-</table>
-<table>
-<caption>Answers of hosts.check</caption>
-<thead>
-<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
-</thead>
-<tbody>
-<tr><td>202 Accepted</td><td>JSON <a href="#shapeHostView"><code>HostView</code></a></td></tr>
-</tbody>
-</table>
-<table>
-<caption>Errors of hosts.check</caption>
-<thead>
-<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
-</thead>
-<tbody>
-<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
-<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
-<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
-<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>host_not_up</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -5425,13 +5373,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>host_name_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -5448,7 +5396,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>runners</code> or <code>key</code> (HTTP bearer) with scope <code>runners</code></dd>
 <dt>After a lost answer</dt>
-<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag, and <code>host_not_found</code> then means done</dd>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag, and <code>host_unknown</code> then means done</dd>
 </dl>
 <table>
 <caption>Parameters of hosts.delete</caption>
@@ -5480,7 +5428,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -5529,7 +5477,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -5583,7 +5531,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_recent_auth_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_address_unusable</code></a>, <a href="#errors"><code>host_listener_down</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -5688,7 +5636,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -5740,7 +5688,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -5795,14 +5743,66 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opHostsTest"><code>POST /api/hosts/{name}/test</code> hosts.test</h3>
+<p>Test what a machine&#39;s jobs can reach</p>
+<p>Has a machine test now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and test_ended_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>jobs</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>jobs</code> or <code>key</code> (HTTP bearer) with scope <code>jobs</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of hosts.test</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>63</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of hosts.test</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>JSON <a href="#shapeHostView"><code>HostView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of hosts.test</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>host_not_up</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -5814,6 +5814,56 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaJobs">
 <h2 id="areaJobs">Area <code>jobs</code></h2>
 <p>The jobs that run or wait, why they wait, and ending one.</p>
+<h3 id="opJobsCancel"><code>POST /api/jobs/{id}/cancel</code> jobs.cancel</h3>
+<p>End a job</p>
+<p>Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. manade does not end a job that has no runner yet, so cancel that one at GitHub.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>jobs</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>jobs</code> or <code>key</code> (HTTP bearer) with scope <code>jobs</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of jobs.cancel</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of jobs.cancel</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>JSON <a href="#shapeJobView"><code>JobView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of jobs.cancel</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_started</code></a>, <a href="#errors"><code>job_out_of_reach</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opJobsGet"><code>GET /api/jobs/{id}</code> jobs.get</h3>
 <p>Read a job that runs or waits</p>
 <p>Answers one job as jobs.list does. One that has ended is in runs.get under the same number. One that GitHub takes back from manade and gives again, since no runner came for it within minutes, has another number then.</p>
@@ -5850,7 +5900,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>job_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -5914,56 +5964,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
-<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
-</tbody>
-</table>
-<h3 id="opJobsStop"><code>POST /api/jobs/{id}/stop</code> jobs.stop</h3>
-<p>End a job</p>
-<p>Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. manade does not end a job that has no runner yet, so cancel that one at GitHub.</p>
-<dl>
-<dt>Access</dt>
-<dd>an API key with scope <code>jobs</code></dd>
-<dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>jobs</code> or <code>key</code> (HTTP bearer) with scope <code>jobs</code></dd>
-<dt>After a lost answer</dt>
-<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
-</dl>
-<table>
-<caption>Parameters of jobs.stop</caption>
-<thead>
-<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
-</thead>
-<tbody>
-<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
-<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
-<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
-</tbody>
-</table>
-<table>
-<caption>Answers of jobs.stop</caption>
-<thead>
-<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
-</thead>
-<tbody>
-<tr><td>202 Accepted</td><td>JSON <a href="#shapeJobView"><code>JobView</code></a></td></tr>
-</tbody>
-</table>
-<table>
-<caption>Errors of jobs.stop</caption>
-<thead>
-<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
-</thead>
-<tbody>
-<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
-<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
-<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>job_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
-<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_started</code></a>, <a href="#errors"><code>job_out_of_reach</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
-<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -6171,13 +6171,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>right_missing</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>profile_name_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -6194,7 +6194,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>After a lost answer</dt>
-<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag, and <code>profile_not_found</code> then means done</dd>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag, and <code>profile_unknown</code> then means done</dd>
 </dl>
 <table>
 <caption>Parameters of profiles.delete</caption>
@@ -6226,7 +6226,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>profile_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -6275,7 +6275,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>profile_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -6380,7 +6380,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>profile_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>profile_not_up</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -6435,13 +6435,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>right_missing</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>profile_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
@@ -6490,7 +6490,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>repository_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>repository_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -6601,13 +6601,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>repository_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>repository_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
@@ -6658,13 +6658,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>row_stale</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>row_stale</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -6712,7 +6712,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>repository_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>repository_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>pool_behind</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -6764,7 +6764,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>run_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>run_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -6863,7 +6863,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>run_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>run_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
@@ -6910,7 +6910,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>run_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>run_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -7014,7 +7014,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>run_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>run_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
@@ -7034,9 +7034,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>view</code></dd>
+<dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -7085,7 +7085,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Check</dt>
-<dd><a href="#opSettingsBackupsSaveCheck"><code>settings.backups.save.check</code></a> takes the same request, changes nothing and says what this call would refuse</dd>
+<dd><a href="#opSettingsBackupsSaveCheck"><code>settings.backups.save.check</code></a> takes the same request, changes nothing and says what this call would refuse; it warns with <code>save_deletes</code></dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeSaveSettingsNoSecrets"><code>Save_Settings_NoSecrets</code></a></dd>
 </dl>
@@ -7525,7 +7525,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Check</dt>
-<dd><a href="#opSettingsHistorySaveCheck"><code>settings.history.save.check</code></a> takes the same request, changes nothing and says what this call would refuse</dd>
+<dd><a href="#opSettingsHistorySaveCheck"><code>settings.history.save.check</code></a> takes the same request, changes nothing and says what this call would refuse; it warns with <code>save_deletes</code></dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeSaveHistoryNoSecrets"><code>Save_History_NoSecrets</code></a></dd>
 </dl>
@@ -7702,13 +7702,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>right_missing</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>auth_recent_auth_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a>, <a href="#errors"><code>upload_over_cap</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_newer</code></a>, <a href="#errors"><code>settings_file_too_old</code></a>, <a href="#errors"><code>settings_file_breaks_rule</code></a>, <a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_newer</code></a>, <a href="#errors"><code>settings_file_too_old</code></a>, <a href="#errors"><code>settings_file_breaks_rule</code></a>, <a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -7803,13 +7803,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
@@ -7861,13 +7861,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -8388,7 +8388,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opStatusGet"><code>GET /api/status</code> status.get</h3>
 <p>Read what is wrong now</p>
-<p>Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, and the version that runs. An empty list of conditions says that all is well.</p>
+<p>Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -8434,8 +8434,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>access_all_elevated</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Name the repositories or the accounts: a kind of job with more than the usual rights serves nobody else.</td></tr>
 <tr><td><code>account_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
-<tr><td><code>account_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the accounts, and name one of them. One that is missing there is read once a key for GitHub reaches it.</td></tr>
 <tr><td><code>account_not_reached</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeAccountNotReached"><code>Envelope.account_not_reached</code></a></td><td>Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.</td></tr>
+<tr><td><code>account_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the accounts, and name one of them. One that is missing there is read once a key for GitHub reaches it.</td></tr>
 <tr><td><code>accounts_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The service is unavailable. Try again shortly.</td></tr>
 <tr><td><code>address_not_private</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give an address of a private network.</td></tr>
 <tr><td><code>app_code_refused</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Compare the code with the address in the browser: the form is open still, so the right one can be sent. A code counts once and for an hour. When it is over, see whether connections.list has the App, else delete it at GitHub and start again.</td></tr>
@@ -8493,6 +8493,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>connection_forbidden</code></td><td>403</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an account that may change the app&#39;s forge connections to make this change.</td></tr>
 <tr><td><code>connection_invalid</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the details of the connection, then check it again.</td></tr>
 <tr><td><code>connection_refused</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This app does not take the connection, for the reason it names.</td></tr>
+<tr><td><code>connection_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the keys for GitHub, and name one of them.</td></tr>
 <tr><td><code>cross_origin_refused</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td><code>cursor_invalid</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again from its first page, without a cursor.</td></tr>
 <tr><td><code>forge_app_key_invalid</code></td><td>400</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the App key or its App id, then check it again.</td></tr>
@@ -8516,9 +8517,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>host_listener_down</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Bring the host listener up as the message says, then ask for the join code again.</td></tr>
 <tr><td><code>host_name_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give this host another name, or take away the host that has the name.</td></tr>
 <tr><td><code>host_not_allowed</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td><code>host_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the machines, and name one of them.</td></tr>
 <tr><td><code>host_not_up</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Try again once the machine is connected and has its settings.</td></tr>
-<tr><td><code>host_unknown</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Add the machine first, or take it out of the list.</td></tr>
+<tr><td><code>host_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Name one of the machines that there are, or add this one first.</td></tr>
 <tr><td><code>http11_required</code></td><td>426</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry over HTTP/1.1 or HTTP/2.</td></tr>
 <tr><td><code>idempotency_key_unsupported</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend without the Idempotency-Key header; this endpoint does not take one.</td></tr>
 <tr><td><code>if_match_invalid</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send If-Match as the quoted tag a read of the row returned.</td></tr>
@@ -8529,9 +8529,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>internal_not_run</code></td><td>500</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.</td></tr>
 <tr><td><code>invalid_body</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the fields the error names, then send the request again.</td></tr>
 <tr><td><code>invalid_path</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
-<tr><td><code>job_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the jobs that run or wait, or read the finished job of this number.</td></tr>
 <tr><td><code>job_not_started</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Cancel its workflow run at GitHub, or try again once the job runs.</td></tr>
 <tr><td><code>job_out_of_reach</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Bring the machine back, or cancel the workflow run at GitHub.</td></tr>
+<tr><td><code>job_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the jobs that run or wait, or read the finished job of this number.</td></tr>
 <tr><td><code>loopback_only</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Call this endpoint from the server&#39;s own host.</td></tr>
 <tr><td><code>method_not_allowed</code></td><td>405</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
 <tr><td><code>name_not_taken</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read status.get again: it names what is in the way now, if anything is.</td></tr>
@@ -8547,20 +8547,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>pool_behind</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Try again in a moment. running in the answer for the machine or repository says when it works by them.</td></tr>
 <tr><td><code>profile_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeProfileInUse"><code>Envelope.profile_in_use</code></a></td><td>Give the repositories that use this kind of job another one first, and wait until the last jobs have ended.</td></tr>
 <tr><td><code>profile_name_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose another name, or save the kind of job that has this one.</td></tr>
-<tr><td><code>profile_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the kinds of job, and name one of them.</td></tr>
 <tr><td><code>profile_not_up</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Try again once a machine that the kind of job names is connected. A machine looks for a newer image by itself when it comes back.</td></tr>
 <tr><td><code>profile_refuses</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose a kind of job that serves this repository.</td></tr>
-<tr><td><code>profile_unknown</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Add the kind of job first, or choose another.</td></tr>
+<tr><td><code>profile_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Name one of the kinds of job that there are, or add this one first.</td></tr>
 <tr><td><code>protected_path</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose another folder: this one is, holds or lies in one of the machine&#39;s own.</td></tr>
 <tr><td><code>rate_limited</code></td><td>429</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
 <tr><td><code>reconnect_required</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Connect the forge account again: its saved credential can no longer be used.</td></tr>
 <tr><td><code>registry_unreachable</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Allow the internet on this machine, or take an image it can reach.</td></tr>
 <tr><td><code>repository_leaving</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait until the last jobs of the repository that leaves have ended, or stop them.</td></tr>
-<tr><td><code>repository_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it.</td></tr>
 <tr><td><code>repository_public</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Make the repository private at GitHub first: anybody can start a job in a public one.</td></tr>
+<tr><td><code>repository_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it.</td></tr>
 <tr><td><code>right_missing</code></td><td>403</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an administrator for the right that the message names.</td></tr>
 <tr><td><code>row_stale</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read this row again: somebody has saved it since.</td></tr>
-<tr><td><code>run_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the finished jobs, and name one of them. What a failed one left goes earlier than its line.</td></tr>
+<tr><td><code>run_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the finished jobs, and name one of them. What a failed one left goes earlier than its line.</td></tr>
 <tr><td><code>sealing_key_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s sealing key to load, then retry.</td></tr>
 <tr><td><code>secret_in_the_open</code></td><td>422</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Leave this entry out: its name is that of a secret, and it would stand in every backup as plain text.</td></tr>
 <tr><td><code>settings_file_breaks_rule</code></td><td>422</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Change what breaks the rule in the app that has written the file, and take a new file from there.</td></tr>
@@ -8933,7 +8932,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeConditionCode">Shape <code>ConditionCode</code></h3>
-<p>Type: one of <code>&#34;host_disconnected&#34;</code>, <code>&#34;host_check_failed&#34;</code>, <code>&#34;host_stopped&#34;</code>, <code>&#34;host_settings_not_applied&#34;</code>, <code>&#34;host_waits_for_jobs&#34;</code>, <code>&#34;host_room_too_large&#34;</code>, <code>&#34;host_without_memory_limit&#34;</code>, <code>&#34;host_limits_not_enforced&#34;</code>, <code>&#34;host_certificate_not_renewed&#34;</code>, <code>&#34;host_listener_down&#34;</code>, <code>&#34;profile_stopped&#34;</code>, <code>&#34;profile_not_ready&#34;</code>, <code>&#34;runner_outdated&#34;</code>, <code>&#34;no_connection&#34;</code>, <code>&#34;connection_unusable&#34;</code>, <code>&#34;connection_unused&#34;</code>, <code>&#34;connection_unread&#34;</code>, <code>&#34;account_unreadable&#34;</code>, <code>&#34;account_without_key&#34;</code>, <code>&#34;queue_unread&#34;</code>, <code>&#34;account_rights_missing&#34;</code>, <code>&#34;place_not_served&#34;</code>, <code>&#34;name_taken&#34;</code>, <code>&#34;runner_variable_not_set&#34;</code>, <code>&#34;jobs_without_profile&#34;</code>, <code>&#34;settings_unreadable&#34;</code>, <code>&#34;api_closed&#34;</code>, <code>&#34;store_unreadable&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code>, <code>&#34;data_reach_wide&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code></p>
+<p>Type: one of <code>&#34;host_disconnected&#34;</code>, <code>&#34;host_test_failed&#34;</code>, <code>&#34;host_stopped&#34;</code>, <code>&#34;host_settings_not_applied&#34;</code>, <code>&#34;host_waits_for_jobs&#34;</code>, <code>&#34;host_room_too_large&#34;</code>, <code>&#34;host_without_memory_limit&#34;</code>, <code>&#34;host_limits_not_enforced&#34;</code>, <code>&#34;host_certificate_not_renewed&#34;</code>, <code>&#34;host_listener_down&#34;</code>, <code>&#34;profile_stopped&#34;</code>, <code>&#34;profile_not_ready&#34;</code>, <code>&#34;runner_outdated&#34;</code>, <code>&#34;no_connection&#34;</code>, <code>&#34;connection_unusable&#34;</code>, <code>&#34;connection_unused&#34;</code>, <code>&#34;connection_unread&#34;</code>, <code>&#34;account_unreadable&#34;</code>, <code>&#34;account_without_key&#34;</code>, <code>&#34;queue_unread&#34;</code>, <code>&#34;account_rights_missing&#34;</code>, <code>&#34;place_not_served&#34;</code>, <code>&#34;name_taken&#34;</code>, <code>&#34;runner_variable_not_set&#34;</code>, <code>&#34;jobs_without_profile&#34;</code>, <code>&#34;settings_unreadable&#34;</code>, <code>&#34;api_closed&#34;</code>, <code>&#34;store_unreadable&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code>, <code>&#34;data_reach_wide&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code></p>
 <h3 id="shapeConnection">Shape <code>Connection</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -9877,7 +9876,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeHostOffers">Shape <code>HostOffers</code></h3>
-<p>Type: array of one of <a href="#shapeHostOffersHostsPause"><code>HostOffers.hosts.pause</code></a>, <a href="#shapeHostOffersHostsResume"><code>HostOffers.hosts.resume</code></a>, <a href="#shapeHostOffersHostsCheck"><code>HostOffers.hosts.check</code></a>, <a href="#shapeHostOffersHostsApplyNow"><code>HostOffers.hosts.apply_now</code></a>, <a href="#shapeHostOffersHostsCancelJoin"><code>HostOffers.hosts.cancel_join</code></a>, <a href="#shapeHostOffersHostsDelete"><code>HostOffers.hosts.delete</code></a> by <code>call</code></p>
+<p>Type: array of one of <a href="#shapeHostOffersHostsPause"><code>HostOffers.hosts.pause</code></a>, <a href="#shapeHostOffersHostsResume"><code>HostOffers.hosts.resume</code></a>, <a href="#shapeHostOffersHostsTest"><code>HostOffers.hosts.test</code></a>, <a href="#shapeHostOffersHostsApplyNow"><code>HostOffers.hosts.apply_now</code></a>, <a href="#shapeHostOffersHostsCancelJoin"><code>HostOffers.hosts.cancel_join</code></a>, <a href="#shapeHostOffersHostsDelete"><code>HostOffers.hosts.delete</code></a> by <code>call</code></p>
 <h3 id="shapeHostOffersHostsApplyNow">Shape <code>HostOffers.hosts.apply_now</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -9886,7 +9885,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;pool_behind&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_unknown&#34;</code>, <code>&#34;pool_behind&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;hosts.apply_now&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -9900,22 +9899,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_unknown&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;hosts.cancel_join&#34;</code></td><td>yes</td><td></td></tr>
-<tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
-<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
-</tbody>
-</table>
-<h3 id="shapeHostOffersHostsCheck">Shape <code>HostOffers.hosts.check</code></h3>
-<p>An answer may carry members not listed here; a client ignores them.</p>
-<table>
-<caption>Members of HostOffers.hosts.check</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;host_not_up&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
-<tr><td><code>call</code></td><td><code>&#34;hosts.check&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
@@ -9928,7 +9913,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;host_in_use&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_unknown&#34;</code>, <code>&#34;host_in_use&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;hosts.delete&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -9942,7 +9927,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_unknown&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;hosts.pause&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -9956,8 +9941,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_unknown&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;hosts.resume&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHostOffersHostsTest">Shape <code>HostOffers.hosts.test</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostOffers.hosts.test</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_unknown&#34;</code>, <code>&#34;host_not_up&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>call</code></td><td><code>&#34;hosts.test&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
@@ -10008,9 +10007,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>architecture</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>capacity</code></td><td><a href="#shapeResources"><code>Resources</code></a></td><td>no</td><td></td></tr>
-<tr><td><code>check_asked_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
-<tr><td><code>check_ended_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
-<tr><td><code>checking_until</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>connected</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>is</code></td><td><a href="#shapeHostCondition"><code>HostCondition</code></a></td><td>yes</td><td></td></tr>
@@ -10023,6 +10019,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>refused</code></td><td>array of <a href="#shapeHostRefusal"><code>HostRefusal</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>reserved</code></td><td><a href="#shapeResources"><code>Resources</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>test_asked_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>test_ended_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>testing_until</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>version</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>waited_for</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>waiting</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
@@ -10146,28 +10145,28 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>queued</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>running</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
-<tr><td><code>waiting</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeJobOffers">Shape <code>JobOffers</code></h3>
-<p>Type: array of one of <a href="#shapeJobOffersJobsStop"><code>JobOffers.jobs.stop</code></a> by <code>call</code></p>
-<h3 id="shapeJobOffersJobsStop">Shape <code>JobOffers.jobs.stop</code></h3>
+<p>Type: array of one of <a href="#shapeJobOffersJobsCancel"><code>JobOffers.jobs.cancel</code></a> by <code>call</code></p>
+<h3 id="shapeJobOffersJobsCancel">Shape <code>JobOffers.jobs.cancel</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
-<caption>Members of JobOffers.jobs.stop</caption>
+<caption>Members of JobOffers.jobs.cancel</caption>
 <thead>
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;job_not_found&#34;</code>, <code>&#34;job_not_started&#34;</code>, <code>&#34;job_out_of_reach&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
-<tr><td><code>call</code></td><td><code>&#34;jobs.stop&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;job_unknown&#34;</code>, <code>&#34;job_not_started&#34;</code>, <code>&#34;job_out_of_reach&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>call</code></td><td><code>&#34;jobs.cancel&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeJobState">Shape <code>JobState</code></h3>
-<p>Type: one of <code>&#34;waiting&#34;</code>, <code>&#34;running&#34;</code>, <code>&#34;ending&#34;</code></p>
+<p>Type: one of <code>&#34;queued&#34;</code>, <code>&#34;running&#34;</code>, <code>&#34;ending&#34;</code></p>
 <h3 id="shapeJobStats">Shape <code>JobStats</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -10948,7 +10947,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;profile_not_found&#34;</code>, <code>&#34;profile_in_use&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;profile_unknown&#34;</code>, <code>&#34;profile_in_use&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;profiles.delete&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -10962,7 +10961,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;profile_not_found&#34;</code>, <code>&#34;profile_not_up&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;profile_unknown&#34;</code>, <code>&#34;profile_not_up&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;profiles.pull&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -11168,7 +11167,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;repository_not_found&#34;</code>, <code>&#34;pool_behind&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;repository_unknown&#34;</code>, <code>&#34;pool_behind&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;repositories.stop_now&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -11953,6 +11952,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>jobs</code></td><td><a href="#shapeJobCounts"><code>JobCounts</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>running</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>started_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>time_zone</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>version</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>

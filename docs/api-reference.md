@@ -85,7 +85,7 @@ Version\: `1.0`
   - [`POST /api/connections/finish-app` connections.finish\_app](#post-apiconnectionsfinish-app-connectionsfinish_app) - Take over a new GitHub App
   - [`GET /api/connections/{key}` connections.get](#get-apiconnectionskey-connectionsget) - Read a key for GitHub
   - [`GET /api/connections` connections.list](#get-apiconnections-connectionslist) - List the keys for GitHub
-  - [`POST /api/connections/{key}/read` connections.read](#post-apiconnectionskeyread-connectionsread) - Read what a key reaches
+  - [`POST /api/connections/{key}/refresh` connections.refresh](#post-apiconnectionskeyrefresh-connectionsrefresh) - Read what a key reaches
   - [`POST /api/connections/start-app` connections.start\_app](#post-apiconnectionsstart-app-connectionsstart_app) - Begin to make a GitHub App
   - [`POST /api/connections/{key}/take-account` connections.take\_account](#post-apiconnectionskeytake-account-connectionstake_account) - Serve an account with this key
   - [`POST /api/connections/take-over` connections.take\_over](#post-apiconnectionstake-over-connectionstake_over) - Work with a scale set that manade did not make
@@ -102,7 +102,6 @@ Version\: `1.0`
 - [Area `hosts`](#area-hosts)
   - [`POST /api/hosts/{name}/apply-now` hosts.apply\_now](#post-apihostsnameapply-now-hostsapply_now) - Apply a machine's settings now
   - [`POST /api/hosts/{name}/cancel-join` hosts.cancel\_join](#post-apihostsnamecancel-join-hostscancel_join) - End a machine's join code
-  - [`POST /api/hosts/{name}/check` hosts.check](#post-apihostsnamecheck-hostscheck) - Check what a machine's jobs can reach
   - [`POST /api/hosts` hosts.create](#post-apihosts-hostscreate) - Add a machine
   - [`DELETE /api/hosts/{name}` hosts.delete](#delete-apihostsname-hostsdelete) - Take a machine away
   - [`GET /api/hosts/{name}` hosts.get](#get-apihostsname-hostsget) - Read a machine
@@ -111,10 +110,11 @@ Version\: `1.0`
   - [`POST /api/hosts/{name}/pause` hosts.pause](#post-apihostsnamepause-hostspause) - Pause a machine
   - [`POST /api/hosts/{name}/resume` hosts.resume](#post-apihostsnameresume-hostsresume) - Have a machine take jobs again
   - [`PUT /api/hosts/{name}` hosts.save](#put-apihostsname-hostssave) - Save a machine's settings
+  - [`POST /api/hosts/{name}/test` hosts.test](#post-apihostsnametest-hoststest) - Test what a machine's jobs can reach
 - [Area `jobs`](#area-jobs)
+  - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel) - End a job
   - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget) - Read a job that runs or waits
   - [`GET /api/jobs` jobs.list](#get-apijobs-jobslist) - List the jobs that run or wait
-  - [`POST /api/jobs/{id}/stop` jobs.stop](#post-apijobsidstop-jobsstop) - End a job
 - [Area `journal`](#area-journal)
   - [`GET /api/journal` journal.list](#get-apijournal-journallist) - List who did what
 - [Area `lists`](#area-lists)
@@ -267,10 +267,10 @@ Version\: `1.0`
   - [Shape `HostOffers`](#shape-hostoffers)
   - [Shape `HostOffers.hosts.apply_now`](#shape-hostoffershostsapply_now)
   - [Shape `HostOffers.hosts.cancel_join`](#shape-hostoffershostscancel_join)
-  - [Shape `HostOffers.hosts.check`](#shape-hostoffershostscheck)
   - [Shape `HostOffers.hosts.delete`](#shape-hostoffershostsdelete)
   - [Shape `HostOffers.hosts.pause`](#shape-hostoffershostspause)
   - [Shape `HostOffers.hosts.resume`](#shape-hostoffershostsresume)
+  - [Shape `HostOffers.hosts.test`](#shape-hostoffershoststest)
   - [Shape `HostRefusal`](#shape-hostrefusal)
   - [Shape `HostSettings`](#shape-hostsettings)
   - [Shape `HostSettingsInput`](#shape-hostsettingsinput)
@@ -286,7 +286,7 @@ Version\: `1.0`
   - [Shape `InviteRequest`](#shape-inviterequest)
   - [Shape `JobCounts`](#shape-jobcounts)
   - [Shape `JobOffers`](#shape-joboffers)
-  - [Shape `JobOffers.jobs.stop`](#shape-joboffersjobsstop)
+  - [Shape `JobOffers.jobs.cancel`](#shape-joboffersjobscancel)
   - [Shape `JobState`](#shape-jobstate)
   - [Shape `JobStats`](#shape-jobstats)
   - [Shape `JobUsage`](#shape-jobusage)
@@ -673,7 +673,7 @@ Errors of accounts.get
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`account_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`account_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -764,13 +764,13 @@ Errors of accounts.save
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`account_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`account_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -3886,7 +3886,7 @@ Errors of connections.get
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -3937,7 +3937,7 @@ Errors of connections.list
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
-### `POST /api/connections/{key}/read` connections.read
+### `POST /api/connections/{key}/refresh` connections.refresh
 
 Read what a key reaches
 
@@ -3949,7 +3949,7 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of connections.read
+Parameters of connections.refresh
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
@@ -3957,20 +3957,20 @@ Parameters of connections.read
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
-Answers of connections.read
+Answers of connections.refresh
 
 | Status | Answer |
 | --- | --- |
 | 202 Accepted | no body |
 
-Errors of connections.read
+Errors of connections.refresh
 
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -4059,7 +4059,7 @@ Errors of connections.take\_account
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_not_reached`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -4493,7 +4493,7 @@ Errors of hosts.apply\_now
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`pool_behind`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -4537,53 +4537,9 @@ Errors of hosts.cancel\_join
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `POST /api/hosts/{name}/check` hosts.check
-
-Check what a machine's jobs can reach
-
-Has a machine check now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and check\_ended\_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.
-
-Access\: an API key with scope `jobs`
-
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `key` (HTTP bearer) with scope `jobs`
-
-After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
-
-Parameters of hosts.check
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `name` | path | yes | string | `1` to `63` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of hosts.check
-
-| Status | Answer |
-| --- | --- |
-| 202 Accepted | JSON [`HostView`](#shape-hostview) |
-
-Errors of hosts.check
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`host_not_up`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -4626,13 +4582,13 @@ Errors of hosts.create
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`host_name_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -4649,7 +4605,7 @@ Access\: an API key with scope `runners`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `runners` or `key` (HTTP bearer) with scope `runners`
 
-After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `host_not_found` then means done
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `host_unknown` then means done
 
 Parameters of hosts.delete
 
@@ -4673,7 +4629,7 @@ Errors of hosts.delete
 | 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -4714,7 +4670,7 @@ Errors of hosts.get
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -4760,7 +4716,7 @@ Errors of hosts.join
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_address_unusable`](#errors), [`host_listener_down`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -4849,7 +4805,7 @@ Errors of hosts.pause
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -4893,7 +4849,7 @@ Errors of hosts.resume
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -4940,14 +4896,58 @@ Errors of hosts.save
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/hosts/{name}/test` hosts.test
+
+Test what a machine's jobs can reach
+
+Has a machine test now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and test\_ended\_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.
+
+Access\: an API key with scope `jobs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `key` (HTTP bearer) with scope `jobs`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of hosts.test
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of hosts.test
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`HostView`](#shape-hostview) |
+
+Errors of hosts.test
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`host_not_up`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -4957,6 +4957,48 @@ Errors of hosts.save
 ## Area `jobs`
 
 The jobs that run or wait, why they wait, and ending one.
+
+### `POST /api/jobs/{id}/cancel` jobs.cancel
+
+End a job
+
+Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. manade does not end a job that has no runner yet, so cancel that one at GitHub.
+
+Access\: an API key with scope `jobs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `key` (HTTP bearer) with scope `jobs`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of jobs.cancel
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of jobs.cancel
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`JobView`](#shape-jobview) |
+
+Errors of jobs.cancel
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`job_not_started`](#errors), [`job_out_of_reach`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/jobs/{id}` jobs.get
 
@@ -4987,7 +5029,7 @@ Errors of jobs.get
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`job_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -5043,48 +5085,6 @@ Errors of jobs.list
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `POST /api/jobs/{id}/stop` jobs.stop
-
-End a job
-
-Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. manade does not end a job that has no runner yet, so cancel that one at GitHub.
-
-Access\: an API key with scope `jobs`
-
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `key` (HTTP bearer) with scope `jobs`
-
-After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
-
-Parameters of jobs.stop
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of jobs.stop
-
-| Status | Answer |
-| --- | --- |
-| 202 Accepted | JSON [`JobView`](#shape-jobview) |
-
-Errors of jobs.stop
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`job_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`job_not_started`](#errors), [`job_out_of_reach`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `journal`
@@ -5257,13 +5257,13 @@ Errors of profiles.create
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`profile_name_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -5280,7 +5280,7 @@ Access\: an API key with scope `settings`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
-After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `profile_not_found` then means done
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `profile_unknown` then means done
 
 Parameters of profiles.delete
 
@@ -5304,7 +5304,7 @@ Errors of profiles.delete
 | 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`profile_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`profile_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -5345,7 +5345,7 @@ Errors of profiles.get
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`profile_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`profile_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -5434,7 +5434,7 @@ Errors of profiles.pull
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`profile_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`profile_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`profile_not_up`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -5481,13 +5481,13 @@ Errors of profiles.save
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`profile_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -5528,7 +5528,7 @@ Errors of repositories.get
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`repository_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`repository_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -5623,13 +5623,13 @@ Errors of repositories.save
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`repository_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`repository_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -5672,13 +5672,13 @@ Errors of repositories.save\_many
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`row_stale`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`row_stale`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -5718,7 +5718,7 @@ Errors of repositories.stop\_now
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`repository_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`repository_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`pool_behind`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -5762,7 +5762,7 @@ Errors of runs.blocked
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`run_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -5845,7 +5845,7 @@ Errors of runs.diagnostics
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`run_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
@@ -5884,7 +5884,7 @@ Errors of runs.get
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`run_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -5972,7 +5972,7 @@ Errors of runs.log
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`run_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
@@ -5992,9 +5992,9 @@ Read the settings Backups
 
 Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
 
-Access\: an API key with scope `view`
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -6038,7 +6038,7 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
-Check\: [`settings.backups.save.check`](#post-apisettingsbackupscheck-settingsbackupssavecheck) takes the same request, changes nothing and says what this call would refuse
+Check\: [`settings.backups.save.check`](#post-apisettingsbackupscheck-settingsbackupssavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `save_deletes`
 
 Request body\: JSON [`Save_Settings_NoSecrets`](#shape-save_settings_nosecrets)
 
@@ -6414,7 +6414,7 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
-Check\: [`settings.history.save.check`](#post-apisettingshistorycheck-settingshistorysavecheck) takes the same request, changes nothing and says what this call would refuse
+Check\: [`settings.history.save.check`](#post-apisettingshistorycheck-settingshistorysavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `save_deletes`
 
 Request body\: JSON [`Save_History_NoSecrets`](#shape-save_history_nosecrets)
 
@@ -6558,13 +6558,13 @@ Errors of settings.import
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -6646,13 +6646,13 @@ Errors of settings.installation.save
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -6696,13 +6696,13 @@ Errors of settings.installation.save.check
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -7156,7 +7156,7 @@ Errors of status.codes.all
 
 Read what is wrong now
 
-Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, and the version that runs. An empty list of conditions says that all is well.
+Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well.
 
 Access\: an API key with scope `view`
 
@@ -7192,8 +7192,8 @@ Every error code
 | --- | --- | --- | --- | --- | --- | --- |
 | `access_all_elevated` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Name the repositories or the accounts\: a kind of job with more than the usual rights serves nobody else. |
 | `account_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
-| `account_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the accounts, and name one of them. One that is missing there is read once a key for GitHub reaches it. |
 | `account_not_reached` | 409 | yes | no | | [`Envelope.account_not_reached`](#shape-envelopeaccount_not_reached) | Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also\_reaches. |
+| `account_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the accounts, and name one of them. One that is missing there is read once a key for GitHub reaches it. |
 | `accounts_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | The service is unavailable. Try again shortly. |
 | `address_not_private` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give an address of a private network. |
 | `app_code_refused` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Compare the code with the address in the browser\: the form is open still, so the right one can be sent. A code counts once and for an hour. When it is over, see whether connections.list has the App, else delete it at GitHub and start again. |
@@ -7251,6 +7251,7 @@ Every error code
 | `connection_forbidden` | 403 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Ask an account that may change the app's forge connections to make this change. |
 | `connection_invalid` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Fix the details of the connection, then check it again. |
 | `connection_refused` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | This app does not take the connection, for the reason it names. |
+| `connection_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the keys for GitHub, and name one of them. |
 | `cross_origin_refused` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | `cursor_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | `forge_app_key_invalid` | 400 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Fix the App key or its App id, then check it again. |
@@ -7274,9 +7275,8 @@ Every error code
 | `host_listener_down` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Bring the host listener up as the message says, then ask for the join code again. |
 | `host_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give this host another name, or take away the host that has the name. |
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| `host_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the machines, and name one of them. |
 | `host_not_up` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Try again once the machine is connected and has its settings. |
-| `host_unknown` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Add the machine first, or take it out of the list. |
+| `host_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Name one of the machines that there are, or add this one first. |
 | `http11_required` | 426 | yes | yes | | [the error envelope](#the-error-envelope) | Retry over HTTP/1.1 or HTTP/2. |
 | `idempotency_key_unsupported` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | `if_match_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Send If-Match as the quoted tag a read of the row returned. |
@@ -7287,9 +7287,9 @@ Every error code
 | `internal_not_run` | 500 | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | `invalid_body` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | `invalid_path` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
-| `job_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the jobs that run or wait, or read the finished job of this number. |
 | `job_not_started` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Cancel its workflow run at GitHub, or try again once the job runs. |
 | `job_out_of_reach` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Bring the machine back, or cancel the workflow run at GitHub. |
+| `job_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the jobs that run or wait, or read the finished job of this number. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `name_not_taken` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Read status.get again\: it names what is in the way now, if anything is. |
@@ -7305,20 +7305,19 @@ Every error code
 | `pool_behind` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Try again in a moment. running in the answer for the machine or repository says when it works by them. |
 | `profile_in_use` | 409 | yes | no | | [`Envelope.profile_in_use`](#shape-envelopeprofile_in_use) | Give the repositories that use this kind of job another one first, and wait until the last jobs have ended. |
 | `profile_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Choose another name, or save the kind of job that has this one. |
-| `profile_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the kinds of job, and name one of them. |
 | `profile_not_up` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Try again once a machine that the kind of job names is connected. A machine looks for a newer image by itself when it comes back. |
 | `profile_refuses` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Choose a kind of job that serves this repository. |
-| `profile_unknown` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Add the kind of job first, or choose another. |
+| `profile_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Name one of the kinds of job that there are, or add this one first. |
 | `protected_path` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Choose another folder\: this one is, holds or lies in one of the machine's own. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `reconnect_required` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Connect the forge account again\: its saved credential can no longer be used. |
 | `registry_unreachable` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Allow the internet on this machine, or take an image it can reach. |
 | `repository_leaving` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Wait until the last jobs of the repository that leaves have ended, or stop them. |
-| `repository_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it. |
 | `repository_public` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Make the repository private at GitHub first\: anybody can start a job in a public one. |
+| `repository_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it. |
 | `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |
 | `row_stale` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Read this row again\: somebody has saved it since. |
-| `run_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the finished jobs, and name one of them. What a failed one left goes earlier than its line. |
+| `run_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the finished jobs, and name one of them. What a failed one left goes earlier than its line. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `secret_in_the_open` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Leave this entry out\: its name is that of a secret, and it would stand in every backup as plain text. |
 | `settings_file_breaks_rule` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Change what breaks the rule in the app that has written the file, and take a new file from there. |
@@ -7669,7 +7668,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"host_disconnected"`, `"host_check_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"settings_unreadable"`, `"api_closed"`, `"store_unreadable"`, `"store_end_unknown"`, `"store_saves_failing"`, `"store_damaged"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"data_reach_wide"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`
+Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"settings_unreadable"`, `"api_closed"`, `"store_unreadable"`, `"store_end_unknown"`, `"store_saves_failing"`, `"store_damaged"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"data_reach_wide"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`
 
 ### Shape `Connection`
 
@@ -8574,7 +8573,7 @@ Members of HostLimits
 
 ### Shape `HostOffers`
 
-Type\: array of one of [`HostOffers.hosts.pause`](#shape-hostoffershostspause), [`HostOffers.hosts.resume`](#shape-hostoffershostsresume), [`HostOffers.hosts.check`](#shape-hostoffershostscheck), [`HostOffers.hosts.apply_now`](#shape-hostoffershostsapply_now), [`HostOffers.hosts.cancel_join`](#shape-hostoffershostscancel_join), [`HostOffers.hosts.delete`](#shape-hostoffershostsdelete) by `call`
+Type\: array of one of [`HostOffers.hosts.pause`](#shape-hostoffershostspause), [`HostOffers.hosts.resume`](#shape-hostoffershostsresume), [`HostOffers.hosts.test`](#shape-hostoffershoststest), [`HostOffers.hosts.apply_now`](#shape-hostoffershostsapply_now), [`HostOffers.hosts.cancel_join`](#shape-hostoffershostscancel_join), [`HostOffers.hosts.delete`](#shape-hostoffershostsdelete) by `call`
 
 ### Shape `HostOffers.hosts.apply_now`
 
@@ -8584,7 +8583,7 @@ Members of HostOffers.hosts.apply\_now
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"host_not_found"`, `"pool_behind"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"host_unknown"`, `"pool_behind"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"hosts.apply_now"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
@@ -8597,21 +8596,8 @@ Members of HostOffers.hosts.cancel\_join
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"host_not_found"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"host_unknown"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"hosts.cancel_join"` | yes | |
-| `detail` | any JSON value | no | |
-| `reason` | string | no | |
-
-### Shape `HostOffers.hosts.check`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of HostOffers.hosts.check
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `blocked` | one of `"host_not_found"`, `"host_not_up"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
-| `call` | `"hosts.check"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
 
@@ -8623,7 +8609,7 @@ Members of HostOffers.hosts.delete
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"host_not_found"`, `"host_in_use"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"host_unknown"`, `"host_in_use"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"hosts.delete"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
@@ -8636,7 +8622,7 @@ Members of HostOffers.hosts.pause
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"host_not_found"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"host_unknown"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"hosts.pause"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
@@ -8649,8 +8635,21 @@ Members of HostOffers.hosts.resume
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"host_not_found"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"host_unknown"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"hosts.resume"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
+
+### Shape `HostOffers.hosts.test`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostOffers.hosts.test
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"host_unknown"`, `"host_not_up"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"hosts.test"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
 
@@ -8697,9 +8696,6 @@ Members of HostState
 | --- | --- | --- | --- |
 | `architecture` | string | no | |
 | `capacity` | [`Resources`](#shape-resources) | no | |
-| `check_asked_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
-| `check_ended_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
-| `checking_until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `connected` | boolean | yes | |
 | `detail` | string | no | |
 | `is` | [`HostCondition`](#shape-hostcondition) | yes | |
@@ -8712,6 +8708,9 @@ Members of HostState
 | `refused` | array of [`HostRefusal`](#shape-hostrefusal) | no | |
 | `reserved` | [`Resources`](#shape-resources) | yes | |
 | `since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `test_asked_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `test_ended_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `testing_until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `version` | string | no | |
 | `waited_for` | integer | yes | `-2147483648` to `2147483647` |
 | `waiting` | integer | yes | `-2147483648` to `2147483647` |
@@ -8828,29 +8827,29 @@ Members of JobCounts
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `queued` | integer | yes | `-2147483648` to `2147483647` |
 | `running` | integer | yes | `-2147483648` to `2147483647` |
-| `waiting` | integer | yes | `-2147483648` to `2147483647` |
 
 ### Shape `JobOffers`
 
-Type\: array of one of [`JobOffers.jobs.stop`](#shape-joboffersjobsstop) by `call`
+Type\: array of one of [`JobOffers.jobs.cancel`](#shape-joboffersjobscancel) by `call`
 
-### Shape `JobOffers.jobs.stop`
+### Shape `JobOffers.jobs.cancel`
 
 An answer may carry members not listed here; a client ignores them.
 
-Members of JobOffers.jobs.stop
+Members of JobOffers.jobs.cancel
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"job_not_found"`, `"job_not_started"`, `"job_out_of_reach"`, `"not_found"`, or a value a later version adds | no | |
-| `call` | `"jobs.stop"` | yes | |
+| `blocked` | one of `"job_unknown"`, `"job_not_started"`, `"job_out_of_reach"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"jobs.cancel"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
 
 ### Shape `JobState`
 
-Type\: one of `"waiting"`, `"running"`, `"ending"`
+Type\: one of `"queued"`, `"running"`, `"ending"`
 
 ### Shape `JobStats`
 
@@ -9591,7 +9590,7 @@ Members of ProfileOffers.profiles.delete
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"profile_not_found"`, `"profile_in_use"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"profile_unknown"`, `"profile_in_use"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"profiles.delete"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
@@ -9604,7 +9603,7 @@ Members of ProfileOffers.profiles.pull
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"profile_not_found"`, `"profile_not_up"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"profile_unknown"`, `"profile_not_up"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"profiles.pull"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
@@ -9807,7 +9806,7 @@ Members of RepositoryOffers.repositories.stop\_now
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"repository_not_found"`, `"pool_behind"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"repository_unknown"`, `"pool_behind"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"repositories.stop_now"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
@@ -10547,6 +10546,7 @@ Members of StatusView
 | `jobs` | [`JobCounts`](#shape-jobcounts) | yes | |
 | `running` | boolean | yes | |
 | `started_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `time_zone` | string | no | |
 | `version` | string | yes | |
 
 ### Shape `StepUpCodeRequest`

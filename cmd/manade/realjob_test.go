@@ -326,7 +326,7 @@ func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
 		t.Fatalf("%s never ran", name)
 	}
 	gh.counts(t, "while "+name+" runs")
-	if j := read[wire.JobView](t, c.call(t, http.MethodPost, "/api/jobs/"+id+"/stop", nil), http.StatusAccepted); j.State != wire.JobEnding {
+	if j := read[wire.JobView](t, c.call(t, http.MethodPost, "/api/jobs/"+id+"/cancel", nil), http.StatusAccepted); j.State != wire.JobEnding {
 		t.Errorf("%+v, want it ending", j)
 	}
 	if got := gh.conclusion(t, name); got != "failure" {
@@ -336,7 +336,7 @@ func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
 	for deadline := time.Now().Add(time.Minute); r.status == http.StatusNotFound && time.Now().Before(deadline); r = c.call(t, http.MethodGet, "/api/runs/"+id, nil) {
 		time.Sleep(time.Second)
 	}
-	if run := read[wire.RunView](t, r, http.StatusOK); run.Exit != "stopped" {
+	if run := read[wire.RunView](t, r, http.StatusOK); run.Exit != "cancelled" {
 		t.Errorf("the history has %+v, want its runner stopped", run)
 	}
 }

@@ -651,7 +651,7 @@ func (g *generation) takeBook(old *generation, ob *book, at []int) {
 		switch {
 		case h < 0:
 		case nb == nil:
-			g.l.hold(name, &stray{set: keyOf(ob.ss), created: r.created, res: r.res, host: h, profile: g.profileIndex(ob.ss.Profile), recheck: true, busy: r.state == busy, repository: r.repository, ending: r.closing == exitStopped})
+			g.l.hold(name, &stray{set: keyOf(ob.ss), created: r.created, res: r.res, host: h, profile: g.profileIndex(ob.ss.Profile), recheck: true, busy: r.state == busy, repository: r.repository, ending: r.closing == exitCancelled})
 		default:
 			c := *r
 			c.host, c.stale = h, r.stale || !same || !g.stillFor(nb, h, &old.hosts[r.host].cfg.Network)

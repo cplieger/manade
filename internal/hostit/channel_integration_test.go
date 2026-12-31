@@ -97,7 +97,7 @@ func TestSubnetChangeRestartsTheHost(t *testing.T) {
 	if n, _ := strconv.Atoi(docker(t, "inspect", "-f", "{{.RestartCount}}", h.ctr)); n != 1 {
 		t.Errorf("restart count = %d, want 1", n)
 	}
-	if logs, _ := exec.Command("docker", "logs", h.ctr).CombinedOutput(); !strings.Contains(string(logs), "code=75") {
+	if logs, _ := exec.Command("docker", "logs", h.ctr).CombinedOutput(); !strings.Contains(string(logs), `"code":75`) {
 		t.Errorf("the host's log names no exit 75:\n%s", logs)
 	}
 	if after.Section != "2" {
@@ -182,7 +182,7 @@ func TestControlPlaneImageSocket(t *testing.T) {
 				runCP()
 				runHost()
 			}
-			awaitLog(t, cpCtr, `msg=link.host.connected host=default`)
+			awaitLog(t, cpCtr, `"msg":"link.host.connected","host":"default"`)
 			awaitOps(t, cpCtr)
 			// The host image has a shell; the control plane's has none.
 			got := docker(t, "run", "--rm", "--entrypoint", "stat", "-v", sock+":/s", "-v", data+":/d", baked("host"),

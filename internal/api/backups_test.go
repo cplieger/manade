@@ -54,9 +54,9 @@ func TestAProgramMakesABackup(t *testing.T) {
 	if w := a.serve(a.by(t, looks, http.MethodPost, "/backups/make", "")); w.Code != http.StatusForbidden {
 		t.Errorf("a key without the right makes a backup: %d %s", w.Code, w.Body)
 	}
-	for _, path := range []string{"/backups/state", "/settings/backups"} {
-		if w := a.serve(a.by(t, looks, http.MethodGet, path, "")); w.Code != http.StatusOK {
-			t.Errorf("who may look does not see %s: %d %s", path, w.Code, w.Body)
+	for path, code := range map[string]int{"/backups/state": http.StatusOK, "/settings/backups": http.StatusForbidden} {
+		if w := a.serve(a.by(t, looks, http.MethodGet, path, "")); w.Code != code {
+			t.Errorf("who may look asks for %s: %d %s, want %d", path, w.Code, w.Body, code)
 		}
 	}
 }

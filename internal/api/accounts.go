@@ -32,12 +32,12 @@ func atGitHub(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "accounts.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView), Changes: []string{listAccounts},
 			Summary: "Read an account at GitHub", Description: "Answers one account, by GitHub's number of it, as accounts.list does.",
-			Params: params, Response: view, Codes: []errcode.Code{codes.AccountNotFound},
+			Params: params, Response: view, Codes: []errcode.Code{codes.AccountUnknown},
 		},
 		{
 			Name: "accounts.save", Method: http.MethodPut, Path: one, Access: scoped(access.RightSettings), IfMatch: true,
 			Summary: "Save an account at GitHub", Description: "Saves whether manade runs the jobs of every private repository of an account, with one usual kind of job. A new repository is served once the key has read it, within minutes. What somebody saved for a repository itself comes first, and stays when all_repositories is false again. The others leave then as with repositories.save.",
-			Params: params, Request: reflect.TypeFor[wire.SaveGitHubAccount](), Response: view, Codes: saves(codes.AccountNotFound),
+			Params: params, Request: reflect.TypeFor[wire.SaveGitHubAccount](), Response: view, Codes: saves(codes.AccountUnknown),
 		},
 	}
 	for i := range rows {

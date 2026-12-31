@@ -115,12 +115,12 @@ func shorter(was, now config.History) (fields []string) {
 }
 
 // backupsRow is the settings of the backups, which the owner alone saves, as they alone
-// bring one back: whoever chooses the hour and how many stay can have the good ones go. A
-// key that may look sees them.
+// bring one back: whoever chooses the hour and how many stay can have the good ones go.
+// Reading them takes the right to bring one back too, as in every app.
 func backupsRow(calls *backupapi.Calls) settingsapi.Row {
 	row := calls.Row()
 	if s, ok := row.(*settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]); ok {
-		s.SaveAccess = byPerson(access.RightSettings)
+		s.SaveAccess, s.ReadRight = byPerson(access.RightSettings), access.RightSettings
 	}
 	return row
 }

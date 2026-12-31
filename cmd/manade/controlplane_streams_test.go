@@ -29,6 +29,7 @@ var program = sync.OnceValues(func() (_ string, err error) {
 })
 
 func TestMain(m *testing.M) {
+	_ = os.Setenv("LOG_FORMAT", "text") // these tests look for a line's name and fields as text
 	code := m.Run()
 	if programDir != "" {
 		_ = os.RemoveAll(programDir)
