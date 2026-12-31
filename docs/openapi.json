@@ -2679,14 +2679,13 @@
         ],
         "type": "string"
       },
-      "General": {
+      "GeneralSettings": {
         "additionalProperties": true,
         "properties": {
           "time_zone": {
             "maxLength": 64,
             "type": "string",
-            "x-max-bytes": 64,
-            "x-min-bytes": 1
+            "x-max-bytes": 64
           }
         },
         "required": [
@@ -2694,14 +2693,13 @@
         ],
         "type": "object"
       },
-      "GeneralInput": {
+      "GeneralSettingsInput": {
         "additionalProperties": false,
         "properties": {
           "time_zone": {
             "maxLength": 64,
             "type": "string",
-            "x-max-bytes": 64,
-            "x-min-bytes": 1
+            "x-max-bytes": 64
           }
         },
         "required": [
@@ -6765,7 +6763,7 @@
         ],
         "type": "object"
       },
-      "Save_General_NoSecrets": {
+      "Save_GeneralSettings_NoSecrets": {
         "additionalProperties": false,
         "properties": {
           "clear": {
@@ -6784,7 +6782,7 @@
             "$ref": "#/components/schemas/NoSecrets"
           },
           "value": {
-            "$ref": "#/components/schemas/GeneralInput"
+            "$ref": "#/components/schemas/GeneralSettingsInput"
           }
         },
         "required": [
@@ -8257,7 +8255,7 @@
         ],
         "type": "object"
       },
-      "View_General": {
+      "View_GeneralSettings": {
         "additionalProperties": true,
         "properties": {
           "invalid": {
@@ -8267,7 +8265,7 @@
             "type": "array"
           },
           "offered": {
-            "$ref": "#/components/schemas/General"
+            "$ref": "#/components/schemas/GeneralSettings"
           },
           "saved": {
             "$ref": "#/components/schemas/Saved"
@@ -8285,7 +8283,7 @@
             "type": "string"
           },
           "value": {
-            "$ref": "#/components/schemas/General"
+            "$ref": "#/components/schemas/GeneralSettings"
           }
         },
         "required": [
@@ -27899,9 +27897,10 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "auth_recent_auth_required",
+                        "person_required",
                         "auth_right_required",
                         "auth_https_required",
-                        "auth_forbidden",
                         "host_not_allowed",
                         "loopback_only",
                         "cross_origin_refused"
@@ -27916,9 +27915,10 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "auth_recent_auth_required",
+              "person_required",
               "auth_right_required",
               "auth_https_required",
-              "auth_forbidden",
               "host_not_allowed",
               "loopback_only",
               "cross_origin_refused"
@@ -28005,29 +28005,6 @@
               "backup_damaged",
               "backup_other_app",
               "account_mismatch"
-            ]
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "rate_limited"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Too Many Requests",
-            "x-error-codes": [
-              "rate_limited"
             ]
           },
           "500": {
@@ -28134,11 +28111,6 @@
             "session": [
               "settings"
             ]
-          },
-          {
-            "key": [
-              "settings"
-            ]
           }
         ],
         "summary": "Read the folders to choose from",
@@ -28146,10 +28118,16 @@
           "backups"
         ],
         "x-access": {
-          "class": "scoped",
+          "class": "session",
+          "person_only": true,
+          "recent_auth": "full_sign_in",
           "scope": "settings"
         },
-        "x-adapter": "backupapi"
+        "x-adapter": "backupapi",
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        }
       }
     },
     "/api/backups/make": {
@@ -28655,9 +28633,10 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "auth_recent_auth_required",
+                        "person_required",
                         "auth_right_required",
                         "auth_https_required",
-                        "auth_forbidden",
                         "host_not_allowed",
                         "loopback_only",
                         "cross_origin_refused"
@@ -28672,9 +28651,10 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "auth_recent_auth_required",
+              "person_required",
               "auth_right_required",
               "auth_https_required",
-              "auth_forbidden",
               "host_not_allowed",
               "loopback_only",
               "cross_origin_refused"
@@ -28813,29 +28793,6 @@
               "unsupported_media_type"
             ]
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "rate_limited"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Too Many Requests",
-            "x-error-codes": [
-              "rate_limited"
-            ]
-          },
           "500": {
             "content": {
               "application/json": {
@@ -28940,11 +28897,6 @@
             "session": [
               "settings"
             ]
-          },
-          {
-            "key": [
-              "settings"
-            ]
           }
         ],
         "summary": "Choose the folder for the backups",
@@ -28952,11 +28904,17 @@
           "backups"
         ],
         "x-access": {
-          "class": "scoped",
+          "class": "session",
+          "person_only": true,
+          "recent_auth": "full_sign_in",
           "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-max-body-bytes": 65536,
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
         "x-resend": {
           "by": "never"
         }
@@ -51922,10 +51880,9 @@
                       "enum": [
                         "right_missing",
                         "person_required",
+                        "auth_recent_auth_required",
                         "auth_right_required",
                         "auth_https_required",
-                        "auth_forbidden",
-                        "auth_recent_auth_required",
                         "host_not_allowed",
                         "loopback_only",
                         "cross_origin_refused"
@@ -51942,10 +51899,9 @@
             "x-error-codes": [
               "right_missing",
               "person_required",
+              "auth_recent_auth_required",
               "auth_right_required",
               "auth_https_required",
-              "auth_forbidden",
-              "auth_recent_auth_required",
               "host_not_allowed",
               "loopback_only",
               "cross_origin_refused"
@@ -52139,29 +52095,6 @@
               "if_match_required"
             ]
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "rate_limited"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Too Many Requests",
-            "x-error-codes": [
-              "rate_limited"
-            ]
-          },
           "500": {
             "content": {
               "application/json": {
@@ -52266,11 +52199,6 @@
             "session": [
               "settings"
             ]
-          },
-          {
-            "key": [
-              "settings"
-            ]
           }
         ],
         "summary": "Save the settings Backups",
@@ -52278,7 +52206,9 @@
           "settings"
         ],
         "x-access": {
-          "class": "scoped",
+          "class": "session",
+          "person_only": true,
+          "recent_auth": "full_sign_in",
           "scope": "settings"
         },
         "x-adapter": "settingsapi",
@@ -52291,6 +52221,12 @@
             "keep_fewer_backups"
           ],
           "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "right_missing": {
+            "listed": [],
+            "open": true
+          }
         },
         "x-resend": {
           "by": "tag"
@@ -52430,9 +52366,9 @@
                     "code": {
                       "enum": [
                         "right_missing",
+                        "person_required",
                         "auth_right_required",
                         "auth_https_required",
-                        "auth_forbidden",
                         "host_not_allowed",
                         "loopback_only",
                         "cross_origin_refused"
@@ -52448,9 +52384,9 @@
             "description": "Forbidden",
             "x-error-codes": [
               "right_missing",
+              "person_required",
               "auth_right_required",
               "auth_https_required",
-              "auth_forbidden",
               "host_not_allowed",
               "loopback_only",
               "cross_origin_refused"
@@ -52621,29 +52557,6 @@
               "settings_file_foreign"
             ]
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "rate_limited"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Too Many Requests",
-            "x-error-codes": [
-              "rate_limited"
-            ]
-          },
           "500": {
             "content": {
               "application/json": {
@@ -52748,11 +52661,6 @@
             "session": [
               "settings"
             ]
-          },
-          {
-            "key": [
-              "settings"
-            ]
           }
         ],
         "summary": "Check settings.backups.save",
@@ -52760,11 +52668,22 @@
           "settings"
         ],
         "x-access": {
-          "class": "scoped",
+          "class": "session",
+          "person_only": true,
           "scope": "settings"
         },
         "x-adapter": "settingsapi",
         "x-max-body-bytes": 65536,
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "right_missing": {
+            "listed": [],
+            "open": true
+          }
+        },
         "x-resend": {
           "by": "never"
         }
@@ -53561,7 +53480,13 @@
           "class": "scoped",
           "scope": "view"
         },
-        "x-adapter": "settingsapi"
+        "x-adapter": "settingsapi",
+        "x-reasons": {
+          "right_missing": {
+            "listed": [],
+            "open": true
+          }
+        }
       }
     },
     "/api/settings/general": {
@@ -53573,7 +53498,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/View_General"
+                  "$ref": "#/components/schemas/View_GeneralSettings"
                 }
               }
             },
@@ -53981,7 +53906,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Save_General_NoSecrets"
+                "$ref": "#/components/schemas/Save_GeneralSettings_NoSecrets"
               }
             }
           },
@@ -53992,7 +53917,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/View_General"
+                  "$ref": "#/components/schemas/View_GeneralSettings"
                 }
               }
             },
@@ -54480,7 +54405,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Save_General_NoSecrets"
+                "$ref": "#/components/schemas/Save_GeneralSettings_NoSecrets"
               }
             }
           },
@@ -55439,9 +55364,11 @@
                     "code": {
                       "enum": [
                         "right_missing",
+                        "person_required",
                         "auth_right_required",
                         "auth_https_required",
                         "auth_forbidden",
+                        "auth_recent_auth_required",
                         "host_not_allowed",
                         "loopback_only",
                         "cross_origin_refused"
@@ -55457,9 +55384,11 @@
             "description": "Forbidden",
             "x-error-codes": [
               "right_missing",
+              "person_required",
               "auth_right_required",
               "auth_https_required",
               "auth_forbidden",
+              "auth_recent_auth_required",
               "host_not_allowed",
               "loopback_only",
               "cross_origin_refused"
@@ -55800,6 +55729,18 @@
           "operation": "settings.history.save.check"
         },
         "x-max-body-bytes": 65536,
+        "x-person-only": {
+          "actions": [
+            "shorten_history"
+          ],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "right_missing": {
+            "listed": [],
+            "open": true
+          }
+        },
         "x-resend": {
           "by": "tag"
         }
@@ -56273,6 +56214,12 @@
         },
         "x-adapter": "settingsapi",
         "x-max-body-bytes": 65536,
+        "x-reasons": {
+          "right_missing": {
+            "listed": [],
+            "open": true
+          }
+        },
         "x-resend": {
           "by": "never"
         }
@@ -56280,7 +56227,7 @@
     },
     "/api/settings/import": {
       "post": {
-        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.",
+        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.",
         "operationId": "settings.import",
         "parameters": [
           {
@@ -56409,9 +56356,11 @@
                     "code": {
                       "enum": [
                         "right_missing",
+                        "person_required",
                         "auth_right_required",
                         "auth_https_required",
                         "auth_forbidden",
+                        "auth_recent_auth_required",
                         "host_not_allowed",
                         "loopback_only",
                         "cross_origin_refused"
@@ -56427,9 +56376,11 @@
             "description": "Forbidden",
             "x-error-codes": [
               "right_missing",
+              "person_required",
               "auth_right_required",
               "auth_https_required",
               "auth_forbidden",
+              "auth_recent_auth_required",
               "host_not_allowed",
               "loopback_only",
               "cross_origin_refused"
@@ -56598,6 +56549,9 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "settings_file_newer",
+                        "settings_file_too_old",
+                        "settings_file_breaks_rule",
                         "secret_in_the_open",
                         "access_all_elevated",
                         "address_not_private",
@@ -56634,6 +56588,9 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
+              "settings_file_newer",
+              "settings_file_too_old",
+              "settings_file_breaks_rule",
               "secret_in_the_open",
               "access_all_elevated",
               "address_not_private",
@@ -56805,6 +56762,18 @@
         },
         "x-adapter": "settingsapi",
         "x-max-body-bytes": 16778240,
+        "x-person-only": {
+          "actions": [
+            "shorten_history"
+          ],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "right_missing": {
+            "listed": [],
+            "open": true
+          }
+        },
         "x-resend": {
           "by": "never"
         }
@@ -63543,7 +63512,7 @@
     "connection_invalid": {
       "adapter": "forgewire",
       "no_effect": true,
-      "remediation": "Fix the connection the reason names, then check it again.",
+      "remediation": "Fix the details of the connection, then check it again.",
       "status": 422
     },
     "connection_refused": {
@@ -63597,25 +63566,25 @@
     "forge_rate_limited": {
       "adapter": "forgewire",
       "no_effect": true,
-      "remediation": "The forge limits this credential's requests; send the request again after the Retry-After delay.",
+      "remediation": "Send the request again after the Retry-After delay.",
       "status": 429
     },
     "forge_refused": {
       "adapter": "forgewire",
       "no_effect": true,
-      "remediation": "The forge refused the request the reason names; fix the credential's access, then check it again.",
+      "remediation": "Check the address and what the credential may do, then check the connection again.",
       "status": 422
     },
     "forge_token_invalid": {
       "adapter": "forgewire",
       "no_effect": true,
-      "remediation": "Use a token the forge accepts: this one was refused as not signed in.",
+      "remediation": "Use a credential the forge accepts: this one was refused as not signed in.",
       "status": 400
     },
     "forge_unknown_product": {
       "adapter": "forgewire",
       "no_effect": true,
-      "remediation": "Check the address: it names no forge this app can connect.",
+      "remediation": "Check the address and the kind of forge, then send the request again.",
       "status": 400
     },
     "forge_unreachable": {
@@ -63931,10 +63900,28 @@
       "remediation": "Leave this entry out: its name is that of a secret, and it would stand in every backup as plain text.",
       "status": 422
     },
+    "settings_file_breaks_rule": {
+      "adapter": "settingsapi",
+      "no_effect": true,
+      "remediation": "Change what breaks the rule in the app that has written the file, and take a new file from there.",
+      "status": 422
+    },
     "settings_file_foreign": {
       "adapter": "settingsapi",
       "no_effect": true,
-      "remediation": "Choose a file of settings that this app has written in the version it has now.",
+      "remediation": "Choose a file of settings that this app has written.",
+      "status": 422
+    },
+    "settings_file_newer": {
+      "adapter": "settingsapi",
+      "no_effect": true,
+      "remediation": "Update this app to the version that has written the file, or to a newer one. Then bring the file in.",
+      "status": 422
+    },
+    "settings_file_too_old": {
+      "adapter": "settingsapi",
+      "no_effect": true,
+      "remediation": "Bring the file into a version of this app that can still read it, and take it away from there as a new file.",
       "status": 422
     },
     "stale_version": {

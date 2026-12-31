@@ -46,7 +46,7 @@ var stableRe = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 const dockerTimeout = 30 * time.Second
 
 func main() {
-	version = cmp.Or(os.Getenv("BUILD_VERSION"), version)
+	version = cmp.Or(strings.TrimSpace(os.Getenv("BUILD_VERSION")), version)
 	os.Exit(run(os.Args[1:], os.Stderr))
 }
 

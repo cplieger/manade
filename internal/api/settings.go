@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/signin"
@@ -28,16 +29,16 @@ func settingsSet(o *Options) settingsapi.Set {
 		Name: "settings", Settings: s.All, File: func() (*sqlitestore.DB, error) { return o.Store.DB(), nil },
 		Read: scoped(access.RightView), Save: scoped(access.RightSettings), May: may, Who: who,
 		Rows: []settingsapi.Row{
-			section(o.Store, s.General, func(c *config.Settings) *config.General { return &c.General }, settingsapi.Section[config.General, settingsapi.NoSecrets]{Title: "General"}),
+			section(o.Store, s.General, func(c *config.Settings) *settingsapi.GeneralSettings { return &c.General }, settingsapi.Section[settingsapi.GeneralSettings, settingsapi.NoSecrets]{Title: "General"}),
 			section(o.Store, s.Pool, func(c *config.Settings) *config.Pool { return &c.Pool }, settingsapi.Section[config.Pool, settingsapi.NoSecrets]{Title: "Pool"}),
-			section(o.Store, s.History, func(c *config.Settings) *config.History { return &c.History }, settingsapi.Section[config.History, settingsapi.NoSecrets]{Title: "History", Removes: shorter, RemoveRight: signin.RightHistory}),
+			section(o.Store, s.History, func(c *config.Settings) *config.History { return &c.History }, settingsapi.Section[config.History, settingsapi.NoSecrets]{Title: "History", Removes: shorter, RemoveRight: signin.RightHistory, RemoveAction: "shorten_history", RemoveByKey: true}),
 			section(o.Store, s.Installation, func(c *config.Settings) *config.Installation { return &c.Installation }, settingsapi.Section[config.Installation, settingsapi.NoSecrets]{Title: "This installation", Codes: store.Codes()}),
 			section(o.Store, s.Log, func(c *config.Settings) *config.Log { return &c.Log }, settingsapi.Section[config.Log, settingsapi.NoSecrets]{Title: "Log"}),
 			section(o.Store, s.Hosts, func(c *config.Settings) *map[string]config.Host { return &c.Hosts }, settingsapi.Section[map[string]config.Host, settingsapi.NoSecrets]{OwnCalls: true, SaveRight: signin.RightRunners, Codes: store.Codes()}),
 			section(o.Store, s.Profiles, func(c *config.Settings) *map[string]config.Profile { return &c.Profiles }, settingsapi.Section[map[string]config.Profile, settingsapi.NoSecrets]{OwnCalls: true, SaveRight: access.RightCommands, Codes: store.Codes()}),
 			section(o.Store, s.Repositories, func(c *config.Settings) *map[string]config.Repository { return &c.Repositories }, settingsapi.Section[map[string]config.Repository, settingsapi.NoSecrets]{OwnCalls: true, Codes: store.Codes()}),
 			section(o.Store, s.Accounts, func(c *config.Settings) *map[string]config.Repository { return &c.Accounts }, settingsapi.Section[map[string]config.Repository, settingsapi.NoSecrets]{OwnCalls: true, Codes: store.Codes()}),
-			o.Backups.Row(),
+			backupsRow(o.Backups),
 		},
 		Tables: []settingsapi.Table{{
 			Name: listConnections, SaveRight: access.RightConnections, IsSet: store.HasConnection,
@@ -100,9 +101,28 @@ func keysOf(rows []map[string]any) ([]store.Credential, error) {
 	return keys, nil
 }
 
-// shorter reports that a history kept for now loses what is older.
-func shorter(was, now config.History) bool {
-	return now.Runs < was.Runs || now.Evidence < was.Evidence || now.Journal < was.Journal
+// shorter names the times of a history that lose what is older now.
+func shorter(was, now config.History) (fields []string) {
+	for _, d := range []struct {
+		field    string
+		was, now config.Days
+	}{{"runs_days", was.Runs, now.Runs}, {"evidence_days", was.Evidence, now.Evidence}, {"journal_days", was.Journal, now.Journal}} {
+		if d.now < d.was {
+			fields = append(fields, d.field)
+		}
+	}
+	return fields
+}
+
+// backupsRow is the settings of the backups, which the owner alone saves, as they alone
+// bring one back: whoever chooses the hour and how many stay can have the good ones go. A
+// key that may look sees them.
+func backupsRow(calls *backupapi.Calls) settingsapi.Row {
+	row := calls.Row()
+	if s, ok := row.(*settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]); ok {
+		s.SaveAccess = byPerson(access.RightSettings)
+	}
+	return row
 }
 
 // section is row over sec, whose place in the settings is at, under the rules that

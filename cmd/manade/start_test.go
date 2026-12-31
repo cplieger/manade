@@ -24,7 +24,7 @@ func TestAStartThatFailedSaysNoMore(t *testing.T) {
 		s.never.Store(true)
 		time.Sleep(time.Hour)
 		stop()
-		if got := out.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "controlplane.service.starting") {
+		if got := out.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "lifecycle.app.started") {
 			t.Errorf("the log says\n%s\nwant its first line alone", got)
 		}
 	})
@@ -47,7 +47,7 @@ func TestAStartSaysHowFarItIs(t *testing.T) {
 			got = append(got, strings.Replace(said, "version="+version, "version=V", 1))
 		}
 		want := []string{
-			"controlplane.service.starting version=V",
+			"lifecycle.app.started app=manade version=V",
 			"controlplane.service.still_starting version=V seconds=150",
 			"controlplane.service.still_starting version=V seconds=300",
 			"controlplane.service.started version=V seconds=361",

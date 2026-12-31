@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access/accessadmin"
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
@@ -127,7 +128,7 @@ var bootEvery = 150 * time.Second
 // on, and once the first look at the hosts has ended. A store that cannot open is no start
 // any more, and says so itself. The function it answers ends that.
 func sayStart(ctx context.Context, log *slog.Logger, h interface{ booted() (yes, never bool) }) (stop func()) {
-	log.Info("controlplane.service.starting", "version", version)
+	lifecycle.Begin(log, "manade", version)
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -245,7 +246,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	}
 	aln, err := listenAdmin(ownersock.Config{Path: adminSocket, Logger: r.log})
 	if err != nil {
-		r.log.Error("controlplane.admin_socket.open_failed", "detail", "the commands of manade admin do not work before the next start; everything else does", "socket", adminSocket, "error", err)
+		r.log.Error("controlplane.admin_socket.open_failed", "detail", "the commands of manade admin do not work before the next start, and with them the code for a first setup on this server; everything else does", "socket", adminSocket, "error", err)
 	} else {
 		// httpserver.Run closes it too; a second Close is harmless.
 		defer aln.Close()
@@ -329,7 +330,10 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		reg.Run(poolCtx)
 		close(poolDone)
 	}()
-	running := []any{"version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket, "admin_socket", adminSocket}
+	running := []any{"version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket}
+	if aln != nil {
+		running = append(running, "admin_socket", adminSocket)
+	}
 	if r.tls != nil {
 		running = append(running, "hosts_listen", r.tls.Addr().String())
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/pool"
@@ -80,7 +81,7 @@ var splits = map[wire.SplitBy]func(*store.Run) string{
 func result(r *store.Run) string { return string(resultOf(r)) }
 
 func window(ctx context.Context, o *Options, q *wire.Counted) (*stats.Window, error) {
-	zone, err := config.TimeZone(q.Zone).Location()
+	zone, err := settingsapi.TimeZone(q.Zone).Location()
 	switch {
 	case q.Zone == "":
 		if zone, err = o.Store.Zone(ctx); err != nil {

@@ -214,9 +214,13 @@ func TestAHostsPartIsNoLargerThanItTakes(t *testing.T) {
 	}
 }
 
-// A time zone that this version does not know is said, and the days go by UTC.
+// A time zone that this version does not know is said, and the days go by the container's
+// clock, as before anybody has set one.
 func TestATimeZoneThatIsGone(t *testing.T) {
 	s := newStore(t)
+	if zone, err := s.Zone(t.Context()); err != nil || zone != time.Local {
+		t.Errorf("the zone is %v, %v before anybody has set one; want the container's", zone, err)
+	}
 	if err := s.Edit(t.Context(), "test", func(set *config.Settings) error { set.General.TimeZone = "Europe/Paris"; return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -224,8 +228,8 @@ func TestATimeZoneThatIsGone(t *testing.T) {
 		t.Fatalf("the zone is %v, %v; want the one that was set", zone, err)
 	}
 	stored(t, s, "general", "$.time_zone", `"Nowhere/Else"`)
-	if zone, err := s.Zone(t.Context()); err != nil || zone != time.UTC {
-		t.Errorf("the zone is %v, %v; want UTC", zone, err)
+	if zone, err := s.Zone(t.Context()); err != nil || zone != time.Local {
+		t.Errorf("the zone is %v, %v; want the container's", zone, err)
 	}
 	if now, err := s.Settings(t.Context()); err != nil || len(now.Lost) != 1 || now.Lost[0].Path != "general.time_zone" {
 		t.Errorf("lost is %+v, %v; want the zone", now, err)

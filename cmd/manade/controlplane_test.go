@@ -284,6 +284,9 @@ func TestNoAdminSocketStopsNothingElse(t *testing.T) {
 	if !strings.Contains(out.String(), "level=ERROR msg=controlplane.admin_socket.open_failed") {
 		t.Errorf("the log does not say that the commands do not work:\n%s", out.String())
 	}
+	if strings.Contains(out.String(), "admin_socket=") {
+		t.Errorf("the log names a socket that is not there:\n%s", out.String())
+	}
 }
 
 // No start's log shows a key for GitHub or the proxy's password, of a start that
