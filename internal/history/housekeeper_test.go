@@ -18,6 +18,25 @@ func housekeeper(st *store.Store, cfg **config.Config) *Housekeeper {
 	return NewHousekeeper(st, func() *config.Config { return *cfg }, slog.New(slog.DiscardHandler))
 }
 
+// While nobody can sign in every row stays, and the housekeeper is well.
+func TestNothingGoesWhileNobodyCanSignIn(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	rec, st := recorder(t, &now)
+	e := message(github.Started, 1, "f1", "")
+	write(t, rec, "nas", e)
+	rec.Exited(t.Context(), exitOf(e.Runner, pool.ExitFailed, 1, now.Add(-8*day)))
+	var cfg *config.Config
+	k := housekeeper(st, &cfg)
+	k.run(t.Context())
+	if _, found := run(t, st, 1); !found || !k.Healthy() || k.Due().IsZero() {
+		t.Errorf("the run is kept: %v, and the housekeeper well: %v; want both", found, k.Healthy())
+	}
+	cfg = settings(7*day, 2*day)
+	if k.run(t.Context()); func() bool { _, found := run(t, st, 1); return found }() {
+		t.Error("the old run stays though somebody can sign in")
+	}
+}
+
 // Each kind of row leaves at its own retention: runs with their evidence
 // at history.runs, evidence at history.evidence and kept exits after a
 // day.
@@ -37,7 +56,7 @@ func TestRetention(t *testing.T) {
 	rec.Exited(t.Context(), exitOf("stray-old", pool.ExitFailed, 1, now.Add(-25*time.Hour)))
 	rec.Exited(t.Context(), exitOf("stray-new", pool.ExitFailed, 1, now.Add(-23*time.Hour)))
 	cfg := settings(7*day, 2*day)
-	if err := housekeeper(st, &cfg).keep(t.Context(), now); err != nil {
+	if err := housekeeper(st, &cfg).keep(t.Context(), cfg, now); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("runs", func(t *testing.T) {
@@ -81,7 +100,7 @@ func TestNoRetentionDeletesNothing(t *testing.T) {
 	rec.Exited(t.Context(), x)
 	for _, days := range []config.Days{0, -1} {
 		cfg := &config.Config{History: config.History{Runs: days, Evidence: days, Journal: days}}
-		if err := housekeeper(st, &cfg).keep(t.Context(), now); err != nil {
+		if err := housekeeper(st, &cfg).keep(t.Context(), cfg, now); err != nil {
 			t.Fatal(err)
 		}
 		if _, found := run(t, st, 1); !found {
@@ -105,7 +124,7 @@ func TestTheJournalStaysAsLongAsTheSettingsSay(t *testing.T) {
 		after time.Duration
 		want  int64
 	}{{89 * day, 1}, {91 * day, 0}} {
-		if err := housekeeper(st, &cfg).keep(t.Context(), time.Now().Add(c.after)); err != nil {
+		if err := housekeeper(st, &cfg).keep(t.Context(), cfg, time.Now().Add(c.after)); err != nil {
 			t.Fatal(err)
 		}
 		if l, err := st.Journal(t.Context(), &store.JournalQuery{}, nil, false, 5, false); err != nil || l.Total != c.want {

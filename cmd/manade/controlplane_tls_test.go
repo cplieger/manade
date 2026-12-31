@@ -386,7 +386,7 @@ func TestControlPlaneStopsWhenItsTLSListenerFails(t *testing.T) {
 	out, stop := startControlPlane(t)
 	awaitHealthy(t, out)
 	close(fail)
-	waitFor(t, "the TLS host listener's failure", out, `msg=controlplane.part.failed part="TLS host listener"`)
+	waitFor(t, "the TLS host listener's failure", out, "msg=controlplane.service.failed stage=hosts_tls_listener")
 	if c := stop(); c != 1 {
 		t.Errorf("serveControlPlane = %d, want 1; log:\n%s", c, out.String())
 	}

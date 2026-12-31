@@ -13,7 +13,7 @@ import (
 )
 
 // markerPath is a var so tests write the marker under their own directory.
-var markerPath = health.MarkerPath("manade")
+var markerPath = health.MarkerPath(appName)
 
 // markerEvery is how often keepMarker writes the pool's verdict, a test
 // seam, and markerLease the probe's deadline for it: three missed writes

@@ -13,9 +13,9 @@ import (
 
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -40,7 +40,6 @@ func well() *Facts {
 		},
 		Files: map[string]sqlitestore.State{"manade": {Bytes: 1, DiskBytes: 1 << 40}},
 		Reach: map[string]*filesafe.Reach{"data": nil, "store": nil},
-		Certs: &httpserver.CertFacts{},
 		Pool: pool.Snapshot{
 			At: at, Booted: true,
 			Ends: map[string]time.Time{"2.337.0": time.Now().Add(-time.Hour), "2.338.2": time.Now().Add(48 * 24 * time.Hour), "2.339.0": time.Now().Add(50 * 24 * time.Hour)},
@@ -273,6 +272,11 @@ func TestWhatIsWrong(t *testing.T) {
 		"first settings refused": {func(f *Facts) {
 			host(f).Status.Section = hostapi.SectionStatus{State: hostapi.SectionWaiting, Refused: &hostapi.SectionRefusal{At: at}}
 		}, "host_settings_not_applied:nas:section_refused"},
+		"settings that nobody has confirmed": {func(f *Facts) {
+			c := health.Condition{Code: settingsapi.CondUnconfirmed, Level: health.LevelWarning, Since: at}
+			c.Facts.SetText("effects", "starts")
+			f.Known.Settings.Held, f.Known.Settings.Unconfirmed = true, []health.Condition{c}
+		}, "jobs_held:: settings_unconfirmed::starts"},
 		"a place whose key is gone": {func(f *Facts) {
 			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailNotConnected}
 		}, ""},
@@ -295,14 +299,10 @@ func TestWhatIsWrong(t *testing.T) {
 		}, "backup_failed::0001-01-01T00:00:00Z backup_old_stay::0001-01-01T00:00:00Z"},
 		"a listener that is closed": {func(f *Facts) { f.ListenerDown = true }, "host_listener_down::"},
 		"an API that is closed":     {func(f *Facts) { f.APIClosed = true }, "api_closed::"},
-		"certificates near their end": {func(f *Facts) {
-			f.Certs = &httpserver.CertFacts{RootFinalWindowSince: at, RootNotAfter: at, ReissueFailedSince: at}
-		}, "tls_reissue_failed:: tls_root_expiring::2026-12-29T04:00:00Z"},
-		"a certificate from outside that is of no use": {func(f *Facts) {
-			f.Certs = &httpserver.CertFacts{FilesFailedSince: at, FilesError: &httpserver.CertFilesError{File: httpserver.CertFileKey, Reason: httpserver.CertFilesMismatch}, FilesExpiringSince: at, FilesNotAfter: at}
-		}, "tls_files_expiring::2026-12-29T04:00:00Z tls_files_failing::key"},
-		"a damaged file":                  {func(f *Facts) { f.Files["manade"] = sqlitestore.State{Bytes: 1, DiskBytes: 1 << 40, DamagedSince: at} }, "store_damaged:manade:"},
-		"an API that has no certificates": {func(f *Facts) { f.Certs = nil }, ""},
+		"what is wrong with the ports": {func(f *Facts) {
+			f.Ports = []health.Condition{{Code: "tls_reissue_failed", Level: health.LevelProblem, Since: at}}
+		}, "tls_reissue_failed::"},
+		"a damaged file": {func(f *Facts) { f.Files["manade"] = sqlitestore.State{Bytes: 1, DiskBytes: 1 << 40, DamagedSince: at} }, "store_damaged:manade:"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

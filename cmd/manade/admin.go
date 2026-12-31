@@ -29,7 +29,7 @@ func runAdmin(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && accessadmin.Has(args[0]) {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
-		return accessadmin.Run(ctx, accessadmin.Command{Program: "manade", Socket: config.AdminSocket(), Args: args, Stdout: stdout, Stderr: stderr})
+		return accessadmin.Run(ctx, accessadmin.Command{Program: appName, Socket: config.AdminSocket(), Args: args, Stdout: stdout, Stderr: stderr})
 	}
 	_, _ = fmt.Fprint(stderr, adminUsage())
 	return 2

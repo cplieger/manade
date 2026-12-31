@@ -43,15 +43,16 @@ type generation struct {
 	reg                      *Registry
 	d                        *Deps
 	// sides are the GitHub sides by account.
-	sides    map[int64]*GitHub
-	cfg      *config.Config
-	sections map[string]Section
-	ending   map[string]bool
-	identity map[string]string
-	sets     map[*book]*set
-	now      func() time.Time
-	kick     chan struct{}
-	verify   chan struct{}
+	sides       map[int64]*GitHub
+	unconfirmed bool
+	cfg         *config.Config
+	sections    map[string]Section
+	ending      map[string]bool
+	identity    map[string]string
+	sets        map[*book]*set
+	now         func() time.Time
+	kick        chan struct{}
+	verify      chan struct{}
 	// reensure wakes the ensure loop for a lost scale set.
 	reensure chan struct{}
 	scopes   map[string]*scope
@@ -80,7 +81,7 @@ type generation struct {
 func newGeneration(r *Registry, s *Settings) *generation {
 	cfg := s.Config
 	g := &generation{
-		reg: r, d: &r.d, sides: s.Sides, cfg: cfg, sections: s.Sections, ending: s.ending, identity: s.Identity, rev: s.Revision, place: s.Place, log: r.d.Log, now: r.now,
+		reg: r, d: &r.d, sides: s.Sides, unconfirmed: s.Unconfirmed, cfg: cfg, sections: s.Sections, ending: s.ending, identity: s.Identity, rev: s.Revision, place: s.Place, log: r.d.Log, now: r.now,
 		l: newLedger(cfg), booting: true, kick: make(chan struct{}, 1), verify: make(chan struct{}, 1), reensure: make(chan struct{}, 1),
 		scopes: map[string]*scope{}, repos: map[string]*repo{}, sets: map[*book]*set{}, settled: map[serving.Out]bool{}, out: s.Out, turn: s.Turn, departed: map[string]map[string]int64{}, born: r.now(),
 	}
@@ -117,6 +118,14 @@ func (g *generation) side(p *config.Place) *GitHub {
 }
 
 func (g *generation) connected(p *config.Place) bool { return g.sides[p.Account] != nil }
+
+// noKey says why an account has no side.
+func (g *generation) noKey() string {
+	if g.unconfirmed {
+		return DetailUnconfirmed
+	}
+	return DetailNotConnected
+}
 
 // distinct answers each GitHub side once.
 func (g *generation) distinct() []*GitHub {

@@ -25,6 +25,12 @@ func (s *Store) Settings(ctx context.Context) (st *settings.State, err error) {
 	return st, err
 }
 
+// HasData says whether there is anything that the settings could delete, or let jobs onto.
+func HasData(ctx context.Context, q sqlitestore.Queryer) (bool, error) {
+	_, has, err := sqlitestore.One(ctx, q, one, `select 1 where exists(select 1 from connections) or exists(select 1 from accounts) or exists(select 1 from runs) or exists(select 1 from journal)`)
+	return has, err
+}
+
 // Zone answers the time zone that somebody has set. Where nobody has, or this version does
 // not know it any more, which Settings has among what is lost, it is the container's.
 func (s *Store) Zone(ctx context.Context) (zone *time.Location, err error) {

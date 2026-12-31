@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/settings/settingstest"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -29,6 +30,7 @@ func openStore(t *testing.T) *store.Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	settingstest.Confirm(t, st.DB())
 	return st
 }
 

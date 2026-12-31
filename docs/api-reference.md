@@ -145,6 +145,7 @@ Version\: `1.0`
   - [`PUT /api/settings/backups` settings.backups.save](#put-apisettingsbackups-settingsbackupssave) - Save the settings Backups
   - [`POST /api/settings/backups/check` settings.backups.save.check](#post-apisettingsbackupscheck-settingsbackupssavecheck) - Check settings.backups.save
   - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges) - Page through the history of the settings
+  - [`POST /api/settings/confirm` settings.confirm](#post-apisettingsconfirm-settingsconfirm) - Say that the settings are right
   - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport) - Take the settings away as a file
   - [`GET /api/settings/general` settings.general.get](#get-apisettingsgeneral-settingsgeneralget) - Read the settings General
   - [`PUT /api/settings/general` settings.general.save](#put-apisettingsgeneral-settingsgeneralsave) - Save the settings General
@@ -211,6 +212,7 @@ Version\: `1.0`
   - [Shape `Doer`](#shape-doer)
   - [Shape `DoerKind`](#shape-doerkind)
   - [Shape `DraftRequest_Connection`](#shape-draftrequest_connection)
+  - [Shape `Effect`](#shape-effect)
   - [Shape `Egress`](#shape-egress)
   - [Shape `EgressInput`](#shape-egressinput)
   - [Shape `EnrolledResponse`](#shape-enrolledresponse)
@@ -410,6 +412,7 @@ Version\: `1.0`
   - [Shape `SavedRepositories`](#shape-savedrepositories)
   - [Shape `SecondFactorProof`](#shape-secondfactorproof)
   - [Shape `SecretState`](#shape-secretstate)
+  - [Shape `SectionEffect`](#shape-sectioneffect)
   - [Shape `SectionState`](#shape-sectionstate)
   - [Shape `Sections`](#shape-sections)
   - [Shape `SecurityLogView`](#shape-securitylogview)
@@ -6181,6 +6184,60 @@ Errors of settings.changes
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+### `POST /api/settings/confirm` settings.confirm
+
+Say that the settings are right
+
+The app may go by its settings from now on. Where its data is older than its settings, and after a restore, a file or a new version has changed what it goes by, it deletes, trusts, shares and starts nothing by them until somebody has looked at them. Whoever says it needs what a save of every section needs, since a start value can delete as well. If-Match has the tag of the list of the sections. Read that list first and the values after it, and show them, also after stale\_version\: then nobody says yes to a value they have not seen. Once more changes nothing.
+
+Access\: a signed-in session with scope `settings`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `shorten_history`, `keep_fewer_backups`.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of settings.confirm
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of settings.confirm
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Reasons of settings.confirm
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
+Errors of settings.confirm
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `GET /api/settings/export` settings.export
 
 Take the settings away as a file
@@ -6518,7 +6575,7 @@ Errors of settings.history.save.check
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.
 
 Access\: an API key with scope `settings`
 
@@ -6989,7 +7046,7 @@ Errors of settings.pool.save.check
 
 List the sections of the settings
 
-Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
+Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now, and whether somebody has confirmed the settings\: until then the app deletes, trusts and shares nothing by them.
 
 Access\: an API key with scope `view`
 
@@ -7436,7 +7493,7 @@ Members of AppRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `issuer` | string | yes | `1` to `128` bytes |
-| `private_key` | string | yes | `1` to `16384` bytes |
+| `private_key` | string | yes | `1` to `16384` bytes; a secret, sent and never answered; format `"password"` |
 
 ### Shape `Architecture`
 
@@ -7602,6 +7659,7 @@ Members of CheckedWarning
 | `code` | string | yes | |
 | `count` | integer | no | `-2147483648` to `2147483647` |
 | `field` | string | no | |
+| `oldest_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `ClearRuns`
 
@@ -7668,7 +7726,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"settings_unreadable"`, `"api_closed"`, `"store_unreadable"`, `"store_end_unknown"`, `"store_saves_failing"`, `"store_damaged"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"data_reach_wide"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`
+Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"jobs_held"`, `"settings_unreadable"`, `"api_closed"`, `"store_unreadable"`, `"store_end_unknown"`, `"store_saves_failing"`, `"store_damaged"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"data_reach_wide"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"settings_unconfirmed"`
 
 ### Shape `Connection`
 
@@ -7840,7 +7898,11 @@ Members of DraftRequest\_Connection
 | `device` | string | no | `1` to `64` bytes |
 | `key` | string | yes | `1` to `256` bytes |
 | `probe` | [`ProbeRequest`](#shape-proberequest) | no | |
-| `token` | string | no | `1` to `8192` bytes |
+| `token` | string | no | `1` to `8192` bytes; a secret, sent and never answered; format `"password"` |
+
+### Shape `Effect`
+
+Type\: one of `"deletes"`, `"trusts"`, `"shares"`, `"starts"`
 
 ### Shape `Egress`
 
@@ -10196,7 +10258,7 @@ Members of SaveRequest\_Connection
 | `key` | string | yes | `1` to `256` bytes |
 | `probe` | [`ProbeRequest`](#shape-proberequest) | no | |
 | `test_ticket` | string | yes | `1` to `2048` bytes |
-| `token` | string | no | `1` to `8192` bytes |
+| `token` | string | no | `1` to `8192` bytes; a secret, sent and never answered; format `"password"` |
 
 ### Shape `SaveResult`
 
@@ -10317,6 +10379,17 @@ Members of SecondFactorProof
 
 Type\: one of `"not_set"`, `"usable"`, `"again"`
 
+### Shape `SectionEffect`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SectionEffect
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `effect` | [`Effect`](#shape-effect) | yes | |
+| `fields` | array of string or null | yes | |
+
 ### Shape `SectionState`
 
 An answer may carry members not listed here; a client ignores them.
@@ -10325,6 +10398,7 @@ Members of SectionState
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `effects` | array of [`SectionEffect`](#shape-sectioneffect) or null | yes | |
 | `invalid` | boolean | yes | |
 | `name` | string | yes | |
 | `offered` | boolean | yes | |
@@ -10340,8 +10414,11 @@ Members of Sections
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `confirmed` | boolean | no | |
 | `missing` | array of array of string or null or null | yes | |
 | `sections` | array of [`SectionState`](#shape-sectionstate) or null | yes | |
+| `tag` | string | no | |
+| `waits` | array of [`Effect`](#shape-effect) | no | |
 
 ### Shape `SecurityLogView`
 

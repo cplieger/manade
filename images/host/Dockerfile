@@ -50,6 +50,6 @@ LABEL manade.runner-image=host
 # The marker goes fresh once the host runs a section with its rules loaded
 # and its daemon answering, which on a slow machine's first start takes over
 # a minute; a host still waiting for its first section reads unhealthy.
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=3m \
+HEALTHCHECK --interval=30s --timeout=6s --retries=3 --start-period=3m \
     CMD ["/manade", "host", "health"]
 ENTRYPOINT ["docker-init", "--", "/manade", "host"]

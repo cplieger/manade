@@ -19,6 +19,7 @@ import (
 
 	"github.com/cplieger/go/core/masked/maskedtest"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
@@ -311,8 +312,13 @@ func TestControlPlaneLogsNoCredential(t *testing.T) {
 	t.Run("served", func(t *testing.T) {
 		dir := setProxy(t, "http")
 		connectTo(t, fakeAt(t, "app"))
+		out, stop := startControlPlane(t) // a first start, whose settings nobody has to confirm
+		awaitHealthy(t, out)
+		if c := stop(); c != 0 {
+			t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+		}
 		saveTokenAt(t, dir, filepath.Join(dir, "keys", "manade.key"), token, tick(11))
-		out, stop := startControlPlane(t)
+		out, stop = startControlPlane(t)
 		waitFor(t, "the pool to serve what the key reaches", out, "accounts=1 repositories=1")
 		awaitHealthy(t, out)
 		if c := stop(); c != 0 {
@@ -551,7 +557,7 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 		t.Cleanup(func() { listenHosts = old })
 		out, stop := startControlPlane(t)
 		close(fail)
-		waitFor(t, "the hosts listener's failure", out, `msg=controlplane.part.failed part="hosts listener"`)
+		waitFor(t, "the hosts listener's failure", out, "msg=controlplane.service.failed stage=hosts_listener")
 		if c := stop(); c != 1 {
 			t.Errorf("serveControlPlane = %d, want 1; log:\n%s", c, out.String())
 		}
@@ -589,6 +595,28 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 			t.Fatalf("the control plane kept running with its ops listener stopped; log:\n%s", out.String())
 		}
 	})
+}
+
+// The jobs run on without the socket for the commands on the server, as they do when it does
+// not open.
+func TestControlPlaneRunsOnWithoutItsAdminSocket(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	useSocket(t)
+	fail := make(chan struct{})
+	old := listenAdmin
+	listenAdmin = func(c ownersock.Config) (net.Listener, error) {
+		ln, err := old(c)
+		return &failingListener{Listener: ln, fail: fail}, err
+	}
+	t.Cleanup(func() { listenAdmin = old })
+	out, stop := startControlPlane(t)
+	awaitHealthy(t, out)
+	close(fail)
+	waitFor(t, "the socket's failure", out, "msg=lifecycle.part.ended stage=admin_socket")
+	awaitHealthy(t, out)
+	if c := stop(); c != 0 {
+		t.Errorf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+	}
 }
 
 func TestControlPlaneRefusesItsOpsSettings(t *testing.T) {

@@ -366,7 +366,7 @@ func TestHostRetention(t *testing.T) {
 	}
 	cfg := settings(7*day, 2*day)
 	cfg.Hosts = []config.Host{{Name: "nas"}}
-	if err := housekeeper(st, &cfg).keep(t.Context(), now); err != nil {
+	if err := housekeeper(st, &cfg).keep(t.Context(), cfg, now); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("events", func(t *testing.T) {

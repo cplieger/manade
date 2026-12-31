@@ -41,6 +41,6 @@ USER 65532:65532
 # session claim, so the start period is ManadeBootStalled's 30-minute bound.
 # A passing check ends it early, so a booted pool is judged at once
 # (https://docs.docker.com/reference/dockerfile/#healthcheck).
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=30m \
+HEALTHCHECK --interval=30s --timeout=6s --retries=3 --start-period=30m \
     CMD ["/manade", "health"]
 ENTRYPOINT ["/manade"]
