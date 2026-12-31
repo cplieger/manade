@@ -33,7 +33,7 @@ The example start file already has one. It is the service `manade-host`:
 
 The volume `manade-hosts` holds the socket over which the two talk. The machine needs no code and no open port. It connects under the name `default`, which manade knows from the start.
 
-For a second machine on the same computer, add it with [`hosts.create`](api-reference.md#post-apihosts-hostscreate). Then start another container with the same name in `HOST_NAME` and a Docker volume of its own.
+For a second machine on the same computer, add it with [`hosts.create`](api-reference.md#post-apihosts-hostscreate). Then add a second service to the start file: a copy of `manade-host` with another service name and `container_name`, the name of the machine in `HOST_NAME`, and a volume of its own at `/var/lib/docker`.
 
 ## A machine on another computer
 
@@ -62,7 +62,7 @@ To move manade to another address, change `host_address` while the machines are 
 
 ## How much room its jobs get
 
-Without a setting, the jobs get all processors and all memory that the container of the machine has, less a part for the machine itself. That part is 352 MB, and 16 MB more for each job that fits. The first kind of job takes 2 processors and 4 GB. So a machine with `mem_limit: 9g` and 4 processors runs two such jobs at once, and `mem_limit: 5g` is enough for one.
+Without a setting, the jobs get all processors and all memory that the container of the machine has, and never more than the computer has, less a part for the machine itself. That part is 352 MB, and 16 MB more for each job that fits. The first kind of job takes 2 processors and 4 GB. So a machine with `mem_limit: 9g` and 4 processors runs two such jobs at once, and `mem_limit: 5g` is enough for one.
 
 To give the jobs less, set `room` with [`hosts.save`](api-reference.md#put-apihostsname-hostssave): processors, memory, disk and the number of jobs. If the room is more than the machine has, it takes no job, and `status.get` says `host_room_too_large`.
 

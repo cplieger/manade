@@ -131,6 +131,16 @@ The code `place_not_served` gives a reason. A scale set is GitHub's name for a s
 | `held_by_other_pool` | Another program takes the jobs of this scale set | Stop the other manade that works with the same repository |
 | `foreign_job` | A job of a repository that manade does not serve waits there | Wait until GitHub takes the job back, after about 5 minutes. Or serve that repository too |
 
+## When a repository or an account moves
+
+**Moving a repository to another owner:** stop its CI, transfer it, then serve it under the new account. manade does not carry runners or queued jobs across the move.
+
+GitHub cancels the jobs that still wait when you transfer the repository. The key of the new account has to reach it, so select it in the App there too. Its number at GitHub stays, and so its settings and its history in manade stay.
+
+**Converting a personal account into an organization:** stop the account's CI and remove the account from manade, convert it, install the App on the organization and add the organization as an account.
+
+You remove an account with its key, by [`forge.delete`](api-reference.md#delete-apiforgeskey-forgedelete). GitHub removes every App from an account that it converts, and it cannot undo the change.
+
 ## Take over scale sets from before
 
 manade works only with the scale sets and runner groups that it made itself. If GitHub has another one with the name of a kind of job, jobs of that kind wait, and `status.get` says `name_taken`. This happens after a new installation of manade, or when another program uses the name.

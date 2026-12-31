@@ -111,7 +111,7 @@ A job always has what its workflow gives it, such as the secrets of the reposito
 | A machine runs with `privileged: true` | It needs a Docker of its own. Whoever breaks out of a job and into the machine can take over the computer | Put machines on a computer without other important things, or in a virtual machine |
 | All jobs share the kernel of the computer | A container is no virtual machine. A fault in the kernel can let a job out | Install the updates of your system, and restart for a new kernel |
 | Whoever can push can run code | A workflow is a part of the repository | Serve only repositories whose members you trust. Use `github-account:` with care, since it takes new repositories too |
-| A job sends out what it sees | It has to reach GitHub, so it can write there. With `egress.internet` it reaches every public address | Give a repository only the secrets that its jobs need |
+| A job sends out what it sees | It has to reach GitHub, so it can write there, and into the storage behind GitHub's own downloads, where anybody can have a place. With `egress.internet` it reaches every public address | Give a repository only the secrets that its jobs need |
 | A kind of job with full rights | With `privileged` or `docker_socket`, a job can take over the machine and reach your whole network | [A machine of its own](kinds-of-job.md#build-containers-in-a-job), for repositories that you trust fully |
 | A shared folder or volume | With `mounts`, one job can leave a changed file for the next | Use `read_only`, or give each group of repositories its own kind and folder |
 | The key for GitHub | On your own account it can change and delete the repositories that it reaches | Let it reach no other repository. manade seals it, and no machine gets it |
@@ -123,7 +123,7 @@ manade never runs the jobs of a public repository, because everybody on GitHub c
 
 | What got out | What to do |
 | --- | --- |
-| An API key | Delete it with [`auth.apikeys.delete`](api-reference.md#delete-apiauthapikeysid-authapikeysdelete), or give it a new secret with [`auth.apikeys.rotate`](api-reference.md#post-apiauthapikeysidrotate-authapikeysrotate) |
-| The key for GitHub | Delete it at GitHub, make a new one and connect it under the same name |
+| An API key | Delete it with [`auth.apikeys.delete`](api-reference.md#delete-apiauthapikeysid-authapikeysdelete), or give it a new secret with [`auth.apikeys.rotate`](api-reference.md#post-apiauthapikeysidrotate-authapikeysrotate). Both need you, [signed in](setup-by-api.md#sign-in-again) |
+| The key for GitHub | Make a new one at GitHub and connect it under the same name. Then delete the old one at GitHub |
 | A machine | Remove it with [`hosts.delete`](api-reference.md#delete-apihostsname-hostsdelete). Its certificate then no longer works. Replace the secrets of every repository whose jobs ran there |
 | The whole volume of manade | Do all of the above. Then set a new password, and set up the authenticator app again |

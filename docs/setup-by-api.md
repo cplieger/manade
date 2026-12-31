@@ -6,15 +6,19 @@ Every step is a call of the [API](api-reference.md), so a program can do the sam
 
 ## Before you start
 
-Start manade with the example start file and `docker compose up -d`. Then copy the certificate that manade made for itself, so that `curl` trusts it:
+Start manade with the example start file and `docker compose up -d`. Then make a folder for the files of this page that nobody else on the server can read, and copy the certificate that manade made for itself into it. `curl` needs it to trust manade:
 
 ```sh
+umask 077
+mkdir -p ~/manade-setup && cd ~/manade-setup
 docker cp manade:/data/tls-public/bundle.pem manade.pem
 ```
 
-Run all commands in the same terminal, since each uses what the one before has set. If one prints `null`, manade has refused the call. Run it again without the last `jq` to see the reason.
+Run all commands in the same terminal, with `bash`, since each uses what the one before has set. If one prints `null`, manade has refused the call. Run it again without the last `jq` to see the reason.
 
 ## Create your account
+
+Do this right away. Until then, somebody else in your home network could create it.
 
 manade has one person, its owner. The first setup from the server itself asks for a code, because jobs of others can run on the same computer.
 
@@ -31,27 +35,33 @@ manade has one person, its owner. The first setup from the server itself asks fo
    read -r NAME
    read -rs PASSWORD
    read -rs CODE
-   person() { curl -sS --cacert manade.pem -H 'Content-Type: application/json' -H 'Sec-Fetch-Site: same-origin' "$@"; }
+   person() { curl -sS --cacert manade.pem -b session -c session -H 'Content-Type: application/json' -H 'Sec-Fetch-Site: same-origin' "$@"; }
    export NAME PASSWORD CODE
-   TICKET=$(jq -n '{username: env.NAME, password: env.PASSWORD, token: env.CODE}' \
-     | person "$API/auth/setup/password" -d @- | jq -r .pending.ticket)
-   unset PASSWORD CODE
+   ANSWER=$(jq -n '{username: env.NAME, password: env.PASSWORD, token: env.CODE}' | person "$API/auth/setup/password" -d @-)
+   export TICKET=$(jq -r '.pending.ticket // empty' <<< "$ANSWER")
+   jq -r '.message // "Go on with the next step."' <<< "$ANSWER"
    ```
+
+   If it prints what is wrong, such as a password that many people use, do this step again.
 
 3. Ask for the secret of the second factor, and type it into your authenticator app:
 
    ```sh
-   jq -n --arg t "$TICKET" '{ticket: $t}' | person "$API/auth/pending/totp/begin" -d @- | jq -r .text
+   jq -n '{ticket: env.TICKET}' | person "$API/auth/pending/totp/begin" -d @- | jq -r .text
    ```
 
 4. Send the six digits that the app shows:
 
    ```sh
    read -r DIGITS
-   jq -n --arg t "$TICKET" --arg c "$DIGITS" '{ticket: $t, code: $c}' | person "$API/auth/pending/totp/finish" -d @- | jq -r .signed_in.recovery_code
+   export DIGITS
+   jq -n '{ticket: env.TICKET, code: env.DIGITS}' | person "$API/auth/pending/totp/finish" -d @- | jq -r .signed_in.recovery_code
+   unset PASSWORD CODE TICKET
    ```
 
 The answer is your recovery code. Keep it with your password. It replaces the authenticator app once, if you lose the phone.
+
+You are signed in now, and the file `session` holds the sign-in. [Sign in again](#sign-in-again) shows how to come back later.
 
 ## Create an API key
 
@@ -61,11 +71,11 @@ An API key lets a program or a terminal work with manade, without a password. Na
 docker exec manade /manade admin create-key "$NAME" --label terminal \
   --right view --right settings --right connections --right runners --right add_runners --right jobs --right logs
 read -rs KEY
-(umask 077 && printf 'header = "Authorization: Bearer %s"\n' "$KEY" > manade.curl)
+printf 'header = "Authorization: Bearer %s"\n' "$KEY" > manade.curl
 manade() { curl -sS --cacert manade.pem --config manade.curl -H 'Content-Type: application/json' "$@"; }
 ```
 
-manade shows the key only once. Paste it when `read` waits. The file `manade.curl` then holds the key, readable by you alone, so that it stands in no list of processes. Delete the file when you are done.
+manade shows the key only once. Paste it when `read` waits. The file `manade.curl` then holds the key, so that it stands in no list of processes. Delete the file when you are done.
 
 Ask what is still missing:
 
@@ -77,37 +87,53 @@ Now it says `no_connection`. [What each code means](monitoring.md#what-each-code
 
 ## Connect GitHub
 
-[Make a GitHub App](github.md#make-a-github-app) first, and save its private key as `github-app.pem`. Then test the key and connect it. `home` is a name that you choose:
+You need a key first. [Make a GitHub App](github.md#make-a-github-app), or [use a token](github.md#use-a-token). `home` is a name that you choose for it.
 
-```sh
-read -r CLIENT_ID
-jq -n --arg id "$CLIENT_ID" --rawfile pem github-app.pem \
-  '{key: "home", connection: {name: "Home", keep: false}, app: {issuer: $id, private_key: $pem}}' > draft.json
-manade "$API/forges/test" -d @draft.json > test.json
-jq . test.json
-```
+1. Write the key into a draft. For an App, save its private key in this folder as `github-app.pem`, then enter the client ID when `read` waits:
 
-The answer names the App and the accounts that it reaches. If it has a `code` instead, [When a key stops working](github.md#when-a-key-stops-working) says what to do. Then connect the key:
+   ```sh
+   read -r CLIENT_ID
+   jq -n --arg id "$CLIENT_ID" --rawfile pem github-app.pem \
+     '{key: "home", connection: {name: "Home", keep: false}, app: {issuer: $id, private_key: $pem}}' > draft.json
+   ```
 
-```sh
-jq --slurpfile test test.json '. + {test_ticket: $test[0].test_ticket}' draft.json | manade "$API/forges/connect" -d @- | jq .
-manade "$API/connections/home" | jq .
-```
+   For a token, paste it when `read` waits:
 
-When the last answer shows your accounts, delete the copies of the key:
+   ```sh
+   read -rs TOKEN
+   export TOKEN
+   jq -n '{key: "home", connection: {name: "Home", keep: false}, token: env.TOKEN}' > draft.json
+   unset TOKEN
+   ```
 
-```sh
-rm draft.json test.json github-app.pem
-```
+2. Test it:
 
-For a token, write `token: "..."` in place of `app` in the draft.
+   ```sh
+   manade "$API/forges/test" -d @draft.json > test.json
+   jq . test.json
+   ```
+
+   The answer names whose key it is and what it reaches. If it has a `code` instead, `message` or `remediation` says what is wrong.
+
+3. Connect it:
+
+   ```sh
+   jq --slurpfile test test.json '. + {test_ticket: $test[0].test_ticket}' draft.json | manade "$API/forges/connect" -d @- | jq .
+   manade "$API/connections/home" | jq .
+   ```
+
+4. When the last answer shows your account, delete the copies of the key:
+
+   ```sh
+   rm -f draft.json test.json github-app.pem
+   ```
 
 ## Serve a repository
 
-List the repositories that the key reaches:
+Find the repository by a part of its name:
 
 ```sh
-manade "$API/repositories" | jq -r '.items[] | [.id, .name, .private] | @tsv'
+manade "$API/repositories?q=my-app" | jq -r '.items[] | [.id, .name, .private] | @tsv'
 ```
 
 Then serve one by its number. The `tag` says which state you change, so nobody overwrites the change of somebody else:
@@ -120,6 +146,31 @@ manade -X PUT "$API/repositories/$ID" -H "If-Match: \"$TAG\"" \
 ```
 
 Write `runs-on: default` in a workflow of this repository and start it. `manade "$API/jobs" | jq .items` shows the job while it waits or runs, and `manade "$API/runs" | jq .items` once it has ended.
+
+## Sign in again
+
+Some calls take no API key, such as bringing a backup back. They need you, signed in within the last 10 minutes. In a new terminal, go to the folder from above, and set `API`, `NAME` and the function `person` again. Then:
+
+```sh
+read -rs PASSWORD
+export NAME PASSWORD
+export TICKET=$(jq -n '{username: env.NAME, password: env.PASSWORD}' | person "$API/auth/login/password" -d @- | jq -r .pending.ticket)
+unset PASSWORD
+read -r DIGITS
+export DIGITS
+jq -n '{ticket: env.TICKET, code: env.DIGITS}' | person "$API/auth/login/code" -d @- | jq .signed_in.user.username
+WHO=$(person -o /dev/null -D - "$API/auth/me" | tr -d '\r' | sed -n 's/^account-hint: //Ip')
+```
+
+`DIGITS` are the six digits from the authenticator app. manade takes each code once, so wait for the next one if you have just used it.
+
+A call then says who makes it. This one makes a backup:
+
+```sh
+person -X POST "$API/backups/make" -H "Account-Expect: $WHO" | jq .
+```
+
+When you are done, sign out with `person -X POST "$API/auth/logout"` and delete the folder.
 
 ## Go on from here
 

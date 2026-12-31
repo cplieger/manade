@@ -34,6 +34,7 @@ At first the backups are in `DATA_DIR/backups`, in the volume of the data. If th
    ```sh
    sudo mkdir -p /path/to/backups/manade
    sudo chown 65532:65532 /path/to/backups/manade
+   sudo chmod 700 /path/to/backups/manade
    ```
 
 2. Mount the folder above it in the start file of manade, under `volumes`. The example has the line as a comment:
@@ -90,7 +91,12 @@ Running jobs go on. New ones wait until manade is back, usually less than a minu
 
 ### In the app
 
-Use [`backups.restore`](api-reference.md#post-apibackupsrestore-backupsrestore) with the `run` from the list. It takes no API key. You need your own sign-in, at most 10 minutes old.
+This takes no API key. [Sign in from a terminal](setup-by-api.md#sign-in-again) first. Then list the backups, and bring one back by its `run`:
+
+```sh
+person "$API/backups/runs" | jq -r '.runs[] | [.run, .made] | @tsv'
+person "$API/backups/restore" -H "Account-Expect: $WHO" -d '{"run": "20260131T020000Z-0123456789ab"}' | jq .
+```
 
 manade then restarts by itself, which needs `restart: unless-stopped` in the start file. Afterwards, `change` in [`backups.state`](api-reference.md#get-apibackupsstate-backupsstate) says how it went. If it has `refused`, nothing changed. manade forgets the request if it does not start within an hour.
 
@@ -146,7 +152,7 @@ This keeps everything, so you do not have to sign up, connect or join again.
 
 Copy the volume only while manade is stopped. manade refuses the copy of a file that was in use. Keep the copy safe, because it has the keys that a backup leaves out.
 
-You do not have to copy the volume `manade-docker`. The new machine pulls its images again.
+You do not have to copy the volume `manade-docker` for manade itself. The new machine pulls its images again. If a kind of job has a Docker volume or a folder under `mounts`, its files lie in `manade-docker` or in that folder, so copy those that you want to keep.
 
 ### With a backup alone
 

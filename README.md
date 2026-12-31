@@ -19,7 +19,7 @@ manade gives your private repositories runners that cost no Actions minutes and 
 
 manade is built for a person with private repositories and a Linux computer to spare. It asks GitHub for jobs, so you need no public address and no webhook.
 
-You need a Linux host with Docker, a kernel with nftables, about 6 GB of memory and a GitHub App that you create for manade.
+You need a Linux host with Docker, a kernel with nftables, at least 6 GB of memory for one job at a time, and a GitHub App or a token that you create for manade.
 
 Consider [Actions Runner Controller](https://github.com/actions/actions-runner-controller) if you run Kubernetes and want runners as pods that it scales.
 
@@ -43,7 +43,7 @@ services:
       ALLOWED_HOSTS: "manade"  # the name a program that reads the metrics uses
     ports:
       - "29260:29260"  # HTTPS
-      - "29263:29263"  # plain HTTP, for a reverse proxy on this computer; it sends everybody else to HTTPS
+      - "29263:29263"  # plain HTTP, which only sends a caller on to HTTPS
       - "127.0.0.1:29261:29261"  # metrics and health, without a sign-in
     volumes:
       - "manade-data:/data"
@@ -66,7 +66,7 @@ services:
     privileged: true  # for the Docker inside
     # What all jobs may have together, and about 0.5 GB for the machine itself. A job of the
     # kind that is there at first takes 4 GB, so 9g lets two run at once, and 5g one.
-    # Without a limit the machine takes no job.
+    # The computer has to have that much itself. Without a limit the machine takes no job.
     mem_limit: 9g
     depends_on:
       - manade  # so that a stop ends this one first, and its last jobs are still written down
@@ -83,7 +83,7 @@ volumes:
 ```
 
 1. Save the example as `compose.yaml` and run `docker compose up -d`.
-2. Create your account, connect GitHub and choose a repository, as [Set up manade without a web page](docs/setup-by-api.md) shows. manade has no web page yet, so you do this in a terminal.
+2. Create your account at once, since until then somebody else in your home network could create it. Then connect GitHub and choose a repository. [Set up manade without a web page](docs/setup-by-api.md) shows each step. manade has no web page yet, so you do this in a terminal.
 3. Set `runs-on: default` on a job in that repository, and push.
 
 Run `docker logs manade`. You should see `controlplane.service.started`. `docker logs manade-host` shows the log of the machine that runs the jobs.
@@ -125,7 +125,7 @@ Whoever can push to a served repository runs code on the machine. So serve only 
 
 - A job stays queued. Its `runs-on` must be exactly the name of one kind of job. [`jobs.list`](docs/api-reference.md#get-apijobs-jobslist) says why each job waits.
 - The machine takes no job and the code is `host_without_memory_limit`. Its start file needs `mem_limit`.
-- You cannot sign in any more. `docker exec manade /manade admin temporary-password NAME` prints a password for one sign-in.
+- You cannot sign in any more. `docker exec manade /manade admin temporary-password NAME --keep-keys` prints a password for one sign-in. Without `--keep-keys` it also deletes your API keys.
 
 ## Monitoring
 

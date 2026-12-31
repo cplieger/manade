@@ -127,6 +127,8 @@ At first, a job has no Linux capability, cannot become root and has no folder of
 
 "Named repositories" means that `access` cannot be `*`.
 
+Keep every secret file of a machine, such as a Docker login file, outside each folder that you mount into jobs. manade refuses a folder that holds such a file, but it cannot see that two paths lead to the same file. That happens with hard links, with mergerfs and on Unraid, where `/mnt/user` and `/mnt/cache` show the same files.
+
 manade refuses a save that breaks one of these rules, and names the field:
 
 - `needs_open_host`: a job with this right could remove the firewall, so its machines need `egress.open`.
