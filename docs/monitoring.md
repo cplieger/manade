@@ -59,7 +59,7 @@ The `id` is the name of the kind of job, or GitHub's number of a repository for 
 | Code | What it means | What to do |
 | --- | --- | --- |
 | `no_connection` | manade has no key for GitHub, so no job runs. The code has no `id` | [Connect a key](github.md#make-a-github-app) |
-| `connection_unusable` | GitHub does not take a key any more, or its text is lost. manade serves none of its accounts | Look up the reason in [When a key stops working](github.md#when-a-key-stops-working) |
+| `connection_unusable` | GitHub does not take a key any more, its text is lost, or a proxy or a certificate on the way to GitHub refuses the connection. manade serves none of its accounts | Look up the reason in [When a key stops working](github.md#when-a-key-stops-working) |
 | `connection_unread` (warning) | manade could not ask GitHub what a key reaches, as in an outage. Jobs go on, and manade asks again every 10 minutes | Wait. If the code stays, look up the reason in the same table |
 | `connection_unused` (warning) | A key works and serves no account | Look up the reason in the same table |
 | `account_unreadable` | A key does not reach an account that it serves | Look up the reason in the same table |

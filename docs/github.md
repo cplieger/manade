@@ -109,10 +109,12 @@ The codes `connection_unusable`, `connection_unread`, `connection_unused` and `a
 | `installation_suspended` | Somebody suspended the App for the account | End the suspension at GitHub |
 | `not_installed` | The App is no longer installed for the account | Install it again |
 | `not_reached` | The token reaches no repository of the account any more | Give the token its repositories again |
+| `proxy_refused` | The proxy does not take the connection, as with a wrong password | Correct `HTTPS_PROXY`, then restart manade |
+| `tls_refused` | The certificate on the way to GitHub is not one to trust, as behind a proxy that opens connections | Let the proxy pass `github.com` and `api.github.com` unopened |
 | `rate_limited` | GitHub had too many requests from this key | Wait. If it comes back often, look for another program that uses the same key |
 | `unread` | GitHub answered with an error of its own | Wait, and see whether GitHub has an outage |
 
-Any other reason is a fault on the way to GitHub, such as `instance_unreachable`, `proxy_refused` or `tls_refused`. Check the network and the proxy. Until GitHub answers again, manade works with what it read before.
+Any other reason is a fault on the way to GitHub, such as `instance_unreachable`. Check the network. Until GitHub answers again, manade works with what it read before.
 
 While a key has no text or its App is not installed, manade starts no new job for the accounts of the key.
 
