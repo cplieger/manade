@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
@@ -18,6 +19,7 @@ import (
 	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/signin/signintest"
 )
 
 func newDB(t *testing.T) *sqlitestore.DB {
@@ -46,12 +48,19 @@ func TestWhatTheSignInAsksFor(t *testing.T) {
 	if _, err := s.SetupWithPassword(t.Context(), home, account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("manade manade 2027")}); err == nil {
 		t.Error("the app's own name is a password")
 	}
-	if _, err := s.CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: "bob@home.example", Rights: []string{access.RightView}}); !errors.Is(err, account.ErrPolicyRefused) {
-		t.Errorf("somebody beside the owner: %v, want ErrPolicyRefused", err)
-	}
 	in, err := s.SetupWithPassword(t.Context(), home, account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("a long enough passphrase")})
 	if err != nil || in.Pending == nil || in.Pending.Next != account.NextEnrol {
-		t.Errorf("the setup answers %+v, %v; want a second factor asked for", in, err)
+		t.Fatalf("the setup answers %+v, %v; want a second factor asked for", in, err)
+	}
+	app, err := s.PendingTOTPBegin(t.Context(), home, in.Pending.Ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PendingTOTPFinish(t.Context(), home, in.Pending.Ticket, signintest.Code(t, app.URI.Reveal(), time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: "bob@home.example", Rights: []string{access.RightView}}); !errors.Is(err, account.ErrPolicyRefused) {
+		t.Errorf("somebody beside the owner: %v, want ErrPolicyRefused", err)
 	}
 }
 

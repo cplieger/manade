@@ -70,20 +70,19 @@ func Open(ctx context.Context, o *Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	devices, err1 := access.NewSealer(keys.devices)
-	codes, err2 := access.NewSealer(keys.codes)
-	hasher, err3 := access.NewHasher(access.HasherConfig{})
+	codes, err1 := access.NewSealer(keys.codes)
+	hasher, err2 := access.NewHasher(access.HasherConfig{})
 	people := accessdb.New(o.DB)
-	authn, err4 := access.New(account.AuthStore(people), access.Config{
+	authn, err3 := access.New(account.AuthStore(people), access.Config{
 		Cookie: access.CookieConfig{Name: "manade_session"}, ActivityThrottle: time.Minute, Logger: o.Log,
 	})
-	if e := errors.Join(err1, err2, err3, err4); e != nil {
+	if e := errors.Join(err1, err2, err3); e != nil {
 		return nil, e
 	}
 	// Close ends what these two started, and not the end of ctx.
 	ctx = context.WithoutCancel(ctx)
 	limits := ratelimit.DefaultConfig()
-	limits.Devices, limits.Logger = devices, o.Log
+	limits.Logger = o.Log
 	limiter, err := ratelimit.New(ctx, limits)
 	if err != nil {
 		return nil, err
@@ -94,7 +93,7 @@ func Open(ctx context.Context, o *Options) (*Service, error) {
 	}
 	s, err := account.New(ctx, account.Config{
 		Store: people, Policy: account.SingleOwnerPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: limiter,
-		Rules: func() account.Rules { return rules }, TOTP: account.TOTPConfig{Sealer: codes, Issuer: "manade"},
+		Rules: func(context.Context, account.Tx) (account.Rules, error) { return rules, nil }, TOTP: account.TOTPConfig{Sealer: codes, Issuer: "manade"},
 		Rights: Rights(), FailureKey: keys.failures, Logger: o.Log,
 	})
 	if err != nil {

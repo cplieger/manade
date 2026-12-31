@@ -16,7 +16,7 @@ func useAdminSocket(t *testing.T) {
 }
 
 func TestAdminUsage(t *testing.T) {
-	for name, args := range map[string][]string{"no verb": nil, "unknown verb": {"key-create"}} {
+	for name, args := range map[string][]string{"no verb": nil, "unknown verb": {"key-create"}, "a verb that needs an address": {setAddress, "https://manade.example.org"}} {
 		t.Run(name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			if code := runAdmin(args, &stdout, &stderr); code != 2 || stderr.String() != adminUsage() || stdout.Len() != 0 {
