@@ -141,16 +141,27 @@ func (g *generation) holdStray(i int, lr *hostapi.Runner, recheck bool) {
 	st, held := g.l.strays[lr.Name]
 	if !held {
 		st.created, st.busy = g.now().Add(-ranFor(lr)), true
-		if !recheck { // else nobody knows yet
-			g.log.Info("pool.runner.held", "detail", "no scale set of the settings holds it, so its room stays taken until it ends", "host", g.hosts[i].cfg.Name,
-				"scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name)
-		}
 	}
 	g.l.hold(lr.Name, &stray{
 		set: setKey{lr.Scope, lr.Profile}, res: g.limits(i, &lr.Limits), host: i, profile: g.profileIndex(lr.Profile), created: st.created,
-		recheck: recheck, busy: st.busy, ending: st.ending, closing: st.closing, repository: cmp.Or(st.repository, g.reg.before.of(lr.Name)),
+		recheck: recheck, busy: st.busy, said: st.said, ending: st.ending, closing: st.closing, repository: cmp.Or(st.repository, g.reg.before.of(lr.Name)),
 	})
+	if !recheck { // else nobody knows yet
+		g.sayHeld(i, lr)
+	}
 	g.l.settle(g.now())
+}
+
+// sayHeld says once of a stray that it stays until it ends; g.mu is held.
+func (g *generation) sayHeld(i int, lr *hostapi.Runner) {
+	st := g.l.strays[lr.Name]
+	if st.said {
+		return
+	}
+	st.said = true
+	g.l.strays[lr.Name] = st
+	g.log.Info("pool.runner.held", "detail", "no scale set of the settings holds it, so its room stays taken until it ends", "host", g.hosts[i].cfg.Name,
+		"scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name)
 }
 
 // ranFor is how long lr has run by its host's word.
