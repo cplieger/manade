@@ -580,15 +580,12 @@ func (g *generation) closeExited(ctx context.Context, a *action) {
 	if a.lr.ExitCode != nil {
 		code = int(*a.lr.ExitCode)
 	}
-	said := []any{
-		"host", g.hosts[h].cfg.Name, "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name, "image", a.lr.Image,
-		"reason", string(a.reason), "exit_code", code, "oom", a.lr.OOMKilled, "duration", a.lr.ExitedAt.Sub(a.lr.StartedAt).Round(time.Second).String(),
+	level, words := slog.LevelInfo, ""
+	if unclean(a.reason) {
+		level, words = slog.LevelWarn, lastWords(ev.log)
 	}
-	if !unclean(a.reason) {
-		g.log.Info("pool.runner.ended", said...)
-		return
-	}
-	g.log.Warn("pool.runner.ended", append(said, "tail", lastWords(ev.log))...)
+	g.log.Log(ctx, level, "pool.runner.ended", "host", g.hosts[h].cfg.Name, "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name, "image", a.lr.Image,
+		"reason", string(a.reason), "exit_code", code, "oom", a.lr.OOMKilled, "duration", a.lr.ExitedAt.Sub(a.lr.StartedAt).Round(time.Second).String(), "tail", words)
 }
 
 // failStart removes a failed start's registration, then its entry with
