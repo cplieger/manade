@@ -44,6 +44,7 @@ type Links interface {
 type scaleSets interface {
 	Ensure(ctx context.Context, cfg *config.Config, at *github.Stand, save func(github.ScaleSet) error) (sets []github.ScaleSet, taken map[string]github.Taken, err error)
 	Private(ctx context.Context, at *github.Stand) (bool, error)
+	LookAround(ctx context.Context, all []*github.Stand)
 	Listen(ctx context.Context, scope *config.Scope, ss github.ScaleSet, owner string, h github.Handler)
 	JIT(ctx context.Context, scope *config.Scope, ss github.ScaleSet, name string) (github.JIT, error)
 	RemoveRunner(ctx context.Context, scope *config.Scope, id int64) error

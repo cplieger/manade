@@ -459,13 +459,39 @@ func (g *generation) runEnsure(ctx context.Context) {
 
 // ensureTick records the scale sets left unrecorded, reading the record
 // while no read has succeeded, then ensures again each scope whose ensure
-// failed or that lost a scale set and opens the sessions they need.
+// failed or that lost a scale set and opens the sessions they need. The look at
+// what others have in an organization comes last, since nothing waits for it.
 func (g *generation) ensureTick(ctx context.Context) {
 	_ = g.reg.record(ctx, nil)
 	g.retryEnsure(ctx)
 	if ctx.Err() == nil {
 		g.reg.sync()
 	}
+	for _, all := range g.organizations() {
+		g.side(&all[0].Scope.Place).ScaleSets.LookAround(ctx, all)
+	}
+}
+
+// organizations answers the scopes of each organization that has a key, whose scale sets
+// all are made.
+func (g *generation) organizations() map[int64][]*github.Stand {
+	out, unready := map[int64][]*github.Stand{}, map[int64]bool{}
+	for i := range g.cfg.Scopes {
+		sc := g.scopes[g.cfg.Scopes[i].Key]
+		if sc.cfg.Kind != config.ScopeOrg || !g.connected(&sc.cfg.Place) {
+			continue
+		}
+		g.mu.Lock()
+		failed := sc.ensureErr != nil
+		g.mu.Unlock()
+		at, known := g.stand(sc)
+		if !known || failed || len(at.Made) == 0 {
+			unready[sc.cfg.Account] = true
+		}
+		out[sc.cfg.Account] = append(out[sc.cfg.Account], at)
+	}
+	maps.DeleteFunc(out, func(account int64, _ []*github.Stand) bool { return unready[account] })
+	return out
 }
 
 // retryEnsure ensures again each scope whose last ensure failed or that

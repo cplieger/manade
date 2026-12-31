@@ -161,7 +161,7 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"anotherKey", "another key", func(t *testing.T, key string) {
+		{"anotherKey", "another installation", func(t *testing.T, key string) {
 			b, err := os.ReadFile(other)
 			if err != nil {
 				t.Fatal(err)
@@ -213,8 +213,8 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer st.Close()
-			if holds, err := st.HoldsSealedValue(t.Context()); err != nil || !holds {
-				t.Errorf("the pool CA's row after the held start: %v, %v; want it kept", holds, err)
+			if key, err := st.CheckKey(t.Context(), &sealed.Sealer{}); err != nil || key.Sealed == 0 {
+				t.Errorf("what is sealed after the held start: %+v, %v; want it kept", key, err)
 			}
 		})
 	}

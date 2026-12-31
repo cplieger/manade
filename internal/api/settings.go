@@ -57,8 +57,8 @@ func settingsSet(o *Options) settingsapi.Set {
 		Has: map[string]func(context.Context, *sqlitestore.Tx) (bool, error){
 			joinedHost: store.HasHost,
 			servedRepository: func(ctx context.Context, tx *sqlitestore.Tx) (bool, error) {
-				ones, err1 := s.Repositories.Get(ctx, tx)
-				whole, err2 := s.Accounts.Get(ctx, tx)
+				ones, err1 := s.Repositories.Stored(ctx, tx)
+				whole, err2 := s.Accounts.Stored(ctx, tx)
 				return len(ones.Value)+len(whole.Value) > 0, errors.Join(err1, err2)
 			},
 		},

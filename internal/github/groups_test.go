@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/forgeapi/v3/github/actions"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/manade/internal/config"
 )
 
@@ -23,14 +24,17 @@ var acmeOwner = forgeapi.Owner{Login: "acme", ForgeID: 1, Kind: forgeapi.OwnerOr
 // scale sets.
 type org struct {
 	*ScaleSets
-	t      *testing.T
-	api    *githubtest.Fake
-	sets   *broker
-	cfg    *config.Config
-	at     *Stand
-	saved  []ScaleSet
-	taken  map[string]Taken
-	github *fakeGitHub
+	t       *testing.T
+	api     *githubtest.Fake
+	sets    *broker
+	cfg     *config.Config
+	at      *Stand
+	saved   []ScaleSet
+	taken   map[string]Taken
+	github  *fakeGitHub
+	metrics *recorder
+	log     *capture.Recorder
+	clock   *clock
 }
 
 const groupName = "home-small"
@@ -50,7 +54,8 @@ func newOrg(t *testing.T) *org {
 	if key.Token, err = forgeapi.NewStaticSource(key.Connection, masked.NewSecret(testToken), key.Options...); err != nil {
 		t.Fatal(err)
 	}
-	o.ScaleSets, _, _ = newTestScaleSets(t, f, key, &clock{t: time.Now()})
+	o.clock = &clock{t: time.Now()}
+	o.ScaleSets, o.metrics, o.log = newTestScaleSets(t, f, key, o.clock)
 	o.rest.auth.gh = key
 	o.at = &Stand{Scope: scope(t, cfg, "acme"), Made: map[string]ScaleSet{}, Repos: []int64{11, 12}}
 	o.github = f
@@ -121,6 +126,33 @@ func TestAnOrganizationGetsAGroupOfItsOwn(t *testing.T) {
 	if again := o.ensure(); again != ss || len(o.saved) != 0 || o.writes() != before {
 		t.Errorf("a second time: %+v, saved %+v, %d writes; want nothing changed", again, o.saved, o.writes()-before)
 	}
+}
+
+// What an older version left in another group takes the same jobs, and nobody serves it there.
+// It is named once, and looked for once an hour.
+func TestAScaleSetForTheSameJobsInAnotherGroupIsNamed(t *testing.T) {
+	t.Parallel()
+	o := newOrg(t)
+	o.api.Actions.AddRunnerGroup("acme", &githubtest.RunnerGroup{ID: 7, Name: "theirs", Visibility: "selected", RepoIDs: []int64{13}})
+	o.api.Actions.AddRunnerGroup("acme", &githubtest.RunnerGroup{ID: 8, Name: "shared", Visibility: "selected", RepoIDs: []int64{12, 13}})
+	o.sets.set(70, fakeSet{name: "small", labels: []string{"small"}, group: 1})
+	o.sets.set(71, fakeSet{name: "old", labels: []string{"small", "linux"}, group: 8})
+	o.sets.set(72, fakeSet{name: "large", labels: []string{"large"}, group: 1})
+	o.sets.set(73, fakeSet{name: "small", labels: []string{"small"}, group: 7}) // no job of ours can go there
+	o.ensure()
+	look := func(want float64, said int) {
+		t.Helper()
+		o.LookAround(t.Context(), []*Stand{o.at})
+		if n, m := sample(t, o.metrics, `manade_scale_sets_foreign{scope="acme"}`), countOf(o.log.Messages(), "github.scale_set.foreign"); n != want || m != said {
+			t.Errorf("%v scale sets take the same jobs, named %d times; want %v and %d", n, m, want, said)
+		}
+	}
+	look(2, 1)
+	delete(o.sets.sets, 70)
+	delete(o.sets.sets, 71)
+	look(2, 1) // a moment later nobody looks
+	o.clock.t = o.clock.t.Add(lookAgain)
+	look(0, 1)
 }
 
 // byHand changes o's group as an owner of the organization can.

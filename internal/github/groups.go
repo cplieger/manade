@@ -66,9 +66,7 @@ func (r *REST) putGroup(ctx context.Context, at *Stand, number int64) (int64, *T
 		return 0, nil, err
 	}
 	org, name := at.Scope.Owner, at.Scope.RunnerGroup
-	groups, err := forgeapi.ListAll(ctx, func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[actions.RunnerGroup], error) {
-		return actions.ListRunnerGroups(ctx, c, org, opts...)
-	}, func(g actions.RunnerGroup) int64 { return g.ID })
+	groups, err := groupsOf(ctx, c, org)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -93,6 +91,12 @@ func (r *REST) putGroup(ctx context.Context, at *Stand, number int64) (int64, *T
 		}
 	}
 	return number, nil, putRepos(ctx, c, org, number, at.Repos)
+}
+
+func groupsOf(ctx context.Context, c *forgeapi.Client, org string) ([]actions.RunnerGroup, error) {
+	return forgeapi.ListAll(ctx, func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[actions.RunnerGroup], error) {
+		return actions.ListRunnerGroups(ctx, c, org, opts...)
+	}, func(g actions.RunnerGroup) int64 { return g.ID })
 }
 
 // making is the context of a call that makes something: whoever waits for it can

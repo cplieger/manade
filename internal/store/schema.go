@@ -16,6 +16,7 @@ var part = sqlitestore.Part{
 	// what a failed job printed.
 	NoBackup: []string{"entries", "reached", "joins", "hosts", "run_evidence", "early_exits", "host_events", "probes", "host_seen"},
 	Secret:   []string{"ca.sealed_key", "connections.sealed_text"},
+	Sealed:   []string{"ca.sealed_key", "connections.sealed_text"},
 	Restored: restored,
 	WentBack: wentBack,
 }
