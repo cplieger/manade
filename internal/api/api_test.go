@@ -232,7 +232,7 @@ func (a *app) person(t *testing.T, method, path, body string) *http.Request {
 	r.Header.Del("Authorization")
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	for _, name := range a.names.Cookies {
-		r.AddCookie(&http.Cookie{Name: name, Value: a.session}) //nolint:gosec // a request's
+		r.AddCookie(&http.Cookie{Name: name, Value: a.session})
 	}
 	if path != "/auth/me" {
 		r.Header.Set("Account-Expect", a.serve(a.person(t, http.MethodGet, "/auth/me", "")).Header().Get("Account-Hint"))
