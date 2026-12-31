@@ -75,6 +75,8 @@ type Target struct {
 // ControlPlane is an enrolled host's dial targets. Two targets may hold
 // the same addresses.
 type ControlPlane struct {
+	// Resolvers are whom the host asks for the name of a target, nil where none has one.
+	Resolvers              []netip.Addr
 	Newest, LastGood, Join Target
 }
 
@@ -381,7 +383,7 @@ type exceptionRules struct {
 }
 
 // exceptions answers the six exception sets, each target's marked output
-// accepts on its port, and the forward drops of every set of a family the
+// accepts on its port, those of the lookups of its name, and the forward drops of every set of a family the
 // host's jobs have: without ipv6 the forward chain already drops all IPv6.
 func (in *Input) exceptions(v6 bool) exceptionRules {
 	var ex exceptionRules
@@ -403,6 +405,17 @@ func (in *Input) exceptions(v6 bool) exceptionRules {
 		if v6 {
 			ex.drops = append(ex.drops, rule{daddrSet: set6, action: drop})
 		}
+	}
+	v4s, v6s := splitFamilies(in.ControlPlane.Resolvers)
+	for _, servers := range [][]netip.Addr{v4s, v6s} {
+		if len(servers) == 0 {
+			continue
+		}
+		to := make([]netip.Prefix, len(servers))
+		for i, a := range servers {
+			to[i] = netip.PrefixFrom(a, a.BitLen())
+		}
+		ex.accepts = append(ex.accepts, rule{mark: true, counted: true, daddr: to, proto: config.ProtocolBoth, dports: []config.PortRange{{First: 53, Last: 53}}, action: accept})
 	}
 	return ex
 }

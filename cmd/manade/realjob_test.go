@@ -38,7 +38,9 @@ const (
 	// address the two jobs must not reach, on neither port: at otherPort any
 	// program of this computer answers.
 	realGateway = "172.17.0.1"
-	otherPort   = "7466"
+	// realName is what the machines know the control plane by, at the test's own resolver.
+	realName  = "control-plane.manade.test"
+	otherPort = "7466"
 	// realVariable is the path of the variable manade keeps at the repository.
 	realVariable = "/actions/variables/MANADE_RUNNER"
 	// realGroups begins the name of a runner group of the test's at an organization.
@@ -132,7 +134,8 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	})
 	code, _ := onTheServer(t, out, "setup-token")
 	me := setUp(t, out, dir, code)
-	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number)
+	answerName(t)
+	joins := me.arrange(t, realName+":"+realPort, gh.key, gh.number)
 	for _, a := range read[httpwire.List[wire.GitHubAccountView]](t, me.call(t, http.MethodGet, "/api/accounts", nil), http.StatusOK).Items {
 		t.Logf("the key reaches %d private repositories of its account, an organization %v, served by groups: %q", a.Private, a.Organization, a.RunnerGroups)
 	}
@@ -395,6 +398,45 @@ func dockerRun(t *testing.T, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// answerName is the resolver of a home network until the test ends: at realGateway it says
+// that realName is there too, and of every other name that there is none.
+func answerName(t *testing.T) {
+	t.Helper()
+	pc, err := net.ListenPacket("udp4", realGateway+":53")
+	if err != nil {
+		t.Fatalf("%v; a program without rights opens port 53 after sysctl net.ipv4.ip_unprivileged_port_start=53", err)
+	}
+	t.Cleanup(func() { _ = pc.Close() })
+	var asked []byte // realName as a message has it
+	for label := range strings.SplitSeq(realName, ".") {
+		asked = append(append(asked, byte(len(label))), label...)
+	}
+	asked = append(asked, 0)
+	go func() {
+		q := make([]byte, 512)
+		for {
+			n, from, err := pc.ReadFrom(q)
+			if err != nil {
+				return
+			}
+			end := 12 + bytes.IndexByte(q[min(12, n):n], 0) + 5 // the header, the name, its type and class
+			if n < 17 || end > n || end < 17 {
+				continue
+			}
+			a := slices.Clone(q[:end])
+			copy(a[2:12], []byte{0x81, 0x80, 0, 1, 0, 0, 0, 0, 0, 0})
+			switch kind := a[end-3]; {
+			case !bytes.EqualFold(a[12:end-4], asked):
+				a[3] |= 3 // no such name
+			case kind == 1: // an IPv4 address
+				a[7] = 1
+				a = append(append(a, 0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 5, 0, 4), net.ParseIP(realGateway).To4()...)
+			}
+			_, _ = pc.WriteTo(a, from)
+		}
+	}()
+}
+
 // realHost starts a machine named name from the published image, joining with
 // code, and answers its container.
 func realHost(t *testing.T, name, code string) string {
@@ -412,7 +454,7 @@ func realHost(t *testing.T, name, code string) string {
 	// Jobs get the memory of the container's limit, and Docker starts a host
 	// again that ends to restart.
 	dockerRun(t, "run", "-d", "--name", ctr, "--privileged", "--cgroupns=private", "--memory=3g", "--restart=unless-stopped",
-		"-e", "JOIN_CODE="+code, "-v", "/var/lib/docker", jobspec.RunnerRepo+":host-dev")
+		"--dns="+realGateway, "-e", "JOIN_CODE="+code, "-v", "/var/lib/docker", jobspec.RunnerRepo+":host-dev")
 	return ctr
 }
 

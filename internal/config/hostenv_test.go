@@ -116,7 +116,7 @@ func TestLoadSelf(t *testing.T) {
 		{"registryAuthBlankFile", map[string]string{"HOST_NAME": "nas", "REGISTRY_AUTH": "{}", "REGISTRY_AUTH_FILE": " "}, []string{"REGISTRY_AUTH_FILE: secret file path is blank"}},
 		{"registryAuthEmptyFile", map[string]string{"HOST_NAME": "nas", "REGISTRY_AUTH_FILE": ""}, []string{"REGISTRY_AUTH_FILE: secret file path is blank"}},
 		{"controlPlaneNoPort", map[string]string{"CONTROL_PLANE": "192.168.1.77"}, []string{cpWant}},
-		{"controlPlaneName", map[string]string{"CONTROL_PLANE": "cp.example:7464"}, []string{cpWant}},
+		{"controlPlaneNameNoPort", map[string]string{"CONTROL_PLANE": "cp.example"}, []string{cpWant}},
 		{"controlPlaneUnbracketed6", map[string]string{"CONTROL_PLANE": "fd00::1:7464"}, []string{cpWant}},
 		{"controlPlaneZone", map[string]string{"CONTROL_PLANE": "[fe80::1%eth0]:7464"}, []string{cpWant}},
 		{"controlPlanePortZero", map[string]string{"CONTROL_PLANE": "192.168.1.77:0"}, []string{cpWant}},
@@ -182,7 +182,7 @@ func checkQuotesNothing(t *testing.T, name, value string) {
 	}
 }
 
-const cpWant = "CONTROL_PLANE: want ip:port or unix://path, not a host name"
+const cpWant = "CONTROL_PLANE: want ip:port, name:port or unix://path"
 
 func TestLoadSelfJoinAndControlPlane(t *testing.T) {
 	t.Run("token", func(t *testing.T) {

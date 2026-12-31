@@ -2,6 +2,7 @@ package egress
 
 import (
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -280,5 +281,62 @@ func TestCompareNoticesAnExceptionChange(t *testing.T) {
 				t.Errorf("Compare = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// The lookups of a control plane's name are marked too: they go to the container's own
+// resolvers alone, on the port of the DNS, and stand ahead of the IPv6 drop. No job gets a
+// way there.
+func TestGenerateTheLookupsOfAName(t *testing.T) {
+	t.Parallel()
+	in := scenarioInput(t, "enrolled")
+	before, err := Generate(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := *in.ControlPlane
+	cp.Resolvers = []netip.Addr{netip.MustParseAddr("192.168.1.1"), netip.MustParseAddr("fd00::1")}
+	in.ControlPlane = &cp
+	rs, err := Generate(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := chainOf(t, rs, hookOutput)
+	v6drop := index(out, func(r *rule) bool { return r.family == ipv6 && r.action == drop })
+	for _, a := range cp.Resolvers {
+		at := index(out, func(r *rule) bool {
+			return r.mark && slices.Equal(r.daddr, []netip.Prefix{netip.PrefixFrom(a, a.BitLen())})
+		})
+		if at < 0 || at > v6drop {
+			t.Errorf("the lookups at %s are let through at %d, the IPv6 drop is at %d", a, at, v6drop)
+			continue
+		}
+		if r := out[at]; r.action != accept || r.proto != config.ProtocolBoth || !slices.Equal(r.dports, []config.PortRange{{First: 53, Last: 53}}) {
+			t.Errorf("the lookups at %s: %s", a, r.nft())
+		}
+	}
+	if a, b := chainOf(t, before, hookForward), chainOf(t, rs, hookForward); len(a) != len(b) {
+		t.Errorf("the forward chain has %d rules and had %d", len(b), len(a))
+	}
+}
+
+func TestADialTargetsText(t *testing.T) {
+	t.Parallel()
+	v4, v6 := netip.MustParseAddr("192.168.1.77"), netip.MustParseAddr("fd00::1")
+	for text, want := range map[string]struct {
+		t        Target
+		name, ok bool
+	}{
+		"192.168.1.77:7464":                           {Target{Addrs: []netip.Addr{v4}, Port: 7464}, false, true},
+		"[fd00::1]:7464":                              {Target{Addrs: []netip.Addr{v6}, Port: 7464}, false, true},
+		Dial("cp.example:7464", nil):                  {Target{Port: 7464}, true, true},
+		Dial("cp.example:7464", []netip.Addr{v4, v6}): {Target{Addrs: []netip.Addr{v4, v6}, Port: 7464}, true, true},
+		"":               {},
+		"cp.example":     {},
+		"192.168.1.77:0": {Target{Addrs: []netip.Addr{v4}}, false, false},
+	} {
+		if got, name, ok := ParseDial(text); !reflect.DeepEqual(got, want.t) || name != want.name || ok != want.ok {
+			t.Errorf("%q: %+v, %t, %t; want %+v", text, got, name, ok, want)
+		}
 	}
 }

@@ -15,6 +15,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -149,10 +151,12 @@ type link struct {
 	// dial opens a TCP connection to addr, the supervisor's marked dialer
 	// in production; read under mu.
 	dial func(ctx context.Context, addr string) (net.Conn, error)
-	up   *hostlink.Uplink
-	// changed is told, outside mu, of each change of dials' answer; set
-	// before run, nil in tests.
-	changed func()
+	// lookup finds the addresses of a control plane's name; set before run.
+	lookup func(ctx context.Context, name string) ([]netip.Addr, error)
+	up     *hostlink.Uplink
+	// changed is told, outside mu, of each change of dials' answer, and reports whether
+	// the rules took it; set before run, nil in tests.
+	changed func() bool
 	// rearm wakes the renewal timer once renewAt changes.
 	rearm chan struct{}
 	// id is the identity file's, nil for none.
@@ -163,8 +167,10 @@ type link struct {
 	// joinProblem is an enrolment's refusal or failed answer, kept until a
 	// later identity write succeeds; joinWait is its last unanswered try.
 	joinProblem, joinWait string
-	renewAt               time.Time
-	d                     decision
+	// names holds, by name:port, where the control plane is.
+	names   map[string]named
+	renewAt time.Time
+	d       decision
 	// mu guards every field below up and serialises the identity file's
 	// writes.
 	mu sync.Mutex
@@ -177,12 +183,15 @@ func newLink(ctx context.Context, self *config.Self, path string, log *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	l := &link{self: self, path: path, log: cmp.Or(log, slog.Default()), now: time.Now, rearm: make(chan struct{}, 1)}
+	l := &link{self: self, path: path, log: cmp.Or(log, slog.Default()), now: time.Now, rearm: make(chan struct{}, 1), names: map[string]named{}}
 	l.dial = func(ctx context.Context, addr string) (net.Conn, error) {
 		return controlPlaneDialer().DialContext(ctx, "tcp", addr)
 	}
 	if found {
 		l.id = &id
+		for addr, proven := range id.Addresses {
+			l.names[addr] = named{proven: proven}
+		}
 		l.armFrom(&id)
 	}
 	l.d = decide(self, l.id)
@@ -228,8 +237,8 @@ func (l *link) wake() {
 
 // targets answers what the next redial tries, in order: the socket, or
 // CONTROL_PLANE alone, or the newest address then the last good one.
-// A saved address that is not an IP literal is skipped, as the egress
-// rules' dial sets skip it, so the host never resolves a name.
+// A saved address that no host could dial is skipped, as the egress rules' dial sets skip
+// it.
 func (l *link) targets() []hostlink.Target {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -268,23 +277,131 @@ func (l *link) dials() (egress.Dials, bool) {
 	switch {
 	case l.self.ControlPlane.Addr != "":
 		if l.d.connect || l.d.join != nil {
-			d.Newest = l.self.ControlPlane.Addr
+			d.Newest = l.withFound(l.self.ControlPlane.Addr)
 		}
 		return d, true
 	case l.d.connect:
-		d.Newest, d.LastGood = l.id.Newest, l.id.LastGood
+		d.Newest, d.LastGood = l.withFound(l.id.Newest), l.withFound(l.id.LastGood)
 	}
 	if l.d.join != nil {
-		d.Join = l.d.join.Address
+		d.Join = l.withFound(l.d.join.Address)
 	}
 	return d, true
 }
 
-func (l *link) tell() {
-	if l.changed != nil {
-		l.changed()
-	}
+// withFound is addr as egress.Dials has it, a name with its addresses; mu is held.
+func (l *link) withFound(addr string) string {
+	n := l.names[addr]
+	all := slices.Concat(n.addrs, n.proven)
+	slices.SortFunc(all, netip.Addr.Compare)
+	return egress.Dial(addr, slices.Compact(all))
 }
+
+// maxFound is how many addresses of a name in each family a host dials.
+const maxFound = 8
+
+// candidates answers what a dial of addr tries in turn, each ip:port. The addresses of a
+// name are looked up first, and stand in the rules before the host dials them: jobs are
+// kept away from each.
+func (l *link) candidates(ctx context.Context, addr string) ([]string, error) {
+	name, port, ok := config.DialName(addr)
+	if !ok {
+		return []string{addr}, nil
+	}
+	addrs, err := l.lookup(ctx, name)
+	if err == nil && len(addrs) == 0 {
+		err = connerr.Fixed("no address")
+	}
+	if err != nil {
+		return nil, connerr.Wrap("looking up the control plane's name", err)
+	}
+	addrs = inTurn(addrs)
+	if !l.found(ctx, addr, addrs, false) {
+		return nil, errRules
+	}
+	out := make([]string, len(addrs))
+	for i, a := range addrs {
+		out[i] = netip.AddrPortFrom(a, port).String()
+	}
+	return out, nil
+}
+
+// errRules is a dial that the host does not make, since the rules did not take its address.
+var errRules = connerr.Fixed("the egress rules could not be loaded for the control plane's address")
+
+// inTurn answers addrs without repeats in the order in which they are tried.
+func inTurn(addrs []netip.Addr) []netip.Addr {
+	out := make([]netip.Addr, 0, 2*maxFound)
+	for _, is4 := range []bool{true, false} {
+		var family []netip.Addr
+		for _, a := range addrs {
+			if a = a.Unmap(); a.Is4() == is4 {
+				family = append(family, a)
+			}
+		}
+		slices.SortFunc(family, netip.Addr.Compare)
+		family = slices.Compact(family)
+		out = append(out, family[:min(len(family), maxFound)]...)
+	}
+	return out
+}
+
+// named is a control plane's name: the addresses that its last lookup found, and those
+// where the control plane is as far as the host knows.
+type named struct{ addrs, proven []netip.Addr }
+
+// found has the rules hold addrs for the name addr, and reports whether they do. With
+// proven the control plane has answered at one of them. Until then those where it answered
+// last stay beside them, and those of a family that addrs lack also after that: a wrong
+// answer or half of one opens no job a way to it. The proven ones are saved for the next
+// start, whose rules stand before the first lookup.
+func (l *link) found(ctx context.Context, addr string, addrs []netip.Addr, proven bool) bool {
+	l.mu.Lock()
+	n, before := l.names[addr], l.withFound(addr)
+	if n.addrs = addrs; proven {
+		n.proven = renewed(n.proven, addrs)
+	}
+	l.names[addr] = n
+	changed := l.withFound(addr) != before
+	if proven && l.id != nil && !slices.Equal(n.proven, l.id.Addresses[addr]) { // also after a write that failed
+		next := *l.id
+		next.Addresses = l.provenOf(next.Newest, next.LastGood, addr)
+		l.writeLocked(ctx, &next, "addresses of the control plane's name")
+	}
+	l.mu.Unlock()
+	return !changed || l.tell()
+}
+
+// renewed is addrs with those of old whose family addrs lack.
+func renewed(old, addrs []netip.Addr) []netip.Addr {
+	kept := slices.DeleteFunc(slices.Clone(old), func(o netip.Addr) bool {
+		return slices.ContainsFunc(addrs, func(a netip.Addr) bool { return a.Is4() == o.Is4() })
+	})
+	return inTurn(slices.Concat(addrs, kept))
+}
+
+// provenOf is what an identity keeps of the names among dials; mu is held.
+func (l *link) provenOf(dials ...string) map[string][]netip.Addr {
+	out := map[string][]netip.Addr{}
+	for _, addr := range dials {
+		if n := l.names[addr]; len(n.proven) > 0 {
+			out[addr] = n.proven
+		}
+	}
+	return out
+}
+
+// share gives one of n tries its part of the time that ctx has left.
+func share(ctx context.Context, n int) (context.Context, context.CancelFunc) {
+	end, ok := ctx.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, time.Until(end)/time.Duration(n))
+}
+
+// tell reports whether the rules took the change.
+func (l *link) tell() bool { return l.changed == nil || l.changed() }
 
 // dialer answers the TCP dial function.
 func (l *link) dialer() func(ctx context.Context, addr string) (net.Conn, error) {
@@ -325,20 +442,55 @@ func (l *link) dialTLS(ctx context.Context, addr string) (net.Conn, error) {
 }
 
 // handshake dials addr and completes a TLS handshake under cfg inside
-// linkDialTimeout.
+// linkDialTimeout, at the first of its addresses where that succeeds.
 func (l *link) handshake(ctx context.Context, addr string, cfg *tls.Config) (*tls.Conn, error) {
 	dctx, cancel := context.WithTimeout(ctx, linkDialTimeout)
 	defer cancel()
-	raw, err := l.dialer()(dctx, addr)
+	tries, err := l.candidates(dctx, addr)
 	if err != nil {
 		return nil, err
 	}
-	conn := tls.Client(raw, cfg)
-	if err := conn.HandshakeContext(dctx); err != nil {
-		_ = raw.Close()
-		return nil, err
+	var failed error
+	for i, at := range tries {
+		conn, answered, err := l.try(dctx, at, len(tries)-i, cfg)
+		if err == nil {
+			if at != addr && !l.found(ctx, addr, addrsOf(tries), true) {
+				_ = conn.Close()
+				return nil, errRules
+			}
+			return conn, nil
+		}
+		if failed == nil || answered { // what a control plane says tells more than silence
+			failed = err
+		}
 	}
-	return conn, nil
+	return nil, failed
+}
+
+func addrsOf(tries []string) (out []netip.Addr) {
+	for _, at := range tries {
+		if ap, err := netip.ParseAddrPort(at); err == nil {
+			out = append(out, ap.Addr())
+		}
+	}
+	return out
+}
+
+// try is one handshake at an address, one of left that share ctx's time. answered reports
+// a program that took the connection.
+func (l *link) try(ctx context.Context, at string, left int, cfg *tls.Config) (_ *tls.Conn, answered bool, err error) {
+	ctx, cancel := share(ctx, left)
+	defer cancel()
+	raw, err := l.dialer()(ctx, at)
+	if err != nil {
+		return nil, false, err
+	}
+	conn := tls.Client(raw, cfg)
+	if err := conn.HandshakeContext(ctx); err != nil {
+		_ = raw.Close()
+		return nil, true, err
+	}
+	return conn, true, nil
 }
 
 // renew runs /renew on conn for id: written once the new certificate is in
@@ -547,6 +699,7 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 	spent := tok.Spent()
 	next := &identity{Name: tok.Name, Key: der, Cert: cert.Raw, CA: ca.Raw, Token: spent[:], Newest: tok.Address, LastGood: addr}
 	l.mu.Lock()
+	next.Addresses = l.provenOf(tok.Address, addr)
 	if err := writeIdentity(ctx, l.path, next); err != nil && !errors.Is(err, errNotDurable) {
 		l.mu.Unlock()
 		l.joinRefused("the certificate from the join could not be written to the data volume; fix the volume, then give it a new join code")

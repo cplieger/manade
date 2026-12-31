@@ -162,7 +162,7 @@ func TestAPartThatIsRefused(t *testing.T) {
 		"a text for a list":  {`{"network": {"dns": "1.1.1.1"}}`, "network.dns: malformed"},
 		"a name for an IP":   {`{"network": {"dns": ["one.one"]}}`, "network.dns[0]: malformed"},
 		"under another name": {`{"containers": {"P Q": {}, "P Q": {}}}`, "containers[*]: malformed"},
-		"an address by name": {`{` + good + `, "host_address": "cp.example:7464"}`, "host_address: pattern"},
+		"half an address":    {`{` + good + `, "host_address": "cp.example"}`, "host_address: pattern"},
 		"an open port":       {`{` + good + `, "host_address": "10.0.0.50:7464", "network": {"dns": ["1.1.1.1"], "egress": {"allow": [{"to": "10.0.0.50", "protocol": "tcp", "ports": ["445"]}]}}}`, "network: malformed"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -194,5 +194,19 @@ func TestAnAllowOverTheControlPlaneOnTheHost(t *testing.T) {
 	self.ControlPlane.Addr = "10.0.1.60:7464"
 	if _, err := ParsePart(self, partOf(t, s)); err != nil {
 		t.Errorf("err = %v, want the part", err)
+	}
+}
+
+func TestADialAddress(t *testing.T) {
+	t.Parallel()
+	for raw, ok := range map[string]bool{
+		"192.168.1.77:7464": true, "[fd00::1]:7464": true, "cp.example:7464": true, "NAS:7464": true, "my_nas.home.arpa:1": true, "xn--nxasmq6b.example:7464": true, "3com.example:7464": true,
+		"": false, "cp.example": false, "cp.example:": false, "cp.example:0": false, "cp.example:07464": false, "cp.example:65536": false, "cp.example.:7464": false, "cp..example:7464": false,
+		"-cp.example:7464": false, "cp-.example:7464": false, "cp example:7464": false, "192.168.1:7464": false, "0x7f.1:7464": false, "1:7464": false, "[cp.example]:7464": false, "[192.168.1.77]:7464": false,
+		"fd00::1:7464": false, "[fe80::1%eth0]:7464": false, "0.0.0.0:7464": false, "cp.example:7464 10.0.0.1": false, "http://cp.example:7464": false, strings.Repeat("a.", 127) + "example:7464": false,
+	} {
+		if err := CheckDialAddress(raw); (err == nil) != ok {
+			t.Errorf("%q: %v, want it taken: %t", raw, err, ok)
+		}
 	}
 }

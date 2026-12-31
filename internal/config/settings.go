@@ -133,7 +133,8 @@ type Pool struct {
 // Installation is what belongs to this installation alone and stays here when a
 // backup of another is restored.
 type Installation struct {
-	// HostAddress is the ip:port hosts on other machines dial, "" for none.
+	// HostAddress is where hosts on other machines dial, as ip:port or name:port, "" for
+	// none.
 	HostAddress string `json:"host_address"`
 }
 

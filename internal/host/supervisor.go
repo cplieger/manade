@@ -171,7 +171,7 @@ func Run(ctx context.Context, self *config.Self, opts *Options) error {
 	s := newSupervisor(&named, opts, sectionPath, systemSeams(&named, opts.Log))
 	s.link = l
 	s.seams.Dials = l.dials
-	l.changed = s.dialsChanged
+	l.changed, l.lookup = s.dialsChanged, lookupControlPlane(s.seams.readOriginal)
 	return s.runLinked(ctx, l.targets)
 }
 
@@ -766,18 +766,19 @@ func (s *supervisor) onChecked() {
 
 // dialsChanged loads the rules for the link's dial targets once the host
 // is up; a host still booting reads them at its boot. A failed load is one
-// a restore would answer, and it ends the run.
-func (s *supervisor) dialsChanged() {
+// a restore would answer, and it ends the run. It reports whether the rules hold them.
+func (s *supervisor) dialsChanged() bool {
 	n := s.dialNet.Load()
 	if n == nil {
-		return
+		return true
 	}
 	d, enrolled := s.link.dials()
 	if err := n.setDials(context.Background(), d, enrolled); err != nil {
 		s.cancelRun(fmt.Errorf("loading the egress rules for the control plane's addresses: %w", err))
-		return
+		return false
 	}
 	s.supersede()
+	return true
 }
 
 // addressRestarts reports a section whose installation.host_address an enrolled

@@ -69,7 +69,7 @@ func TestCreateTokenRefusals(t *testing.T) {
 		"no address":       {TokenRequest{Name: "new", Address: ""}, "host_address_unusable"},
 		"address no port":  {TokenRequest{Name: "new", Address: "192.0.2.1"}, "host_address_unusable"},
 		"address bad port": {TokenRequest{Name: "new", Address: "192.0.2.1:0"}, "host_address_unusable"},
-		"address a name":   {TokenRequest{Name: "new", Address: "cp.example:7464"}, "host_address_unusable"},
+		"address half":     {TokenRequest{Name: "new", Address: "cp.example"}, "host_address_unusable"},
 		"address wildcard": {TokenRequest{Name: "new", Address: "0.0.0.0:7464"}, "host_address_unusable"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -113,8 +113,8 @@ func TestATokenExpiringBeforeItsSpendIsRefused(t *testing.T) {
 func TestAnUnusableHostAddressNamesTheSettingNotItsValue(t *testing.T) {
 	f := newEnrol(t)
 	for addr, want := range map[string]string{
-		"":             "installation.host_address is empty: set it to the control plane's IP",
-		"0.0.0.0:7464": "installation.host_address is not an address a host dials: want the control plane's own IP, not a wildcard address",
+		"":             "installation.host_address is empty: set it to the control plane's address or name",
+		"0.0.0.0:7464": "installation.host_address is not an address a host dials: want the control plane's own address, not a wildcard address",
 	} {
 		_, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "new", Address: addr})
 		he, ok := errors.AsType[*httpwire.Error](err)

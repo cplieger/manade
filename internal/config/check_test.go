@@ -178,7 +178,8 @@ func TestRulesOfThePool(t *testing.T) {
 		"the journal too short":      {func(s *Settings) { s.History.Journal = 89 }, "history.journal_days: range"},
 		"evidence too long":          {func(s *Settings) { s.History.Evidence = 401 }, "history.evidence_days: range"},
 		"an address":                 {func(s *Settings) { s.Installation.HostAddress = "192.168.1.77:7464" }, ""},
-		"an address by name":         {func(s *Settings) { s.Installation.HostAddress = "cp.example:7464" }, "installation.host_address: pattern"},
+		"an address by name":         {func(s *Settings) { s.Installation.HostAddress = "cp.example:7464" }, ""},
+		"a name with a space":        {func(s *Settings) { s.Installation.HostAddress = "cp example:7464" }, "installation.host_address: pattern"},
 		"every address":              {func(s *Settings) { s.Installation.HostAddress = "0.0.0.0:7464" }, "installation.host_address: pattern"},
 		"every IPv6 address":         {func(s *Settings) { s.Installation.HostAddress = "[::]:7464" }, "installation.host_address: pattern"},
 		"an address without a port":  {func(s *Settings) { s.Installation.HostAddress = "192.168.1.77" }, "installation.host_address: pattern"},
@@ -361,7 +362,7 @@ func TestConfigListsTheHostsThereAre(t *testing.T) {
 func TestWhichFindingStopsAHost(t *testing.T) {
 	t.Parallel()
 	s := changed(func(h *Host, p *Profile) { h.DNS, h.Room.Memory, p.MaxRunners = nil, 0, -1 })
-	s.Installation.HostAddress = "cp.example:7464"
+	s.Installation.HostAddress = "cp.example"
 	stops := map[string]bool{}
 	for _, f := range Check(s, nil) {
 		stops[f.Path] = f.StopsHost()

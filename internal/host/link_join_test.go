@@ -2,19 +2,23 @@ package host
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/core/keylock"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/settings"
@@ -300,5 +304,203 @@ func TestAThrottledJoinWaitsAsAsked(t *testing.T) {
 	}
 	if p := l.status().Problem; !strings.Contains(p, "asks this host to wait") {
 		t.Errorf("problem = %q, want the wait the control plane asked for", p)
+	}
+}
+
+// A machine joins by the control plane's name. It dials no address of it that its rules do
+// not hold yet, tries the next one where one does not answer, keeps the name and not the
+// number, and follows it to another number.
+func TestAMachineFollowsTheControlPlanesName(t *testing.T) {
+	cp := newControlPlane(t)
+	_, port, _ := net.SplitHostPort(cp.addr)
+	name := "cp.example:" + port
+	l := linkOf(t, selfWith(t, "", cp.token(t, "nas", name), ""), nil)
+	var mu sync.Mutex
+	answer, dialled := []string{"127.0.0.9", "127.0.0.2"}, map[string]bool{}
+	l.lookup = func(_ context.Context, asked string) (found []netip.Addr, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if asked != "cp.example" {
+			t.Errorf("asked for %q", asked)
+		}
+		for _, a := range answer {
+			found = append(found, netip.MustParseAddr(a))
+		}
+		return found, nil
+	}
+	var held egress.Dials
+	l.changed = func() bool {
+		d, _ := l.dials()
+		mu.Lock()
+		defer mu.Unlock()
+		held = d
+		return true
+	}
+	up := runLinkWith(t, l, func(ctx context.Context, addr string) (net.Conn, error) {
+		ap := netip.MustParseAddrPort(addr)
+		mu.Lock()
+		dialled[ap.Addr().String()] = true
+		text := held.Newest + " " + held.LastGood + " " + held.Join
+		mu.Unlock()
+		if !strings.Contains(text+" ", " "+ap.Addr().String()+" ") {
+			t.Errorf("%s is dialled while the rules hold %+v", addr, text)
+		}
+		if ap.Addr().String() == "127.0.0.2" {
+			return nil, errors.New("nobody there")
+		}
+		return plainDial(ctx, netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), ap.Port()).String())
+	})
+	waitFor(t, "the machine to connect", func() bool { return up.State().Connected() })
+	id, _ := identityAt(t, l.path)
+	if id.Newest != name || id.LastGood != name {
+		t.Errorf("it keeps %s and %s, want the name", id.Newest, id.LastGood)
+	}
+	mu.Lock()
+	if !dialled["127.0.0.2"] {
+		t.Error("the address where nobody answers was not tried first")
+	}
+	answer = []string{"127.0.0.5"}
+	mu.Unlock()
+	cp.srv.CloseHost("nas")
+	waitFor(t, "the machine to connect at the other number", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return dialled["127.0.0.5"] && up.State().Connected()
+	})
+}
+
+func TestAControlPlanesNameThatNobodyKnows(t *testing.T) {
+	l := linkOf(t, selfWith(t, "", "", ""), nil)
+	l.dial = func(context.Context, string) (net.Conn, error) {
+		t.Error("it dials")
+		return nil, errors.New("no")
+	}
+	l.lookup = func(context.Context, string) ([]netip.Addr, error) { return nil, nil }
+	if _, err := l.handshake(t.Context(), "cp.example:7464", nil); err == nil || !strings.Contains(err.Error(), "looking up the control plane's name") {
+		t.Errorf("%v, want the lookup named", err)
+	}
+}
+
+// Whoever answers a lookup wrongly opens no job a way to the control plane: the address
+// where it answered last stays in the rules until it has answered at another one. Another
+// program at the first address is no reason to give the others up, and an address that the
+// rules did not take is not dialled.
+func TestAWrongAnswerForTheControlPlanesName(t *testing.T) {
+	cp := newControlPlane(t)
+	_, port, _ := net.SplitHostPort(cp.addr)
+	name := "cp.example:" + port
+	l := linkOf(t, selfWith(t, "", cp.token(t, "nas", name), ""), nil)
+	stranger, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stranger.Close() })
+	go func() {
+		for {
+			c, err := stranger.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = c.Write([]byte("HTTP/1.1 400 Bad Request\r\n\r\n"))
+			_ = c.Close()
+		}
+	}()
+	var answer atomic.Pointer[[]netip.Addr]
+	says := func(all ...string) {
+		var found []netip.Addr
+		for _, a := range all {
+			found = append(found, netip.MustParseAddr(a))
+		}
+		answer.Store(&found)
+	}
+	l.lookup = func(context.Context, string) ([]netip.Addr, error) { return *answer.Load(), nil }
+	var refuse atomic.Bool
+	var dials atomic.Int32
+	l.changed = func() bool { return !refuse.Load() }
+	l.dial = func(ctx context.Context, addr string) (net.Conn, error) {
+		dials.Add(1)
+		if strings.HasPrefix(addr, "127.0.0.2:") {
+			return plainDial(ctx, stranger.Addr().String())
+		}
+		return plainDial(ctx, cp.addr)
+	}
+	held := func() string { d, _ := l.dials(); return d.Newest + "|" + d.Join }
+
+	says("127.0.0.3", "127.0.0.2")
+	runLinkWith(t, l, l.dial)
+	waitFor(t, "the machine to join past the stranger", func() bool { _, ok := cp.srv.Link("nas"); return ok })
+	ca := func() *tls.Config {
+		id, _ := identityAt(t, l.path)
+		cert, _, root, err := id.tlsParts()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hostlink.IdentityTLS(&cert, root, l.now)
+	}()
+
+	says("127.0.0.2")
+	if _, err := l.handshake(t.Context(), name, ca); err == nil {
+		t.Error("the stranger passed for the control plane")
+	}
+	if h := held(); !strings.Contains(h, "127.0.0.3") || !strings.Contains(h, "127.0.0.2") {
+		t.Errorf("after a wrong answer the rules hold %q, want the address where the control plane is beside it", h)
+	}
+	says("127.0.0.4")
+	c, err := l.handshake(t.Context(), name, ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Close()
+	if h := held(); !strings.Contains(h, "127.0.0.4") || strings.Contains(h, "127.0.0.3") || strings.Contains(h, "127.0.0.2") {
+		t.Errorf("once it has answered elsewhere the rules hold %q, want that address alone", h)
+	}
+	refuse.Store(true)
+	says("127.0.0.5")
+	before := dials.Load()
+	if _, err := l.handshake(t.Context(), name, ca); !errors.Is(err, errRules) || dials.Load() != before {
+		t.Errorf("%v after %d dials, want none of an address that the rules did not take", err, dials.Load()-before)
+	}
+}
+
+// The rules of a start stand before its first lookup, and hold the addresses where the
+// control plane was last.
+func TestAStartKnowsWhereTheControlPlaneWas(t *testing.T) {
+	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
+	id.Newest, id.LastGood = "cp.example:7464", "10.0.0.2:7464"
+	l := linkOf(t, selfWith(t, "", "", ""), id)
+	v4, v6, next := netip.MustParseAddr("10.0.0.8"), netip.MustParseAddr("fd00::8"), netip.MustParseAddr("10.0.0.9")
+	l.found(t.Context(), "cp.example:7464", []netip.Addr{v4, v6}, true)
+	l.found(t.Context(), "cp.example:7464", []netip.Addr{next}, false)
+	l.mu.Lock() // as after a write that failed
+	l.id.Addresses = nil
+	if err := writeIdentity(t.Context(), l.path, l.id); err != nil {
+		t.Fatal(err)
+	}
+	l.mu.Unlock()
+	l.found(t.Context(), "cp.example:7464", []netip.Addr{v4, v6}, true)
+	l.found(t.Context(), "cp.example:7464", []netip.Addr{next}, false)
+	again, err := newLink(t.Context(), l.self, l.path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := again.dials(); d.Newest != "cp.example:7464 10.0.0.8 fd00::8" || d.LastGood != "10.0.0.2:7464" {
+		t.Errorf("a new start holds %+v, want both addresses where the control plane was, and not the one where it never answered", d)
+	}
+	again.found(t.Context(), "cp.example:7464", []netip.Addr{next}, true)
+	if d, _ := again.dials(); d.Newest != "cp.example:7464 10.0.0.9 fd00::8" {
+		t.Errorf("it holds %q, want the new IPv4 address and the IPv6 one, of which the answer said nothing", d.Newest)
+	}
+}
+
+func TestTheAddressesOfANameInTurn(t *testing.T) {
+	t.Parallel()
+	var all []netip.Addr
+	for i := range 20 {
+		all = append(all, netip.AddrFrom4([4]byte{10, 0, 0, byte(20 - i)}))
+	}
+	all = append(all, netip.MustParseAddr("fd00::2"), netip.MustParseAddr("::ffff:10.0.0.1"), netip.MustParseAddr("fd00::1"), netip.MustParseAddr("fd00::2"))
+	got := inTurn(all)
+	if len(got) != maxFound+2 || got[0].String() != "10.0.0.1" || got[1].String() != "10.0.0.2" || got[maxFound].String() != "fd00::1" || got[maxFound+1].String() != "fd00::2" {
+		t.Errorf("%v, want the first %d of IPv4 and then both of IPv6", got, maxFound)
 	}
 }
