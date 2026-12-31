@@ -160,7 +160,8 @@ create table run_evidence(
 create index run_evidence_stored on run_evidence(stored_at);
 
 create table early_exits(
-	runner text not null primary key,
+	id integer primary key autoincrement,
+	runner text not null unique,
 	host text not null,
 	exited_at integer not null,
 	reason text not null,

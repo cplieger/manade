@@ -209,7 +209,8 @@ type Container struct {
 	User string `json:"user"`
 	// Command starts the runner, empty for the image's own way.
 	Command []string `json:"command"`
-	// Capabilities are the Linux capabilities a job holds, without CAP_.
+	// Capabilities are the Linux capabilities a job holds, without CAP_. docker-default
+	// among them stands for those that Docker gives a container by itself.
 	Capabilities []string `json:"capabilities"`
 	Tmpfs        []Tmpfs  `json:"tmpfs"`
 	Mounts       []Mount  `json:"mounts"`

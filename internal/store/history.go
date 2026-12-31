@@ -74,6 +74,8 @@ type Blob struct {
 // Exit is a runner's exit that no run row held when it arrived, kept until
 // a job message names the runner.
 type Exit struct {
+	// ID is the store's own number of one that no run has claimed.
+	ID     int64
 	At     time.Time
 	Code   *int
 	Usage  *Usage
@@ -234,15 +236,21 @@ func (h *HistoryTx) Exit(name string) (Exit, bool, error) {
 // PutExit keeps e until a job message names its runner.
 func (h *HistoryTx) PutExit(e *Exit) error {
 	u := rowOf(e.Usage)
-	return h.t.exec(`insert into early_exits(runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, image, log, archive, blocked) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	if err := h.t.exec(`insert into early_exits(runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, image, log, archive, blocked) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		on conflict(runner) do update set host = excluded.host, exited_at = excluded.exited_at, reason = excluded.reason, exit_code = excluded.exit_code,
 		cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes, image = excluded.image, log = excluded.log, archive = excluded.archive, blocked = excluded.blocked`,
-		e.Runner, e.Host, ms(e.At), e.Reason, e.Code, u.cpu, u.ran, u.memory, e.Image, e.Log, e.Diag, strings.Join(e.Blocked, "\n"))
+		e.Runner, e.Host, ms(e.At), e.Reason, e.Code, u.cpu, u.ran, u.memory, e.Image, e.Log, e.Diag, strings.Join(e.Blocked, "\n")); err != nil {
+		return err
+	}
+	return h.t.moved(ListBroken)
 }
 
 // DeleteExit drops the kept exit of the runner named name.
 func (h *HistoryTx) DeleteExit(name string) error {
-	return h.t.exec(`delete from early_exits where runner = ?`, name)
+	if err := h.t.exec(`delete from early_exits where runner = ?`, name); err != nil {
+		return err
+	}
+	return h.t.moved(ListBroken)
 }
 
 // Retention is what the history keeps: a row older than its time goes.
@@ -251,8 +259,10 @@ type Retention struct {
 	Runs time.Time
 	// Never are the runs that GitHub never gave a runner, by their first message.
 	Never time.Time
-	// Evidence of runs, and Exits no run has claimed.
+	// Evidence of runs and of runners that broke before they had one, of these the newest
+	// Broken of each machine, and Exits of the others that no run has claimed.
 	Evidence, Exits time.Time
+	Broken          int64
 	// Hosts are the events and proofs of machines.
 	Hosts time.Time
 	// Joins are the join codes, by their expiry.
@@ -291,7 +301,9 @@ func (s *Store) Retain(ctx context.Context, r *Retention) error {
 		{ListRuns, `delete from run_evidence where run = (select run from run_evidence where stored_at < ? and stored_at > ? order by stored_at limit 1)`, []any{ms(r.Evidence), spared.UnixMilli()}},
 		{ListRuns, `delete from run_evidence where run = (select e.run from runs r join run_evidence e on e.run = r.id
 			where coalesce(r.ended_at, r.seen_at) < ? and coalesce(r.ended_at, r.seen_at) > ? limit 1)`, []any{ms(r.Runs), spared.UnixMilli()}},
-		{"", `delete from early_exits where runner = (select runner from early_exits where exited_at < ? limit 1)`, []any{ms(r.Exits)}},
+		{"", `delete from early_exits where id = (select id from early_exits where exited_at < ? and not ` + broke + ` limit 1)`, []any{ms(r.Exits)}},
+		{ListBroken, `delete from early_exits where id = (select id from early_exits where exited_at < ? and exited_at > ? limit 1)`, []any{ms(r.Evidence), spared.UnixMilli()}},
+		{ListBroken, `delete from early_exits where id = (select id from (select id, row_number() over (partition by host order by exited_at desc, id desc) as place from early_exits where ` + broke + `) where place > ? limit 1)`, []any{r.Broken}},
 		{ListRuns, `delete from runs where id in (select id from runs where ended_at is null and runner = '' and seen_at < ? limit 500)`, []any{ms(r.Never)}},
 		{ListRuns, `delete from runs where id in (select id from runs where coalesce(ended_at, seen_at) < ? and coalesce(ended_at, seen_at) > ? order by coalesce(ended_at, seen_at) limit 500)`, []any{ms(r.Runs), spared.UnixMilli()}},
 		{ListHostEvents, `delete from host_events where id in (select id from host_events where happened_at < ? order by happened_at limit 500)`, []any{ms(r.Hosts)}},
@@ -310,10 +322,13 @@ func (s *Store) Retain(ctx context.Context, r *Retention) error {
 	return nil
 }
 
+// broke is an exit of a runner that somebody has to look into (pool.unclean).
+const broke = `reason in ('failed', 'oom', 'lost', 'lifetime')`
+
 // lossOf are the queries of HistoryLoss, by the field of the settings.
 var lossOf = map[string]string{
 	"runs_days":     `select count(*), min(coalesce(ended_at, seen_at)) from runs where coalesce(ended_at, seen_at) < ?`,
-	"evidence_days": `select count(*), min(stored_at) from run_evidence where stored_at < ?`,
+	"evidence_days": `select count(*), min(at) from (select stored_at as at from run_evidence union all select exited_at from early_exits where ` + broke + `) where at < ?`,
 	"journal_days":  `select count(*), min(done_at) from journal where done_at < ?`,
 }
 

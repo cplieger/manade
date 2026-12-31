@@ -137,7 +137,9 @@ func TestRetain(t *testing.T) {
 			h.PutBlob(1000, &Blob{StoredAt: young}), // young evidence of an old run
 			h.PutRun(&Run{ID: 1, SeenAt: old, EndedAt: young}), h.PutBlob(1, &Blob{StoredAt: old}),
 			h.PutRun(&Run{ID: 2, SeenAt: young}), h.PutBlob(2, &Blob{StoredAt: young}),
-			h.PutExit(&Exit{Runner: "old", At: old}), h.PutExit(&Exit{Runner: "young", At: young}),
+			h.PutExit(&Exit{Host: "nas", Runner: "old", At: old}), h.PutExit(&Exit{Host: "nas", Runner: "young", At: young}),
+			h.PutExit(&Exit{Host: "nas", Runner: "broke-1", Reason: "failed", At: young}), h.PutExit(&Exit{Host: "nas", Runner: "broke-2", Reason: "oom", At: young}),
+			h.PutExit(&Exit{Host: "nas", Runner: "broke-old", Reason: "lost", At: old}), h.PutExit(&Exit{Host: "gone", Runner: "of-another", Reason: "lost", At: young}),
 			h.PutHostEvent(&HostEvent{Host: "nas", At: young, Kind: HostEventState}),
 			h.PutProbe(&Probe{Host: "nas", At: old}), h.PutProbe(&Probe{Host: "nas", At: young}),
 			h.PutHostSeen("nas", &HostSeen{}), h.PutHostSeen("gone", &HostSeen{}),
@@ -149,12 +151,12 @@ func TestRetain(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	r := &Retention{Runs: at, Evidence: at, Exits: at, Hosts: at, Joins: at, Journal: at, JournalRows: 700, Held: []string{"nas"}}
+	r := &Retention{Runs: at, Evidence: at, Exits: at, Broken: 1, Hosts: at, Joins: at, Journal: at, JournalRows: 700, Held: []string{"nas"}}
 	if err := s.Retain(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
 	for table, want := range map[string]int{
-		"runs": 2, "runs where id in (1, 2)": 2, "run_evidence": 1, "run_evidence where run = 2": 1, "early_exits": 1, "early_exits where runner = 'young'": 1,
+		"runs": 2, "runs where id in (1, 2)": 2, "run_evidence": 1, "run_evidence where run = 2": 1, "early_exits": 3, "early_exits where runner in ('young', 'broke-2', 'of-another')": 3,
 		"host_events": 1, "probes": 1, "joins": 1, "joins where hash = x'796f756e67'": 1, "host_seen": 1, "host_seen where host = 'nas'": 1, "journal": 700, "journal where action = 'old'": 0,
 	} {
 		if n := count(t, s, table); n != want {

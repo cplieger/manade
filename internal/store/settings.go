@@ -117,7 +117,7 @@ func (s *Store) follow(t tx, after *config.Settings, changed []string) error {
 		}
 		if err := errors.Join(
 			t.exec(`delete from hosts where name = ?`, name), t.exec(`delete from joins where host = ?`, name), t.exec(`delete from host_seen where host = ?`, name),
-			t.exec(`delete from host_events where host = ?`, name), t.exec(`delete from probes where host = ?`, name),
+			t.exec(`delete from host_events where host = ?`, name), t.exec(`delete from probes where host = ?`, name), t.exec(`delete from early_exits where host = ? and `+broke, name),
 		); err != nil {
 			return err
 		}
