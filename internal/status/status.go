@@ -14,7 +14,6 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
-	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -206,11 +205,13 @@ func (f *Facts) excused(stopped map[string][]config.Finding) map[string]bool {
 // derive answers what else is wrong by f. A condition whose beginning f does not know has
 // none.
 func derive(f *Facts) conditions {
-	cs, stopped := conditions(slices.Clone(f.Ports)), Stopped(f.Known)
+	cs, stopped := conditions(slices.Concat(f.Ports, f.Known.Settings.Unconfirmed)), Stopped(f.Known)
 	cs.hosts(f)
 	cs.gitHub(f.Known)
 	cs.settings(f.Known, stopped)
-	cs.unconfirmed(f.Known.Settings.Waits)
+	if f.Known.Settings.Held {
+		cs.add(codeJobsHeld, "", time.Time{})
+	}
 	cs.files(f.Files)
 	cs.folders(f.Reach)
 	cs.backups(&f.Backups)
@@ -221,16 +222,6 @@ func derive(f *Facts) conditions {
 		cs.add(codeAPIClosed, "", time.Time{})
 	}
 	return cs
-}
-
-// unconfirmed adds what waits until somebody has confirmed the settings.
-func (cs *conditions) unconfirmed(waits []settingsapi.Effect) {
-	switch {
-	case slices.Contains(waits, settingsapi.Starts):
-		cs.add(codeSettingsUnconfirmed, "", time.Time{})
-	case slices.Contains(waits, settingsapi.Deletes):
-		cs.add(codeHistoryUnconfirmed, "", time.Time{})
-	}
 }
 
 // backups adds what is wrong with them, and when the last good ones were made.

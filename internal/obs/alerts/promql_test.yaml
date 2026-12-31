@@ -127,7 +127,7 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="profile_stopped", id="small", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="settings_unconfirmed", job="manade", instance="manade:29261"}'
+      - series: 'manade_condition{code="jobs_held", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="settings_unreadable", job="manade", instance="manade:29261"}'
         values: 1x100
@@ -416,11 +416,11 @@ tests:
                 details.
           - exp_labels:
               severity: critical
-              code: settings_unconfirmed
+              code: jobs_held
               job: manade
               instance: manade:29261
             exp_annotations:
-              summary: "manade: settings_unconfirmed "
+              summary: "manade: jobs_held "
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
@@ -587,7 +587,7 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="jobs_without_profile", id="12", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="history_unconfirmed", job="manade", instance="manade:29261"}'
+      - series: 'manade_condition{code="settings_unconfirmed", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="runner_outdated", id="small", job="manade", instance="manade:29261"}'
         values: 1x100
@@ -736,11 +736,11 @@ tests:
                 and GET /api/status has the details.
           - exp_labels:
               severity: warning
-              code: history_unconfirmed
+              code: settings_unconfirmed
               job: manade
               instance: manade:29261
             exp_annotations:
-              summary: "manade: history_unconfirmed "
+              summary: "manade: settings_unconfirmed "
               description: >
                 Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,

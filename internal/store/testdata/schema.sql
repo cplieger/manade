@@ -187,6 +187,10 @@ CREATE TABLE settingsapi_confirmed(
   seen_at integer not null,
   basis text not null
 ) strict, without rowid;
+CREATE TABLE settingsapi_waits(
+  effect text not null primary key,
+  since integer not null
+) strict, without rowid;
 CREATE INDEX host_events_happened on host_events(happened_at);
 CREATE INDEX host_events_host on host_events(host, happened_at);
 CREATE INDEX journal_done on journal(done_at);
