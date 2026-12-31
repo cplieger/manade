@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/pool"
 )
 
@@ -34,6 +35,8 @@ const (
 	codeRunnerOutdated       ConditionCode = "runner_outdated"
 	codeNoConnection         ConditionCode = "no_connection"
 	codeConnectionUnusable   ConditionCode = "connection_unusable"
+	codeConnectionUnused     ConditionCode = "connection_unused"
+	codeConnectionUnread     ConditionCode = "connection_unread"
 	codeAccountUnreadable    ConditionCode = "account_unreadable"
 	codeAccountNoKey         ConditionCode = "account_without_key"
 	codeQueueUnread          ConditionCode = "queue_unread"
@@ -161,8 +164,12 @@ var Codes = slices.Concat(health.Codes{
 		text(factRunner, "The version in the image."),
 		health.FactSpec{Name: factNotAfter, Kind: health.FactInstant, Meaning: "When GitHub sends it no more jobs."}),
 	urgent(code(codeNoConnection, "", health.LevelProblem, "There is no key for GitHub, so no job runs.")),
-	code(codeConnectionUnusable, subjectConnection, health.LevelProblem, "GitHub does not take a key any more, or the key's text is lost, so none of its accounts is served.",
+	code(codeConnectionUnusable, subjectConnection, health.LevelProblem, "GitHub does not take a key any more, the key's text is lost, or a proxy or a certificate on the way to GitHub refuses the connection. None of its accounts is served until somebody repairs that.",
 		text(factReason, "A code for what is wrong, as connections.get has it.")),
+	code(codeConnectionUnused, subjectConnection, health.LevelWarning, "A key serves no account.",
+		health.FactSpec{Name: factReason, Kind: health.FactText, Values: accounts.UnusedProblems, Meaning: "It reaches none, or each one that it reaches has another key. connections.take_account gives it one of those."}),
+	code(codeConnectionUnread, subjectConnection, health.LevelWarning, "The last look at what a key reaches at GitHub did not get through, so a new repository or a changed right is not known yet. manade works on with what it knew before, and looks again every ten minutes.",
+		text(factReason, "A code for what kept it, such as rate_limited. The log has the answer of GitHub.")),
 	code(codeAccountUnreadable, subjectAccount, health.LevelProblem, "A key does not reach an account at GitHub that it serves.",
 		text(factReason, "A code for what is wrong, as connections.get has it.")),
 	code(codeAccountNoKey, subjectAccount, health.LevelProblem, "An account at GitHub has repositories that are served, and no key serves it any more. A key that reaches it takes it over by itself, or by connections.take_account."),
@@ -195,7 +202,7 @@ var Codes = slices.Concat(health.Codes{
 	code(codeStoreLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.",
 		reading(number(factLog, "How long the log is."))),
 	code(codeBackupFolderGone, "", health.LevelProblem, "The folder chosen for the backups was not there at the last try, so none is made. A share that is not mounted is the usual reason.", goodAt),
-	code(codeBackupFailed, "", health.LevelWarning, "The last backup of the store has failed. It is tried again in an hour, and the log says why.", goodAt),
+	code(codeBackupFailed, "", health.LevelWarning, "The last backup of the store has failed. It is tried again every quarter of an hour, and the log says why.", goodAt),
 	code(codeBackupLate, "", health.LevelProblem, "The nightly backup of the store is two hours late.", goodAt),
 	code(codeBackupOldStay, "", health.LevelWarning, "A backup that is too old could not be deleted, so the folder grows. The log says why.", goodAt),
 	codeDataReach,

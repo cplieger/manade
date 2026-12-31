@@ -43,17 +43,13 @@ func (s *Store) Zone(ctx context.Context) (zone *time.Location, err error) {
 // Edit lets do change the settings and saves them, and with them whom the pool serves
 // then. It answers do's error, and errcode.FieldErrors where a rule refuses the change.
 func (s *Store) Edit(ctx context.Context, who string, do func(*config.Settings) error) error {
-	return s.save(ctx, func(t tx) error { return s.edit(t, &Actor{Kind: actorPool, Name: who}, "", false, do) })
+	return s.save(ctx, func(t tx) error { return s.edit(t, &Actor{Kind: actorPool, Name: who}, "", nil, do) })
 }
 
-// edit has do change the settings for by, and with at the entry there alone, which is
-// saved whole where whole says so.
-func (s *Store) edit(t tx, by *Actor, at string, whole bool, do func(*config.Settings) error) error {
-	all := ""
-	if whole {
-		all = at
-	}
-	before, after, changed, err := s.settings.Edit(t.ctx, t.Tx, by.Name, all, do)
+// edit has do change the settings for by, and with at the entry there alone. The entries at
+// whole are saved whole.
+func (s *Store) edit(t tx, by *Actor, at string, whole []string, do func(*config.Settings) error) error {
+	before, after, changed, err := s.settings.Edit(t.ctx, t.Tx, by.Name, whole, do)
 	if err != nil {
 		return err
 	}

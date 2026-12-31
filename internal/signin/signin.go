@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/cplieger/access"
@@ -34,7 +35,7 @@ func Rights() []account.Right {
 	return []account.Right{
 		{Name: access.RightView},
 		{Name: RightJobs, Label: "Stop jobs and pause runners", Allows: "End a job that runs, and keep a runner from taking new ones."},
-		{Name: RightLogs, Label: "Read job logs", Allows: "Read what a failed job printed, which can hold what the job works with."},
+		{Name: RightLogs, Label: "Read job logs", Allows: "Read what GitHub's runner wrote about a job, which can hold what the job works with."},
 		{Name: access.RightSettings},
 		{Name: RightRunners, Label: "Change and remove runners", Allows: "Set what a runner gives its jobs and what they can reach, and take it away."},
 		{Name: RightAdd, Label: "Add new runners", Allows: "Name a new runner and make the code that its machine joins with. Your jobs run there, with their secrets, so whoever has such a code can read them."},
@@ -119,10 +120,10 @@ func (s *Service) Close(ctx context.Context) error {
 	return errors.Join(s.Shutdown(ctx), s.limiter.Shutdown(ctx))
 }
 
-// Audit writes down who was refused.
+// Audit writes down who was refused. A sign-in that waits for its second step is not.
 func Audit(log *slog.Logger) func(*http.Request, access.AuditEvent) {
 	return func(r *http.Request, e access.AuditEvent) {
-		if e.Success {
+		if e.Success || strings.HasSuffix(e.Kind, ".pending") {
 			return
 		}
 		log.WarnContext(r.Context(), "signin.request.refused", "event", e.Kind, "reason", e.Reason, "client", e.IP, "user_id", e.UserID, "key_id", e.KeyID)

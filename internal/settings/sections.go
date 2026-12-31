@@ -125,9 +125,10 @@ func read[T any](ctx context.Context, q sqlitestore.Queryer, sec *settings.Secti
 
 // Edit lets do change the settings and saves the sections that differ then. It answers
 // the settings before and after, and the fields that are new. What the rules have
-// against them is the caller's to ask. Where at names an entry, "hosts[nas]", that is
-// saved whole: what this version could not read of it counts as chosen from then on.
-func (s *Sections) Edit(ctx context.Context, tx *sqlitestore.Tx, who, at string, do func(*config.Settings) error) (before, after *State, changed []string, err error) {
+// against them is the caller's to ask. Each entry that at names, "hosts[nas]", all of one
+// section, is saved whole: what this version could not read of it counts as chosen from
+// then on.
+func (s *Sections) Edit(ctx context.Context, tx *sqlitestore.Tx, who string, at []string, do func(*config.Settings) error) (before, after *State, changed []string, err error) {
 	if before, err = s.Read(ctx, tx); err != nil {
 		return nil, nil, nil, err
 	}
@@ -139,8 +140,10 @@ func (s *Sections) Edit(ctx context.Context, tx *sqlitestore.Tx, who, at string,
 		return nil, nil, nil, err
 	}
 	whole := ""
-	if slices.ContainsFunc(before.Lost, func(f config.Finding) bool { return at != "" && within(f.Path, at) }) {
-		whole, _, _ = strings.Cut(at, "[")
+	for _, entry := range at {
+		if slices.ContainsFunc(before.Lost, func(f config.Finding) bool { return within(f.Path, entry) }) {
+			whole, _, _ = strings.Cut(entry, "[")
+		}
 	}
 	w := &writing{ctx: ctx, tx: tx, who: who, whole: whole}
 	was, now := before.Settings, next.Settings

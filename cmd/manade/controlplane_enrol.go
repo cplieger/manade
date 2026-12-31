@@ -114,7 +114,7 @@ func startHosts(ctx context.Context, r *cpRun, st *store.Store, secrets *setting
 		return nil, err
 	}
 	if err := h.enrol.Start(ctx); err != nil {
-		r.log.Error("enrol.authority.open_failed", "detail", held+" until the key file is restored at KEY_PATH or the pool CA is reset",
+		r.log.Error("enrol.authority.open_failed", "detail", held+" until the key file that it was made with is back at KEY_PATH",
 			"cause", caCause(err))
 	}
 	return h, nil

@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/cplieger/go/core/errcode"
@@ -73,6 +75,42 @@ func refused(err error, at store.Entry) error {
 			f.Path = "value" + in
 		}
 		out.Fields[i] = f
+	}
+	return out
+}
+
+// codeRowStale is a row of a save of several that somebody has saved since it was read.
+const codeRowStale errcode.Code = "row_stale"
+
+// refusedRows is refused for a save of several, the entry of each standing at its place in
+// items.
+func refusedRows(err error, at map[store.Entry]int) error {
+	if e, ok := errors.AsType[*store.EntriesError](err); ok {
+		out := &httpwire.Error{Code: httpwire.CodeStaleVersion, Message: "somebody has saved some of them since"}
+		if len(e.Stale) == 0 {
+			out.Code, out.Message = httpwire.CodeInvalidBody, "some of them are not there"
+		}
+		for _, i := range e.Stale {
+			out.Fields = append(out.Fields, errcode.Field{Path: fmt.Sprintf("items[%d].tag", i), Code: codeRowStale})
+		}
+		for _, i := range e.Gone {
+			out.Fields = append(out.Fields, errcode.Field{Path: fmt.Sprintf("items[%d].id", i), Code: errcode.FieldUnknown})
+		}
+		return out
+	}
+	bad, ok := errors.AsType[errcode.FieldErrors](err)
+	if !ok {
+		return err
+	}
+	out := &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "the settings break a rule", Fields: slices.Clone(bad)}
+	for i := range out.Fields {
+		f := &out.Fields[i]
+		for entry, row := range at {
+			if in, ok := strings.CutPrefix(f.Path, string(entry)); ok {
+				f.Path = fmt.Sprintf("items[%d].value%s", row, in)
+				break
+			}
+		}
 	}
 	return out
 }

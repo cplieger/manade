@@ -13,13 +13,23 @@ type JobParams struct {
 
 // JobsQuery is a page of the jobs that run or wait. What is left out narrows nothing.
 type JobsQuery struct {
-	Repository Text     `json:"repository,omitempty"`
-	Profile    Text     `json:"profile,omitempty"`
-	Host       Text     `json:"host,omitempty"`
-	State      JobState `json:"state,omitempty"`
+	Q httpwire.Search `json:"q,omitempty"`
+	// Account is the person or the organization at GitHub whose repository it is, by name.
+	Account    Texts     `json:"account,omitempty"`
+	Repository Texts     `json:"repository,omitempty"`
+	Profile    Texts     `json:"profile,omitempty"`
+	Host       Texts     `json:"host,omitempty"`
+	State      JobStates `json:"state,omitempty"`
 	httpwire.Page
 	httpwire.AskOffers
+	httpwire.AskCounts
 }
+
+// JobStates are several, a job having one of them.
+type JobStates []JobState
+
+// Count bounds how many a filter takes.
+func (JobStates) Count() (least, most int) { return 1, 3 }
 
 // JobState is how far a job is.
 type JobState string

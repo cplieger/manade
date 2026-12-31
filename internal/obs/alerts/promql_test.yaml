@@ -559,6 +559,10 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="backup_old_stay", job="manade", instance="manade:29261"}'
         values: 1x100
+      - series: 'manade_condition{code="connection_unread", id="home", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="connection_unused", id="home", job="manade", instance="manade:29261"}'
+        values: 1x100
       - series: 'manade_condition{code="data_reach_wide", id="store:folder", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="host_limits_not_enforced", id="nas", job="manade", instance="manade:29261"}'
@@ -626,6 +630,30 @@ tests:
               instance: manade:29261
             exp_annotations:
               summary: "manade: backup_old_stay "
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: connection_unread
+              id: home
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: connection_unread home"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: connection_unused
+              id: home
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: connection_unused home"
               description: >
                 Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,

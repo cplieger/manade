@@ -8,7 +8,10 @@ type GitHubAccountParams struct {
 }
 
 // GitHubAccountsQuery is a page of the accounts.
-type GitHubAccountsQuery struct{ httpwire.Page }
+type GitHubAccountsQuery struct {
+	Q httpwire.Search `json:"q,omitempty"`
+	httpwire.Page
+}
 
 // GitHubAccountSettings are what a person sets of an account.
 type GitHubAccountSettings struct {

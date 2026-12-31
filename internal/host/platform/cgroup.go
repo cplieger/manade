@@ -25,8 +25,8 @@ type Cgroup struct {
 	CPUSet string
 	// OOMAbsent says why OOMKills is not counted; "" when it is.
 	OOMAbsent string
-	// Memory is the smallest memory limit from the host's cgroup up; 0
-	// when none is set.
+	// Memory is the smallest memory limit from the host's cgroup up, and never more
+	// than the computer has; 0 when none is set.
 	Memory int64
 	// MilliCPUs is the CFS quota where one is set, else the cpuset's size.
 	MilliCPUs int64
@@ -84,10 +84,38 @@ func Read(r Root) (*Cgroup, error) {
 	if err != nil {
 		return nil, err
 	}
+	read := readV1
 	if isV2(r) {
-		return readV2(r, ms, procs)
+		read = readV2
 	}
-	return readV1(r, ms, procs)
+	c, err := read(r, ms, procs)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.inComputer(r); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// inComputer lowers a memory limit that is above what the computer has: jobs placed by it
+// would have the kernel end something, not always a job.
+func (c *Cgroup) inComputer(r Root) error {
+	s, ok, err := r.lookup("/proc/meminfo")
+	if err != nil || !ok {
+		return err
+	}
+	for line := range strings.SplitSeq(s, "\n") {
+		if f := strings.Fields(line); len(f) == 3 && f[0] == "MemTotal:" && f[2] == "kB" {
+			kib, err := strconv.ParseInt(f[1], 10, 64)
+			if err != nil {
+				return fmt.Errorf("%w: /proc/meminfo: %w", errCgroup, err)
+			}
+			c.Memory = min(c.Memory, kib<<10)
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: /proc/meminfo has no MemTotal", errCgroup)
 }
 
 // readLayout reads mountinfo and /proc/self/cgroup, the latter as each

@@ -92,7 +92,7 @@ func TestTheRunsOfTheLastDaysAreReadByTheIndex(t *testing.T) {
 	s := newStore(t)
 	var plan []string
 	if err := s.read(t.Context(), func(tx tx) error {
-		rows, err := tx.QueryContext(tx.ctx, `explain query plan `+eachRun, "", "", "", "", int64(1), nil)
+		rows, err := tx.QueryContext(tx.ctx, `explain query plan `+eachRun, (&RunsQuery{From: at}).args()...)
 		if err != nil {
 			return err
 		}
@@ -109,7 +109,7 @@ func TestTheRunsOfTheLastDaysAreReadByTheIndex(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(plan) != 1 || !strings.Contains(plan[0], "SEARCH runs USING INDEX runs_age") {
+	if len(plan) == 0 || !strings.Contains(plan[0], "SEARCH runs USING INDEX runs_age") {
 		t.Errorf("the plan is %q, want the index of the end", plan)
 	}
 }

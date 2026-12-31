@@ -27,15 +27,16 @@ import (
 type (
 	jobCall     = httpwire.Call[wire.JobParams, httpwire.None, httpwire.None, httpwire.None]
 	jobListCall = httpwire.Call[httpwire.None, wire.JobsQuery, httpwire.None, httpwire.None]
+	jobRows     = wire.Rows[wire.JobView]
 )
 
 func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	params, view, owners := reflect.TypeFor[wire.JobParams](), reflect.TypeFor[wire.JobView](), []*httpwire.Owner{storewire.Owner()}
 	return []httpwire.Endpoint{
 		{
-			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: scoped(access.RightView), Owners: owners, List: true, Changes: []string{listJobs},
+			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: scoped(access.RightView), Owners: owners, List: true, Searches: searchedJobs, Changes: []string{listJobs},
 			Summary: "List the jobs that run or wait", Description: "Answers each job that runs or waits, those that run first and then the oldest, and why each waits. Only the repositories that are served are read, so the jobs of another one are not there: repositories.list says which are served, and when the waiting jobs of each were read.",
-			Query: reflect.TypeFor[wire.JobsQuery](), Response: reflect.TypeFor[httpwire.List[wire.JobView]](),
+			Query: reflect.TypeFor[wire.JobsQuery](), Response: reflect.TypeFor[jobRows](),
 		},
 		{
 			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: scoped(access.RightView), Owners: owners, Changes: []string{listJobs},
@@ -48,16 +49,21 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Response: view, Codes: []errcode.Code{codes.JobNotFound, codes.JobNotStarted, codes.JobOutOfReach},
 		},
 	}, []httpwire.Binding{
-		httpwire.Bind("jobs.list", func(ctx context.Context, c jobListCall) (httpwire.List[wire.JobView], error) {
+		httpwire.Bind("jobs.list", func(ctx context.Context, c jobListCall) (jobRows, error) {
 			all, err := openJobs(ctx, o)
 			if err != nil {
-				return httpwire.List[wire.JobView]{}, err
+				return jobRows{}, err
 			}
 			q := &c.Query
-			all = slices.DeleteFunc(all, func(j job) bool {
-				return !asked(q.Repository, j.Repository) || !asked(q.Profile, j.Profile) || !asked(q.Host, j.Host) || !asked(q.State, string(j.State))
-			})
-			return offered(ctx, c, "jobs.list", all, (*job).place, q.Offers, (*job).offer, func(j *job) wire.JobView { return j.JobView })
+			all, counts := narrowed(all, func(j *job) bool { return q.Q.Finds(j.Repository, j.Job, j.Workflow) }, []filter[job]{
+				{name: byAccount, want: texts(q.Account), of: func(j *job) string { return accountIn(j.Repository) }},
+				{name: byRepository, want: texts(q.Repository), of: func(j *job) string { return j.Repository }},
+				{name: byProfile, want: texts(q.Profile), of: func(j *job) string { return j.Profile }},
+				{name: byHost, want: texts(q.Host), of: func(j *job) string { return j.Host }},
+				{name: "state", want: texts(q.State), of: func(j *job) string { return string(j.State) }},
+			}, q.Counts)
+			rows, err := offered(ctx, c, "jobs.list", all, (*job).place, q.Offers, (*job).offer, func(j *job) wire.JobView { return j.JobView })
+			return jobRows{List: rows, Counted: counts}, err
 		}),
 		httpwire.Bind("jobs.get", func(ctx context.Context, c jobCall) (wire.JobView, error) {
 			j, err := openJob(ctx, o, c.Params.ID)
@@ -69,10 +75,6 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		httpwire.Bind("jobs.stop", func(ctx context.Context, c jobCall) (wire.JobView, error) { return stopJob(ctx, o, c.Params.ID) }),
 	}
 }
-
-// asked reports that a list narrowed to want has a row with got. An empty want narrows
-// nothing.
-func asked[T ~string](want T, got string) bool { return want == "" || string(want) == got }
 
 // job is a job that runs or waits, and whether the pool can end it.
 type job struct {
