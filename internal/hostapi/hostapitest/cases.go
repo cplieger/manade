@@ -95,7 +95,7 @@ var cases = []contractCase{
 		want: answer{status: http.StatusOK, typ: typeJSON, holds: holdsList},
 	},
 	{
-		name: "a start's secret is in no status", given: []func(*Fixture) request{start}, request: get("/status"),
+		name: "a start's secret is in no status", given: []func(*Fixture) request{start}, request: get("/state"),
 		call: func(ctx context.Context, c *hostapi.Client, _ *Fixture) (any, error) { return c.Status(ctx) },
 		want: answer{status: http.StatusOK, typ: typeJSON, holds: holdsStatus},
 	},

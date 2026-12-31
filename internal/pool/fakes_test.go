@@ -1061,7 +1061,7 @@ func (f *fakeHostLog) Status(host string, _ time.Time, _ *hostapi.Status) {
 	f.statuses[host]++
 }
 
-func (f *fakeHostLog) Proved(host string, _ time.Time, rep *hostapi.ProbeReport, failure string) {
+func (f *fakeHostLog) Proved(host string, _ time.Time, rep *hostapi.ProbeReport, _, failure string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.proofs = append(f.proofs, proved{host: host, rep: rep, failure: failure})

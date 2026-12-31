@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,27 +32,33 @@ func events(t *testing.T, st *store.Store, host string) []string {
 // hostEvents answers host's events, oldest first.
 func hostEvents(t *testing.T, st *store.Store, host string) []store.HostEvent {
 	t.Helper()
-	var out []store.HostEvent
-	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) (err error) {
-		out, err = h.HostEvents(host, time.Time{}, 1000)
-		return err
-	}); err != nil {
+	got, err := st.HostEvents(t.Context(), host, nil, nil, false, 1000, false)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return out
+	for i := range got.Rows {
+		got.Rows[i].ID = 0
+	}
+	slices.Reverse(got.Rows)
+	return got.Rows
 }
 
 // probes answers host's probes, newest first.
 func probes(t *testing.T, st *store.Store, host string) []store.Probe {
 	t.Helper()
-	var out []store.Probe
-	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) (err error) {
-		out, err = h.Probes(host, 1000)
-		return err
-	}); err != nil {
+	got, err := st.Probes(t.Context(), host, nil, false, 1000)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return out
+	for i := range got.Rows {
+		p, _, err := st.Probe(t.Context(), host, got.Rows[i].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.ID, p.Made = 0, 0
+		got.Rows[i] = p
+	}
+	return got.Rows
 }
 
 // again is a new recorder over st, as a control-plane restart makes.
@@ -160,14 +167,14 @@ func TestAStatusWritesWhatChanged(t *testing.T) {
 	}{
 		{name: "first", st: status("i1", "p1", 1, "small", "sha256:a")},
 		{name: "same", st: status("i1", "p1", 1, "small", "sha256:a")},
-		{name: "rulesRestored", st: status("i1", "p1", 4, "small", "sha256:a"), want: []string{"rules_restored"}},
-		{name: "postureRebuilt", st: status("i1", "p2", 4, "small", "sha256:a"), want: []string{"posture_rebuilt"}},
+		{name: "rulesRestored", st: status("i1", "p1", 4, "small", "sha256:a"), want: []string{"network_restored"}},
+		{name: "postureRebuilt", st: status("i1", "p2", 4, "small", "sha256:a"), want: []string{"network_changed"}},
 		{name: "pulling", st: status("i1", "p2", 4, "small", "")},
 		{name: "theSameImageBack", st: status("i1", "p2", 4, "small", "sha256:a")},
-		{name: "imagePulled", st: status("i1", "p2", 4, "small", "sha256:b", "large", "sha256:c"), want: []string{"image_pulled", "image_pulled"}},
-		{name: "restart", st: status("i2", "p2", 0, "small", "sha256:b", "large", "sha256:c"), want: []string{"restart"}},
+		{name: "imagePulled", st: status("i1", "p2", 4, "small", "sha256:b", "large", "sha256:c"), want: []string{"image_changed", "image_changed"}},
+		{name: "restarted", st: status("i2", "p2", 0, "small", "sha256:b", "large", "sha256:c"), want: []string{"restarted"}},
 		{name: "waitingForItsSection", st: status("i2", "", 0)},
-		{name: "backOnAnotherPolicy", st: status("i2", "p3", 0, "small", "sha256:b"), want: []string{"posture_rebuilt", "image_pulled"}},
+		{name: "backOnAnotherPolicy", st: status("i2", "p3", 0, "small", "sha256:b"), want: []string{"network_changed", "image_changed"}},
 	}
 	n := 0
 	for _, s := range steps {
@@ -258,12 +265,12 @@ func TestProofsWriteProbesAndVerdictChanges(t *testing.T) {
 	at := queued
 	rec, st := recorder(t, &at)
 	pass := &hostapi.ProbeReport{InstanceID: "i1", Proven: true, Checks: []hostapi.ProbeCheck{{Name: "github", Leg: "job", Target: "github.com:443", Outcome: "connected", Duration: 1500, Pass: true, Required: true}}}
-	rec.writeProbe(t.Context(), new(probeOf("nas", at, pass, "")))
-	rec.writeProbe(t.Context(), new(probeOf("nas", at.Add(time.Minute), pass, "")))
-	rec.writeProbe(t.Context(), new(probeOf("nas", at.Add(2*time.Minute), &hostapi.ProbeReport{InstanceID: "i1"}, "dns: refused")))
-	rec.writeProbe(t.Context(), new(probeOf("nas", at.Add(3*time.Minute), nil, "the probe request failed: closed")))
-	rec.writeProbe(t.Context(), new(probeOf("nas", at.Add(4*time.Minute), nil, "the probe request failed: closed")))
-	want := []string{"proof/passed", "proof/failed/dns: refused", "proof/failed/the probe request failed: closed"}
+	rec.writeProbe(t.Context(), new(probeOf("nas", at, pass, "", "")))
+	rec.writeProbe(t.Context(), new(probeOf("nas", at.Add(time.Minute), pass, "", "")))
+	rec.writeProbe(t.Context(), new(probeOf("nas", at.Add(2*time.Minute), &hostapi.ProbeReport{InstanceID: "i1"}, "check_not_passed", "dns: refused")))
+	rec.writeProbe(t.Context(), new(probeOf("nas", at.Add(3*time.Minute), nil, "check_unanswered", "the probe request failed: closed")))
+	rec.writeProbe(t.Context(), new(probeOf("nas", at.Add(4*time.Minute), nil, "check_unanswered", "the probe request failed: closed")))
+	want := []string{"tested/passed", "tested/failed/check_not_passed", "tested/failed/check_unanswered"}
 	if got := events(t, st, "nas"); !equal(got, want) {
 		t.Errorf("events = %v, want %v", got, want)
 	}
@@ -300,7 +307,7 @@ func TestHostTextIsBounded(t *testing.T) {
 	for range 300 {
 		rep.Checks = append(rep.Checks, hostapi.ProbeCheck{Name: long, Reason: long})
 	}
-	rec.writeProbe(t.Context(), new(probeOf("nas", at, rep, long)))
+	rec.writeProbe(t.Context(), new(probeOf("nas", at, rep, "check_not_passed", long)))
 	rec.State("nas", at, pool.HostState("unproved"), long)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -361,8 +368,8 @@ func TestHostRetention(t *testing.T) {
 	for _, host := range []string{"nas", "gone"} {
 		rec.writeState(t.Context(), host, now.Add(-31*day), "proving", "")
 		rec.writeState(t.Context(), host, now.Add(-29*day), "ready", "")
-		rec.writeProbe(t.Context(), new(probeOf(host, now.Add(-31*day), &hostapi.ProbeReport{Proven: true}, "")))
-		rec.writeProbe(t.Context(), new(probeOf(host, now.Add(-29*day), &hostapi.ProbeReport{Proven: true}, "")))
+		rec.writeProbe(t.Context(), new(probeOf(host, now.Add(-31*day), &hostapi.ProbeReport{Proven: true}, "", "")))
+		rec.writeProbe(t.Context(), new(probeOf(host, now.Add(-29*day), &hostapi.ProbeReport{Proven: true}, "", "")))
 	}
 	cfg := settings(7*day, 2*day)
 	cfg.Hosts = []config.Host{{Name: "nas"}}

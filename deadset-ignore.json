@@ -1,66 +1,6 @@
 {
-  "description": "Staging entries for symbols whose production reader is not built yet. Each reason names the code that will read the symbol; that change deletes the entry, and a stale entry fails the run.",
+  "description": "What only tests need, each with the reason. A stale entry fails the run.",
   "ignore": [
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#RouteStatus.Found",
-      "path": "internal/pool/routing.go",
-      "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#Orphan.Queued",
-      "path": "internal/pool/snapshot.go",
-      "reason": "staging: Settings → GitHub's orphaned scale sets table, which refuses Delete while jobs are queued, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#ScopeStatus.Held",
-      "path": "internal/pool/snapshot.go",
-      "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#HeldSet.Profile",
-      "path": "internal/pool/snapshot.go",
-      "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#HeldSet.Owner",
-      "path": "internal/pool/snapshot.go",
-      "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/store#HistoryTx.HostEvents",
-      "path": "internal/store/hosts.go",
-      "reason": "staging: the host page's state history (GET /api/stats/host-states) reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/store#HistoryTx.Probes",
-      "path": "internal/store/hosts.go",
-      "reason": "staging: the API's hosts resource (GET /api/hosts), which shows each host's last probes, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/accounts#Keeper.Put",
-      "path": "internal/accounts/keeper.go",
-      "reason": "staging: the API's calls that connect, replace and remove a key for GitHub read it; delete this entry when they do"
-    },
-    {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/accounts#Keeper.save",
-      "path": "internal/accounts/keeper.go",
-      "reason": "staging: the API's calls that connect, replace and remove a key for GitHub read it; delete this entry when they do"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#Stop.Name",
-      "path": "internal/pool/stops.go",
-      "reason": "staging: the API's repositories that leave (GET /api/repositories) read it; delete this entry when they do"
-    },
     {
       "code": "DS1102",
       "symbol": "go://github.com/cplieger/manade/internal/store#Store.Edit",

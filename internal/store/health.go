@@ -28,7 +28,7 @@ func (s *Store) Healthy() bool {
 // still has what was counted since it was opened.
 func (s *Store) Files(ctx context.Context) (out map[string]sqlitestore.State, err error) {
 	out = map[string]sqlitestore.State{}
-	for name, db := range map[string]*sqlitestore.DB{file: s.db, accountsFile: s.people} {
+	for name, db := range map[string]*sqlitestore.DB{File: s.db, accountsFile: s.people} {
 		if db == nil {
 			continue
 		}

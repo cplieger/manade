@@ -78,11 +78,6 @@ func (s *Store) Credential(ctx context.Context, key string) (c Credential, found
 	return c, found, err
 }
 
-// PutCredential saves c in the place of the one with its key.
-func (s *Store) PutCredential(ctx context.Context, c *Credential) error {
-	return s.save(ctx, func(t tx) error { return putCredential(t, c) })
-}
-
 func putCredential(t tx, c *Credential) error {
 	return t.exec(`insert into connections(key, name, kind, binding, sealed_text, problem) values(?, ?, ?, ?, nullif(?, ''), ?)
 		on conflict(key) do update set name = excluded.name, kind = excluded.kind, binding = excluded.binding, sealed_text = excluded.sealed_text, problem = excluded.problem`,

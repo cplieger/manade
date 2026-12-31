@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/health/v2/healthtest"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire/settingsapi"
@@ -55,6 +57,7 @@ func well() *Facts {
 }
 
 func TestTheListOfCodesIsWhole(t *testing.T) {
+	healthtest.CheckDetail(t, Codes, Detail)
 	t.Parallel()
 	if err := Codes.Validate(); err != nil {
 		t.Fatal(err)
@@ -260,7 +263,10 @@ func TestWhatIsWrong(t *testing.T) {
 		"rights that the App lacks": {func(f *Facts) {
 			f.Known.Accounts[0].Missing = []string{"administration:write", "actions_variables:write"}
 		}, "account_rights_missing:5:administration:write actions_variables:write"},
-		"a repository with no runner":    {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "public"} }, "place_not_served:repository:12:public"},
+		"a repository with no runner": {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "public"} }, "place_not_served:repository:12:public"},
+		"a repository that another pool serves": {func(f *Facts) {
+			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "held_by_other_pool", HeldBy: "old-manade"}
+		}, "place_not_served:repository:12:held_by_other_pool old-manade"},
 		"an organization with no runner": {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "org/7/small", Detail: "ensure_failed"} }, "place_not_served:organization:7:small:ensure_failed"},
 		"a place that is not tried yet": {func(f *Facts) {
 			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailVisibilityUnproved, Pending: true}
@@ -303,10 +309,7 @@ func TestWhatIsWrong(t *testing.T) {
 			f := well()
 			tc.do(f)
 			w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
-			got, err := w.Now(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
+			got, _ := w.Now(t.Context())
 			text := ""
 			for i := range got {
 				if err := Codes.Check(got[i]); err != nil {
@@ -326,9 +329,9 @@ func TestWhenGitHubSendsAnOldRunnerNothingMore(t *testing.T) {
 	t.Parallel()
 	f, ends := well(), time.Now().UTC().Truncate(time.Second).Add(24*time.Hour)
 	f.Pool.Hosts[0].Status.Profiles[0].Runner, f.Pool.Ends = "2.338.2", map[string]time.Time{"2.338.2": ends}
-	got, err := (&Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}).Now(t.Context())
-	if err != nil || len(got) != 1 {
-		t.Fatalf("%+v, %v", got, err)
+	got, _ := (&Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}).Now(t.Context())
+	if len(got) != 1 {
+		t.Fatalf("%+v", got)
 	}
 	if at, _ := got[0].Facts.Instant("not_after_at"); !at.Equal(ends) || time.Since(got[0].Since) > time.Minute {
 		t.Errorf("%+v ends at %v, want %v, and since now", got[0], at, ends)
@@ -339,6 +342,10 @@ func TestWhenGitHubSendsAnOldRunnerNothingMore(t *testing.T) {
 func first(c health.Condition) string {
 	if s, ok := c.Facts.Text("grant"); ok {
 		return s
+	}
+	if by, ok := c.Facts.Text("held_by"); ok {
+		why, _ := c.Facts.Text("reason")
+		return why + " " + by
 	}
 	i := slices.IndexFunc(Codes, func(k health.Code) bool { return k.Name == c.Code })
 	if len(Codes[i].Facts) == 0 {
@@ -364,7 +371,7 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
 	read := func() (all, on []string) {
 		t.Helper()
-		wrong, things := w.All(t.Context())
+		wrong, things := w.Now(t.Context())
 		for i := range wrong {
 			if err := Codes.Check(wrong[i]); err != nil {
 				t.Error(err)
@@ -414,12 +421,12 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	if all, on = read(); slices.Contains(on, "data_reach_wide data:folder") || !slices.Contains(all, "data_reach_wide data:folder") {
 		t.Errorf("%q are wrong with a folder that is private again", on)
 	}
-	w.Read = func(context.Context) (*Facts, error) { return nil, errors.New("test: the file is gone") }
+	w.Read = func(context.Context) (*Facts, error) { return &Facts{}, errors.New("test: the file is gone") }
 	before := all
 	if all, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small", "store_unreadable "}) || !slices.Equal(all, before) {
 		t.Errorf("%q are wrong with a store that cannot be read, want that and what was so before", on)
 	}
-	if first, _ := (&Watch{Read: w.Read}).All(t.Context()); len(first) != 1 || first[0].Code != string(codeStoreUnreadable) {
+	if first, _ := (&Watch{Read: w.Read}).Now(t.Context()); len(first) != 1 || first[0].Code != string(codeStoreUnreadable) {
 		t.Errorf("%+v are wrong with a store that nobody has read yet", first)
 	}
 }
@@ -433,7 +440,7 @@ func TestSinceWhen(t *testing.T) {
 		down.Store(true)
 		w := &Watch{Read: func(context.Context) (*Facts, error) {
 			if closed.Load() {
-				return nil, errors.New("closed")
+				return &Facts{}, errors.New("closed")
 			}
 			f := well()
 			f.ListenerDown = down.Load()
@@ -446,9 +453,9 @@ func TestSinceWhen(t *testing.T) {
 		began := time.Now().UTC()
 		since := func() time.Time {
 			t.Helper()
-			all, err := w.Now(ctx)
-			if err != nil || len(all) != 1 {
-				t.Fatal(all, err)
+			all, _ := w.Now(ctx)
+			if len(all) != 1 {
+				t.Fatal(all)
 			}
 			return all[0].Since
 		}
@@ -464,8 +471,8 @@ func TestSinceWhen(t *testing.T) {
 			t.Errorf("since %v, want now", got)
 		}
 		closed.Store(true)
-		if _, err := w.Now(ctx); err == nil {
-			t.Error("a store that cannot be read says that all is well")
+		if all, _ := w.Now(ctx); len(all) != 1 || all[0].Code != string(codeStoreUnreadable) {
+			t.Errorf("a store that cannot be read says %+v, want that alone", all)
 		}
 	})
 }
@@ -489,12 +496,12 @@ func TestWhatIsWrongOutlivesASave(t *testing.T) {
 			{"at the beginning", 0, wrong, 1, false}, {"after a save", 1, nil, 1, false}, {"once the pool works by it", 0, nil, 0, false}, {"when it comes back", 0, wrong, 1, true},
 		} {
 			f.Known.Settings.Revision, f.Pool.Scopes = x.saved, x.scopes
-			got, err := w.Now(t.Context())
+			got, _ := w.Now(t.Context())
 			if x.sinceNow {
 				began = time.Now()
 			}
-			if err != nil || len(got) != x.want || x.want == 1 && !got[0].Since.Equal(began) {
-				t.Errorf("%s: %+v, %v; want %d since %v", x.what, got, err, x.want, began)
+			if len(got) != x.want || x.want == 1 && !got[0].Since.Equal(began) {
+				t.Errorf("%s: %+v; want %d since %v", x.what, got, x.want, began)
 			}
 			time.Sleep(time.Minute)
 		}
@@ -518,9 +525,89 @@ func TestWhatNobodyCouldAskIsNotOver(t *testing.T) {
 		{sqlitestore.State{}, 0},
 	} {
 		f.Files["manade"] = look.now
-		got, err := w.Now(t.Context())
-		if err != nil || len(got) != look.want || len(got) > 0 && !reflect.DeepEqual(got[0], low) {
-			t.Errorf("with %+v: %+v, %v; want %d as at first", look.now, got, err, look.want)
+		got, _ := w.Now(t.Context())
+		if len(got) != look.want || len(got) > 0 && !reflect.DeepEqual(got[0], low) {
+			t.Errorf("with %+v: %+v; want %d as at first", look.now, got, look.want)
 		}
 	}
+}
+
+// Without the store the status still names what it knows by itself: the ports, the backups and
+// a file that is damaged. What the store alone knew stays until somebody can ask.
+func TestWhatIsKnownWithoutTheStore(t *testing.T) {
+	f, broken := well(), error(nil)
+	w := &Watch{Read: func(context.Context) (*Facts, error) { return f, broken }}
+	f.Pool.Hosts[0].State, f.Pool.Hosts[0].Status = pool.HostState(pool.HostDisconnected), nil
+	f.Ports = []health.Condition{{Code: "tls_reissue_failed", Level: health.LevelProblem, Since: at}}
+	codes := func() (out []string) {
+		all, _ := w.Now(t.Context())
+		for _, c := range all {
+			out = append(out, c.Code+":"+c.ID)
+		}
+		return out
+	}
+	if got, want := codes(), []string{"host_disconnected:nas", "tls_reissue_failed:"}; !slices.Equal(got, want) {
+		t.Fatalf("%q are wrong, want %q", got, want)
+	}
+	f, broken = &Facts{Backups: backup.State{Conditions: []health.Condition{{Code: backup.CondLate, Level: health.LevelProblem, Since: at}}}}, fmt.Errorf("test: %w", sqlitestore.ErrDamaged)
+	if got, want := codes(), []string{"backup_late:", "host_disconnected:nas", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
+		t.Errorf("%q are wrong with a damaged store, want %q", got, want)
+	}
+	broken = sqlitestore.ErrBusy
+	if got, want := codes(), []string{"backup_late:", "host_disconnected:nas", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
+		t.Errorf("%q are wrong while the damaged store is busy, want still %q", got, want)
+	}
+	f, broken = well(), nil
+	if got := codes(); len(got) != 0 {
+		t.Errorf("%q are wrong once all is well again", got)
+	}
+}
+
+// Each condition has its line in the log when it begins and ends, and one that stands is
+// written again, also while the store cannot be read.
+func TestWhatIsWrongStandsInTheLog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var out strings.Builder
+		var closed, down atomic.Bool
+		down.Store(true)
+		w := &Watch{Log: slog.New(slog.NewTextHandler(&out, nil)), Read: func(context.Context) (*Facts, error) {
+			f := well()
+			if closed.Load() {
+				return &Facts{}, errors.New("closed")
+			}
+			if down.Load() {
+				f.Pool.Hosts[0].State, f.Pool.Hosts[0].Status = pool.HostState(pool.HostDisconnected), nil
+			}
+			return f, nil
+		}}
+		go w.Run(t.Context())
+		for _, x := range []struct {
+			what, want string
+			closed     bool
+			down       bool
+			after      time.Duration
+		}{
+			{what: "in the first seconds", down: true, after: lookEvery - time.Second},
+			{what: "then", down: true, after: time.Second, want: "began host_disconnected"},
+			{what: "without the store", down: true, closed: true, after: lookEvery, want: "began store_unreadable"},
+			{what: "after a while without it", closed: true, after: saidEvery, want: "stands host_disconnected, stands store_unreadable"},
+			{what: "with it again", after: lookEvery, want: "ended host_disconnected, ended store_unreadable"},
+		} {
+			closed.Store(x.closed)
+			down.Store(x.down)
+			time.Sleep(x.after)
+			synctest.Wait()
+			var got []string
+			for line := range strings.Lines(out.String()) {
+				_, line, _ = strings.Cut(line, "msg=condition.state.")
+				said, rest, _ := strings.Cut(line, " code=")
+				code, _, _ := strings.Cut(rest, " ")
+				got = append(got, said+" "+code)
+			}
+			out.Reset()
+			if got := strings.Join(got, ", "); got != x.want {
+				t.Errorf("%s: the log says %q, want %q", x.what, got, x.want)
+			}
+		}
+	})
 }

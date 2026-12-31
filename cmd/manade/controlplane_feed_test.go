@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/accounts"
+	"github.com/cplieger/manade/internal/accounts/accountstest"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
@@ -69,9 +70,7 @@ func saveToken(t *testing.T, st *store.Store, secrets *settings.Secrets, key, te
 		Family: forgeapi.FamilyGitHub, WebBaseURL: conn.WebBaseURL, Kind: forgeapi.CredKindStatic, Token: masked.NewSecret(text),
 		Issued: time.Now(), Binding: creds.NewBinding(), Destination: at,
 	}
-	if err := (accounts.Keeper{Store: st, Secrets: secrets}).Put(t.Context(), key, "my token", store.CredentialToken, &rec); err != nil {
-		t.Fatal(err)
-	}
+	accountstest.Put(t, st, secrets, &store.Credential{Key: key, Name: "my token", Kind: store.CredentialToken}, &rec)
 }
 
 // saveTokenAt saves a token and what change makes of the settings below dataDir, as if the
@@ -111,11 +110,11 @@ func serveIn(t *testing.T, st *store.Store, ids ...int64) {
 	}
 }
 
-// keyIn puts a key with no text into st, for readings that a test makes up.
+// keyIn puts a key into st whose text nobody can open, for readings that a test makes up.
 func keyIn(t *testing.T, st *store.Store) {
 	t.Helper()
-	if err := st.PutCredential(t.Context(), &store.Credential{Key: "key", Name: "key", Kind: store.CredentialToken, Binding: 7}); err != nil {
-		t.Fatal(err)
+	if ok, err := st.SaveConnection(t.Context(), &store.Actor{}, &store.Credential{Key: "key", Name: "key", Kind: store.CredentialToken, Binding: 7, Sealed: "sealed"}, 0); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
 }
 

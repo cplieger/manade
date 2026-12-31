@@ -169,5 +169,5 @@ func copyHosts(t tx, today *sqlitestore.Tx) error {
 }
 
 func note(t tx, act string) error {
-	return write(t, &JournalEntry{At: now(), Actor: Actor{Kind: actorPool}, Action: act, Subject: file, Outcome: outcomeDone})
+	return write(t, &JournalEntry{At: now(), Actor: Actor{Kind: actorPool}, Action: act, Subject: File, Outcome: outcomeDone})
 }

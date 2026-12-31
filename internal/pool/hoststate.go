@@ -15,9 +15,9 @@ type HostHistory interface {
 	State(host string, at time.Time, state HostState, detail string)
 	Status(host string, at time.Time, st *hostapi.Status)
 	// Proved takes a proof that completed: rep is nil when the probe
-	// request failed, and failure is the verdict's reason, empty when it
-	// passed.
-	Proved(host string, at time.Time, rep *hostapi.ProbeReport, failure string)
+	// request failed, and code, one of CheckFailures, and failure are the
+	// verdict's reason, empty when it passed.
+	Proved(host string, at time.Time, rep *hostapi.ProbeReport, code, failure string)
 }
 
 // HostState is a host's state as the pool serves it: ready, or the first

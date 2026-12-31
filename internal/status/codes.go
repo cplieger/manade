@@ -20,6 +20,22 @@ type ConditionCode string
 // Values are the names of Codes.
 func (ConditionCode) Values() []string { return Codes.Names() }
 
+// Open says that a page has to show one that it does not know: an older page meets a newer
+// manade.
+func (ConditionCode) Open() bool { return true }
+
+// Detail is what the condition code means, for the log.
+func Detail(code string) string {
+	i := slices.IndexFunc(Codes, func(c health.Code) bool { return c.Name == code })
+	if i < 0 {
+		return ""
+	}
+	return Codes[i].Meaning
+}
+
+// Bytes is how long one can be.
+func (ConditionCode) Bytes() (lo, hi int) { return 1, 64 }
+
 const (
 	codeHostDisconnected     ConditionCode = "host_disconnected"
 	codeHostTestFailed       ConditionCode = "host_test_failed"
@@ -67,6 +83,7 @@ const (
 // The facts.
 const (
 	factReason   = "reason"
+	factHeldBy   = "held_by"
 	factWaiting  = "waiting_count"
 	factFaults   = "fault_count"
 	factFields   = "field_count"
@@ -153,7 +170,8 @@ var Codes = slices.Concat(health.Codes{
 	code(codeAccountRightsMissing, subjectAccount, health.LevelWarning, "A GitHub App lacks rights at an account that manade needs there.",
 		text(factRights, "The rights as GitHub writes them, with a space between two.")),
 	code(codePlaceNotServed, subjectPlace, health.LevelProblem, "A repository or an organization gets no runner. The id is repository:<GitHub's number> or organization:<GitHub's number>:<kind of job>.",
-		text(factReason, "A code for what stands in the way, the detail of a job that waits for scope_not_served.")),
+		text(factReason, "A code for what stands in the way, the detail of a job that waits for scope_not_served."),
+		health.FactSpec{Name: factHeldBy, Kind: health.FactText, Optional: true, Meaning: "Who takes the jobs there instead, by the name that GitHub gives it, for the reason held_by_other_pool."}),
 	code(codeNameTaken, subjectName, health.LevelProblem, "Something that manade did not make has the name of a kind of job at GitHub, so jobs of that kind wait there. The id is repository:<GitHub's number>:<kind of job> or organization:<GitHub's number>:<kind of job>. connections.take_over has manade work with it, if it is yours.",
 		health.FactSpec{Name: factKind, Kind: health.FactText, Values: []string{"scale_set", "runner_group"}, Meaning: "What it is."},
 		text(factNumber, "GitHub's number of it.")),
@@ -164,7 +182,7 @@ var Codes = slices.Concat(health.Codes{
 	code(codeJobsHeld, "", health.LevelProblem, "manade starts no job and changes nothing at GitHub before somebody has confirmed the settings, as after a backup was brought back. Running jobs end as usual. Look at the settings, and call settings.confirm."),
 	code(codeSettingsUnreadable, "", health.LevelProblem, "This version cannot read some of the settings. What they belong to is stopped until somebody saves it.",
 		number(factFields, "How many fields.")),
-	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. The jobs run on. The log says which one to repair before manade is started anew. Only the metric has this, since the API cannot answer then.")),
-	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong. The log says why. Only the metric has this, since the API cannot answer then.")),
+	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. The jobs run on. The log says which one to repair before manade is started anew. Only the metric and the log have this, since the API cannot answer then.")),
+	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong and no job starts. The log says why. What was wrong before stays beside it.")),
 	codeDataReach,
 }, httpserver.ConditionCodes(), settingsapi.ConditionCodes(), sqlitestore.ConditionCodes(), backup.ConditionCodes())

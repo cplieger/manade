@@ -321,7 +321,7 @@ func (g *generation) proveHost(ctx context.Context, i int) {
 	} else {
 		h.report = rep
 	}
-	g.d.Hosts.Proved(h.cfg.Name, now, rep, why)
+	g.d.Hosts.Proved(h.cfg.Name, now, rep, code, why)
 	g.served(i, was)
 	g.gate()
 	g.poke()

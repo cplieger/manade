@@ -259,7 +259,7 @@ func TestEachJobReason(t *testing.T) {
 		t.Parallel()
 		r := quietRig(t, oneHost())
 		r.reg.Held(r.small().ss, true, "other-pool")
-		if w := reasonOf(t, r); w.Reason != jobScopeNotServed || w.Detail != detailHeldByOtherPool {
+		if w := reasonOf(t, r); w.Reason != jobScopeNotServed || w.Detail != DetailHeldByOtherPool {
 			t.Errorf("job %q (%q), want scope_not_served (held_by_other_pool)", w.Reason, w.Detail)
 		}
 	})

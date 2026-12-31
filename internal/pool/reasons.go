@@ -69,7 +69,7 @@ const (
 	detailEnsureFailed       = "ensure_failed"
 	DetailNotConnected       = "github_not_connected"
 	DetailUnconfirmed        = "settings_unconfirmed"
-	detailHeldByOtherPool    = "held_by_other_pool"
+	DetailHeldByOtherPool    = "held_by_other_pool"
 	detailScaleSetLost       = "scale_set_lost"
 	DetailNameTaken          = "name_taken"
 	detailForeignJob         = "foreign_job"
@@ -323,7 +323,7 @@ func (g *generation) runnersOn(h int) int {
 // and, beside held_by_other_pool, the holder; g.mu is held.
 func (g *generation) notServed(w *Waiting, b *book) {
 	w.Reason, w.Detail = jobScopeNotServed, g.unservedDetail(b)
-	if w.Detail == detailHeldByOtherPool {
+	if w.Detail == DetailHeldByOtherPool {
 		w.HeldBy = g.sets[b].holder
 	}
 }
@@ -343,7 +343,7 @@ func (g *generation) unservedDetail(b *book) string {
 	case s.lost:
 		return detailScaleSetLost
 	case s.held:
-		return detailHeldByOtherPool
+		return DetailHeldByOtherPool
 	case !s.scope.private():
 		return DetailVisibilityUnproved
 	case s.strange(g.now()):

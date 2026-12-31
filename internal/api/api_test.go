@@ -562,7 +562,9 @@ func TestAShorterHistoryGoesADayLater(t *testing.T) {
 func TestSomebodyConfirmsTheSettings(t *testing.T) {
 	a := newApp(t)
 	waits := func() bool {
-		return slices.ContainsFunc(want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions, func(c health.Condition) bool { return c.Code == "settings_unconfirmed" || c.Code == "jobs_held" })
+		return slices.ContainsFunc(want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions.Conditions, func(c httpwire.Condition[status.ConditionCode]) bool {
+			return c.Code == "settings_unconfirmed" || c.Code == "jobs_held"
+		})
 	}
 	if waits() {
 		t.Error("a new manade waits for its settings to be confirmed")
@@ -611,7 +613,9 @@ func TestAFileChangesTheTagOfWhatItChanges(t *testing.T) {
 }
 
 // Now answers what is wrong by the store and the pool of the test.
-func (a *app) Now(ctx context.Context) ([]health.Condition, error) { return a.watch.Now(ctx) }
+func (a *app) Now(ctx context.Context) ([]health.Condition, map[string][]string) {
+	return a.watch.Now(ctx)
+}
 
 // A save that the disk refuses counts, also one that a library makes for a call.
 func TestASaveOverTheAPIThatTheDiskRefuses(t *testing.T) {

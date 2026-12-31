@@ -55,7 +55,7 @@ func TestAServedScopeRoutesToItsDefaultProfile(t *testing.T) {
 		t.Errorf("variable writes %q, want each scope's set to small", got)
 	}
 	snap := r.reg.Snapshot()
-	if got, want := routeOf(t, &snap, app), (RouteStatus{Variable: runnerV, Value: "small", Found: true, State: routeSet}); got != want {
+	if got, want := routeOf(t, &snap, app), (RouteStatus{Variable: runnerV, Value: "small", State: routeSet}); got != want {
 		t.Errorf("route %+v, want %+v", got, want)
 	}
 	if got := r.records.routes[app]; got != (Route{Repo: app, Variable: runnerV, Value: "small"}) {
@@ -237,7 +237,7 @@ func TestTurningARowOffDeletesTheVariableFirst(t *testing.T) {
 		t.Error("the stopping scope's session closed, want it serving its assigned job")
 	}
 	snap := r.reg.Snapshot()
-	if got := routeOf(t, &snap, app); got.State != routeSet || got.Found {
+	if got := routeOf(t, &snap, app); got.State != routeSet || got.Value != "" {
 		t.Errorf("route %+v, want the variable gone", got)
 	}
 }

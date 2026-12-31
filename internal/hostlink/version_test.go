@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -57,14 +58,14 @@ func TestAnOlderHostIsRefusedBeforeAnyHostWork(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			a := upgradeOver(t, tc.dial, older)
 			v := a.version(t)
-			if a.status != http.StatusUpgradeRequired || v.Code != "host_version_mismatch" || v.Want != "manade-host/1" || v.Got != olderProtocol ||
-				v.Message == "" || v.Remediation == "" || a.header.Get("Upgrade") != "manade-host/1" || a.header.Get("Connection") != "Upgrade" {
+			if a.status != http.StatusUpgradeRequired || v.Code != "host_version_mismatch" || v.Want != protocol || v.Got != olderProtocol ||
+				v.Message == "" || v.Remediation == "" || a.header.Get("Upgrade") != protocol || a.header.Get("Connection") != "Upgrade" {
 				t.Errorf("answer = %d %s, Upgrade %q, Connection %q", a.status, a.body, a.header.Get("Upgrade"), a.header.Get("Connection"))
 			}
 			if _, ok := tc.srv.Link("nas"); ok {
 				t.Error("the refused host holds a link")
 			}
-			if tc.log != nil && !strings.Contains(tc.log.String(), `msg=link.host.version_refused host=nas host_speaks=manade-host/0 speaks=manade-host/1 update="the host"`) {
+			if tc.log != nil && !strings.Contains(tc.log.String(), `msg=link.host.version_refused host=nas host_speaks=manade-host/0 speaks=`+protocol+` update="the host"`) {
 				t.Errorf("the log does not say which side to update:\n%s", tc.log)
 			}
 		})
@@ -93,7 +94,8 @@ func TestAHostOfAnotherMinorConnects(t *testing.T) {
 	was := hostapi.Version
 	hostapi.Version.Minor = 3
 	t.Cleanup(func() { hostapi.Version = was })
-	for api, behind := range map[string]bool{"1.0": true, "1.3": false, "1.12": false} {
+	major := strconv.Itoa(was.Major)
+	for api, behind := range map[string]bool{major + ".0": true, major + ".3": false, major + ".12": false} {
 		t.Run(api, func(t *testing.T) {
 			r, log := newLoggedRig(t)
 			a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerAPI: api, headerName: "nas", headerInstance: "i1"})
@@ -112,7 +114,7 @@ func TestAHostOfAnotherMinorConnects(t *testing.T) {
 			}
 		})
 	}
-	for _, api := range []string{"", "2.0", "1", "1.x", "01.0"} {
+	for _, api := range []string{"", strconv.Itoa(was.Major+1) + ".0", major, major + ".x", "0" + major + ".0"} {
 		r, _ := newLoggedRig(t)
 		if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerAPI: api, headerName: "nas"}); a.status != http.StatusBadRequest {
 			t.Errorf("Manade-Api %q: answer %d, want 400", api, a.status)
@@ -195,7 +197,7 @@ func TestANewerHostReadsAnOlderControlPlanesRefusal(t *testing.T) {
 			}()
 			for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 				if ref, ok := errors.AsType[*RefusedError](u.State().Err); ok {
-					if ref.Status != http.StatusUpgradeRequired || ref.Code != "host_version_mismatch" || ref.Want != olderProtocol || ref.Got != "manade-host/1" ||
+					if ref.Status != http.StatusUpgradeRequired || ref.Code != "host_version_mismatch" || ref.Want != olderProtocol || ref.Got != protocol ||
 						ref.Message == "" || ref.Remediation == "" || u.State().Connected() {
 						t.Errorf("refused %+v, want the older control plane's 426 naming both versions", ref)
 					}
