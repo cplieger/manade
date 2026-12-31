@@ -33739,8 +33739,9 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "not_found",
-                        "invalid_path"
+                        "connection_unknown",
+                        "invalid_path",
+                        "not_found"
                       ]
                     },
                     "detail": {
@@ -33752,8 +33753,9 @@
             },
             "description": "Not Found",
             "x-error-codes": [
-              "not_found",
-              "invalid_path"
+              "connection_unknown",
+              "invalid_path",
+              "not_found"
             ]
           },
           "405": {
@@ -34104,8 +34106,9 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "not_found",
-                        "invalid_path"
+                        "connection_unknown",
+                        "invalid_path",
+                        "not_found"
                       ]
                     },
                     "detail": {
@@ -34117,8 +34120,9 @@
             },
             "description": "Not Found",
             "x-error-codes": [
-              "not_found",
-              "invalid_path"
+              "connection_unknown",
+              "invalid_path",
+              "not_found"
             ]
           },
           "405": {
@@ -34492,8 +34496,9 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "not_found",
-                        "invalid_path"
+                        "connection_unknown",
+                        "invalid_path",
+                        "not_found"
                       ]
                     },
                     "detail": {
@@ -34505,8 +34510,9 @@
             },
             "description": "Not Found",
             "x-error-codes": [
-              "not_found",
-              "invalid_path"
+              "connection_unknown",
+              "invalid_path",
+              "not_found"
             ]
           },
           "405": {
@@ -52212,7 +52218,10 @@
         },
         "x-adapter": "settingsapi",
         "x-check": {
-          "operation": "settings.backups.save.check"
+          "operation": "settings.backups.save.check",
+          "warns": [
+            "save_deletes"
+          ]
         },
         "x-max-body-bytes": 65536,
         "x-person-only": {
@@ -55725,7 +55734,10 @@
         },
         "x-adapter": "settingsapi",
         "x-check": {
-          "operation": "settings.history.save.check"
+          "operation": "settings.history.save.check",
+          "warns": [
+            "save_deletes"
+          ]
         },
         "x-max-body-bytes": 65536,
         "x-person-only": {
@@ -63519,6 +63531,11 @@
       "no_effect": true,
       "remediation": "This app does not take the connection, for the reason it names.",
       "status": 422
+    },
+    "connection_unknown": {
+      "no_effect": true,
+      "remediation": "List the keys for GitHub, and name one of them.",
+      "status": 404
     },
     "cross_origin_refused": {
       "no_effect": true,

@@ -68,6 +68,8 @@ const (
 	ProfileUnknown    errcode.Code = "profile_unknown"
 	RepositoryUnknown errcode.Code = "repository_unknown"
 	AccountUnknown    errcode.Code = "account_unknown"
+	// ConnectionUnknown is a key for GitHub that is not there.
+	ConnectionUnknown errcode.Code = "connection_unknown"
 	// RunUnknown is a finished job that is not there, or that left nothing.
 	RunUnknown errcode.Code = "run_unknown"
 	// JobUnknown is a job that neither runs nor waits, JobNotStarted one with no runner
@@ -138,6 +140,7 @@ var own = map[errcode.Code]httpwire.Spec{
 	ProfileUnknown:      {Status: http.StatusNotFound, Remediation: "Name one of the kinds of job that there are, or add this one first.", NoEffect: true},
 	RepositoryUnknown:   {Status: http.StatusNotFound, Remediation: "List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it.", NoEffect: true},
 	AccountUnknown:      {Status: http.StatusNotFound, Remediation: "List the accounts, and name one of them. One that is missing there is read once a key for GitHub reaches it.", NoEffect: true},
+	ConnectionUnknown:   {Status: http.StatusNotFound, Remediation: "List the keys for GitHub, and name one of them.", NoEffect: true},
 	RunUnknown:          {Status: http.StatusNotFound, Remediation: "List the finished jobs, and name one of them. What a failed one left goes earlier than its line.", NoEffect: true},
 	JobUnknown:          {Status: http.StatusNotFound, Remediation: "List the jobs that run or wait, or read the finished job of this number.", NoEffect: true},
 	JobNotStarted:       {Status: http.StatusConflict, Remediation: "Cancel its workflow run at GitHub, or try again once the job runs.", NoEffect: true},

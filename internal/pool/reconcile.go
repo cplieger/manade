@@ -478,7 +478,7 @@ func (g *generation) judgeRunning(b *book, r *runner, lr *hostapi.Runner, spare 
 	}
 	pr, now := &g.cfg.Profiles[b.profile], g.now()
 	switch {
-	case r.closing == exitLifetime || r.closing == exitStopped || now.Sub(r.created) > pr.MaxLifetime.Duration():
+	case r.closing == exitLifetime || r.closing == exitCancelled || now.Sub(r.created) > pr.MaxLifetime.Duration():
 		return &action{kind: actExpire, b: b, r: r, lr: *lr}
 	case r.state == busy:
 		return nil
@@ -732,8 +732,8 @@ func (g *generation) expire(ctx context.Context, a *action) {
 		return
 	}
 	g.closeRecord(ctx, a.b, a.r, reason, true, &ev)
-	if reason == exitStopped {
-		g.log.Info("job.run.stopped", "detail", "somebody asked for it", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
+	if reason == exitCancelled {
+		g.log.Info("job.run.cancelled", "detail", "somebody asked for it", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
 		return
 	}
 	g.log.Warn("pool.runner.outlived", "detail", "it passed the max_lifetime_ms of its profile, so it was removed", "host", g.hosts[a.r.host].cfg.Name,

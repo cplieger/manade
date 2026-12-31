@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="1dfd3ca8032ee7f0">
+<meta name="document-digest" content="42445a11869d05a0">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -4552,7 +4552,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>connection_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -4652,7 +4652,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>connection_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -4757,7 +4757,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>connection_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_not_reached</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
@@ -7085,7 +7085,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Check</dt>
-<dd><a href="#opSettingsBackupsSaveCheck"><code>settings.backups.save.check</code></a> takes the same request, changes nothing and says what this call would refuse</dd>
+<dd><a href="#opSettingsBackupsSaveCheck"><code>settings.backups.save.check</code></a> takes the same request, changes nothing and says what this call would refuse; it warns with <code>save_deletes</code></dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeSaveSettingsNoSecrets"><code>Save_Settings_NoSecrets</code></a></dd>
 </dl>
@@ -7525,7 +7525,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Check</dt>
-<dd><a href="#opSettingsHistorySaveCheck"><code>settings.history.save.check</code></a> takes the same request, changes nothing and says what this call would refuse</dd>
+<dd><a href="#opSettingsHistorySaveCheck"><code>settings.history.save.check</code></a> takes the same request, changes nothing and says what this call would refuse; it warns with <code>save_deletes</code></dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeSaveHistoryNoSecrets"><code>Save_History_NoSecrets</code></a></dd>
 </dl>
@@ -8493,6 +8493,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>connection_forbidden</code></td><td>403</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an account that may change the app&#39;s forge connections to make this change.</td></tr>
 <tr><td><code>connection_invalid</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the details of the connection, then check it again.</td></tr>
 <tr><td><code>connection_refused</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This app does not take the connection, for the reason it names.</td></tr>
+<tr><td><code>connection_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the keys for GitHub, and name one of them.</td></tr>
 <tr><td><code>cross_origin_refused</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td><code>cursor_invalid</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again from its first page, without a cursor.</td></tr>
 <tr><td><code>forge_app_key_invalid</code></td><td>400</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the App key or its App id, then check it again.</td></tr>

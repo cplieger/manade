@@ -84,7 +84,7 @@ func connector(o *Options) (*httpwire.Adapter, error) {
 // connections are manade's own calls for its keys for GitHub.
 func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	params, view, owners := reflect.TypeFor[wire.ConnectionParams](), reflect.TypeFor[wire.ConnectionView](), []*httpwire.Owner{storewire.Owner()}
-	unknown := []errcode.Code{httpwire.CodeNotFound}
+	unknown := []errcode.Code{codes.ConnectionUnknown}
 	return []httpwire.Endpoint{
 		{
 			Name: "connections.list", Method: http.MethodGet, Path: "/connections", Access: scoped(access.RightView), Owners: owners, List: true, Searches: []string{fieldName, fieldAccounts}, Changes: []string{listConnections},
@@ -104,7 +104,7 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "connections.take_account", Method: http.MethodPost, Path: "/connections/{key}/take-account", Access: scoped(access.RightConnections), Owners: owners,
 			Summary: "Serve an account with this key", Description: "Gives the key an account that another key serves, once GitHub has answered that the key reaches it, with the repositories that it reaches there. The other key keeps its other accounts. Where the key serves the account already it stays so. A call that is sent again after somebody gave the account to another key takes it back.",
-			Params: params, Request: reflect.TypeFor[wire.TakeAccount](), Response: view, Codes: []errcode.Code{httpwire.CodeNotFound, codes.AccountNotReached},
+			Params: params, Request: reflect.TypeFor[wire.TakeAccount](), Response: view, Codes: []errcode.Code{codes.ConnectionUnknown, codes.AccountNotReached},
 		},
 		{
 			Name: "connections.take_over", Method: http.MethodPost, Path: "/connections/take-over", Access: scoped(access.RightConnections), Owners: owners, Status: http.StatusAccepted,
@@ -220,7 +220,7 @@ func viewOf(ctx context.Context, o *Options, key wire.ConnectionKey) (wire.Conne
 	}
 	i := slices.IndexFunc(all, func(v wire.ConnectionView) bool { return v.Key == key })
 	if i < 0 {
-		return wire.ConnectionView{}, &httpwire.Error{Code: httpwire.CodeNotFound, Message: "there is no key for GitHub of this name"}
+		return wire.ConnectionView{}, &httpwire.Error{Code: codes.ConnectionUnknown, Message: "there is no key for GitHub of this name"}
 	}
 	return all[i], nil
 }

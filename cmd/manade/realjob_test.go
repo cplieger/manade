@@ -336,7 +336,7 @@ func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
 	for deadline := time.Now().Add(time.Minute); r.status == http.StatusNotFound && time.Now().Before(deadline); r = c.call(t, http.MethodGet, "/api/runs/"+id, nil) {
 		time.Sleep(time.Second)
 	}
-	if run := read[wire.RunView](t, r, http.StatusOK); run.Exit != "stopped" {
+	if run := read[wire.RunView](t, r, http.StatusOK); run.Exit != "cancelled" {
 		t.Errorf("the history has %+v, want its runner stopped", run)
 	}
 }

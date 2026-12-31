@@ -96,7 +96,7 @@ func (g *generation) atWork() (out []working) {
 			if r.state == busy {
 				out = append(out, working{
 					name: r.name, repository: r.repository, set: keyOf(b.ss), host: r.host, ending: r.closing != "",
-					endable: !r.completed && g.hosts[r.host].reachable, end: func() { r.closing = exitStopped },
+					endable: !r.completed && g.hosts[r.host].reachable, end: func() { r.closing = exitCancelled },
 				})
 			}
 		}

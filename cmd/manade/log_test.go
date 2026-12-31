@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -34,7 +35,7 @@ func TestTheFormOfTheLog(t *testing.T) {
 			continue
 		}
 		for i, line := range lines {
-			if !strings.Contains(line, want[i]) {
+			if !strings.Contains(line, want[i]) || format != "text" && !json.Valid([]byte(line)) {
 				t.Errorf("LOG_FORMAT=%s writes %q, want %q", format, line, want[i])
 			}
 		}

@@ -39,7 +39,7 @@ func (r *rig) ended(t *testing.T, name string) bool {
 	if left := len(r.hosts[0].running()); left != 2-len(x) {
 		t.Errorf("%d runners left after %d exits, want the other one untouched", left, len(x))
 	}
-	return len(x) == 1 && x[0].Reason == exitStopped && r.m.exits[exitStopped] == 1
+	return len(x) == 1 && x[0].Reason == exitCancelled && r.m.exits[exitCancelled] == 1
 }
 
 // Somebody ends one job. A runner that has none is no job to end.
@@ -303,7 +303,7 @@ func TestAJobWithoutItsScaleSetIsEnded(t *testing.T) {
 		}
 	}
 	r.pass()
-	if x := r.runs.exitOf(name); len(x) != 1 || x[0].Reason != exitStopped || slices.Contains(r.hosts[0].running(), name) {
+	if x := r.runs.exitOf(name); len(x) != 1 || x[0].Reason != exitCancelled || slices.Contains(r.hosts[0].running(), name) {
 		t.Errorf("exits %+v, want the job stopped", x)
 	}
 }
@@ -323,7 +323,7 @@ func TestAStopThatFailedHalfWayKeepsItsReason(t *testing.T) {
 		t.Fatalf("exits %+v while its container is there", x)
 	}
 	r.pass()
-	if x := r.runs.exitOf(name); len(x) != 1 || x[0].Reason != exitStopped {
+	if x := r.runs.exitOf(name); len(x) != 1 || x[0].Reason != exitCancelled {
 		t.Errorf("exits %+v, want it stopped and not failed", x)
 	}
 }
@@ -333,7 +333,7 @@ func TestAStopOutlivesARetirement(t *testing.T) {
 	t.Parallel()
 	r, name := withJobs(t, app)
 	rr := r.small().runners[name]
-	for was, want := range map[ExitReason]ExitReason{exitStopped: exitStopped, exitIdle: ""} {
+	for was, want := range map[ExitReason]ExitReason{exitCancelled: exitCancelled, exitIdle: ""} {
 		rr.closing = was
 		r.gh.set(func(g *fakeGitHub) { g.busy = map[int64]bool{rr.id: true} })
 		r.p.retire(t.Context(), &action{b: r.small(), r: rr})
