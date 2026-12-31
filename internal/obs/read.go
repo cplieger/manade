@@ -165,10 +165,14 @@ func (m *Metrics) collect(ctx context.Context, e *measure.Emitter) error {
 		e.Emit(d.booting, 1)
 		return nil
 	}
-	m.emitStore(e, src)
 	for _, c := range status.Codes.Series(src.Conditions(ctx)) {
 		e.Emit(d.condition, b2f(c.Active), c.Code, c.ID)
 	}
+	if src.Pool == nil {
+		e.Emit(d.booting, 1)
+		return nil
+	}
+	m.emitStore(e, src)
 	s := src.Pool()
 	e.Emit(d.booting, b2f(!s.Booted))
 	head := 0.0

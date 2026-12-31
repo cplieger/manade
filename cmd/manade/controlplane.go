@@ -33,6 +33,7 @@ import (
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -192,58 +193,60 @@ func servePool(ctx context.Context, r *cpRun) int {
 	case err != nil && ctx.Err() != nil: // a stop says nothing about the files
 		return 0
 	case err != nil:
-		wait := lifecycle.Part{Name: "outage", Run: func(ctx context.Context) error { <-ctx.Done(); return nil }}
-		return outage(ctx, r, folder, err, []lifecycle.Part{wait}, nil, nil)
+		return outage(ctx, r, folder, nil, saved, err)
 	}
 	saved.opened(ctx, st, r.log)
-	if st.Fault() != nil {
-		return serveWithoutStore(ctx, r, folder, st, saved)
+	if err := st.Fault(); err != nil {
+		return outage(ctx, r, folder, st, saved, err)
 	}
 	return serveStore(ctx, r, st, saved)
 }
 
-// outage holds a control plane whose store cannot open, for err, until ctx
-// ends: /healthz names the reason, the log the error, and the files are left
-// as they were. parts are what goes on without the store, and where names their addresses
-// for the log.
-func outage(ctx context.Context, r *cpRun, folder string, err error, parts []lifecycle.Part, where []any, ends *open) int {
-	said := slices.Concat([]any{"detail", "no job starts until the store is repaired or replaced and the control plane restarts", "folder", folder, "error", err, "ops", r.ops.String(), "help", storecmd.Explain(appName, err)}, where)
-	r.log.Error("store.files.open_failed", said...)
-	r.health.outage(err)
-	return r.run(ctx, parts, ends)
-}
-
-// serveWithoutStore runs what goes on where the file of manade's own rows alone does not
-// open: the API, which signs in and brings a backup back, and the commands on the server.
-func serveWithoutStore(ctx context.Context, r *cpRun, folder string, st *store.Store, saved *copies) int {
-	ends := &open{func(context.Context) error { return st.Close() }}
+// outage holds a control plane whose store cannot open, for why, until ctx ends: /healthz
+// names the reason and the log the error, and the files are left as they were. The API and
+// the commands on the server go on: the owner signs in and brings a backup back. st is nil
+// where not even the accounts open, and then every call answers that nobody can sign in.
+func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved *copies, why error) int {
+	ends := &open{}
 	defer ends.giveUp(ctx, r.log)
-	if ctx.Err() != nil { // a stop says nothing about the files
-		return 0
+	var secrets *settings.Secrets
+	var parts []lifecycle.Part
+	if st != nil {
+		*ends = append(*ends, func(context.Context) error { return st.Close() })
+		if ctx.Err() != nil { // a stop says nothing about the files
+			return 0
+		}
+		keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
+		*ends = append(*ends, func(context.Context) error { closeKeys(keys, r.log); return nil })
+		saved.keys.Store(keys)
+		secrets, parts = secretsOf(keys), append(parts, watched(st))
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	saved.restartBy(stop, r.log)
-	keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
-	*ends = append(*ends, func(context.Context) error { closeKeys(keys, r.log); return nil })
-	saved.keys.Store(keys)
-	parts := []lifecycle.Part{watched(st)}
-	ports, err := openAPI(ctx, r, st, secretsOf(keys), saved, &api.Options{Started: time.Now()})
+	var ports *apiPorts
+	watch := &status.Watch{Log: r.log, Read: func(context.Context) (*status.Facts, error) {
+		return &status.Facts{Ports: ports.conditions(), Backups: saved.State(time.Now()), APIClosed: !ports.serving()}, why
+	}}
+	ports, err := openAPI(ctx, r, st, secrets, saved, &api.Options{Status: watch, Started: time.Now()})
 	if err != nil { // the command on the server still helps, and /healthz names it
 		r.log.Error("api.service.failed", "error", err)
-		return outage(ctx, r, folder, st.Fault(), parts, nil, ends)
+		ports = &apiPorts{}
 	}
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
-	where := ports.where()
+	parts = append(parts, part("status", watch.Run))
 	if ports.ports != nil {
 		parts = append(parts, lifecycle.Part{Name: "api", Run: ports.run})
 	}
+	said := []any{"detail", "no job starts until the store is repaired or replaced and the control plane restarts", "folder", folder, "error", why, "ops", r.ops.String(), "help", storecmd.Explain(appName, why)}
 	if aln := r.admin(); aln != nil {
 		*ends = append(*ends, func(context.Context) error { _ = aln.Close(); return nil }) // httpserver.Run has closed it already
-		parts = append(parts, r.commands(ports, aln))
-		where = append(where, "admin_socket", r.cfg.AdminSocket)
+		parts, said = append(parts, r.commands(ports, aln)), append(said, "admin_socket", r.cfg.AdminSocket)
 	}
-	return outage(ctx, r, folder, st.Fault(), parts, where, ends)
+	r.log.Error("store.files.open_failed", append(said, ports.where()...)...)
+	r.metrics.Ready(&obs.Sources{Conditions: watch.Now})
+	r.health.outage(why)
+	return r.run(ctx, parts, ends)
 }
 
 // watched ends the control plane once one of the files of st has stopped.
@@ -289,9 +292,6 @@ type open []func(context.Context) error
 
 // take hands it over to who closes it from now on.
 func (o *open) take() []func(context.Context) error {
-	if o == nil {
-		return nil
-	}
 	all := *o
 	*o = nil
 	return all
@@ -367,7 +367,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	}
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
 	keeper := history.NewHousekeeper(st, ports.whileServing(source.config.Load), r.log)
-	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.All, Housekeeping: keeper.Due})
+	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.Now, Housekeeping: keeper.Due})
 	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper, accounts: source})
 
 	// The pool's shutdown removes idle runners over the host links and records their exits, so

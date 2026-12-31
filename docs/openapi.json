@@ -7929,7 +7929,6 @@
           "started_at",
           "version",
           "conditions",
-          "jobs",
           "running"
         ],
         "type": "object"
@@ -64883,7 +64882,7 @@
     },
     "/api/status": {
       "get": {
-        "description": "Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well.",
+        "description": "Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well. It answers also where the store does not open, without what stands in it, and names that among the conditions.",
         "operationId": "status.get",
         "responses": {
           "200": {
@@ -65117,29 +65116,6 @@
               "internal_not_run"
             ]
           },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "outcome_unknown"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Bad Gateway",
-            "x-error-codes": [
-              "outcome_unknown"
-            ]
-          },
           "503": {
             "content": {
               "application/json": {
@@ -65148,8 +65124,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "store_damaged",
-                        "store_unavailable",
                         "accounts_unavailable"
                       ]
                     },
@@ -65162,32 +65136,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
-              "store_damaged",
-              "store_unavailable",
               "accounts_unavailable"
-            ]
-          },
-          "507": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "store_full"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Insufficient Storage",
-            "x-error-codes": [
-              "store_full"
             ]
           }
         },

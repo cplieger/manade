@@ -181,7 +181,7 @@ func TestALostStoreIsNoFirstStart(t *testing.T) {
 		}
 	}
 	mustClose(t, open(t, dir))
-	if err := os.Remove(filepath.Join(dir, Folder, file+".db")); err != nil {
+	if err := os.Remove(filepath.Join(dir, Folder, File+".db")); err != nil {
 		t.Fatal(err)
 	}
 	s, err := Open(t.Context(), dir, Options{})

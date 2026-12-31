@@ -94,11 +94,11 @@ func (h hostLinks) LetGo(ctx context.Context, name string) {
 	h.enrol.LetGo(ctx, name)
 }
 
-// factsNow is f with what the store knows.
+// factsNow is f with what the store knows, and f alone with an error.
 func factsNow(ctx context.Context, st *store.Store, f *status.Facts) (*status.Facts, error) {
 	known, err := st.Overview(ctx)
 	if err != nil {
-		return nil, err
+		return f, err
 	}
 	f.Known, f.Reach = &known, st.Reach()
 	f.Reach["backups"] = f.Backups.Reach

@@ -3,6 +3,7 @@ package status
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/manade/internal/accounts"
@@ -44,26 +46,22 @@ type Facts struct {
 
 // Watch answers the conditions. It is safe for concurrent use.
 type Watch struct {
-	// Read reads the facts.
+	// Read reads the facts. With an error it answers what is known without the store.
 	Read func(context.Context) (*Facts, error)
 	// Log gets a line when a condition begins, changes and ends, nil for slog.Default().
 	Log *slog.Logger
 	// began holds when each condition that does not know it itself was first there.
 	began map[key]time.Time
-	// judged is what was wrong by the pool when it last worked by the newest settings, and
-	// last all that was wrong at the last look.
+	// judged is what was wrong by the pool when it last worked by the newest settings, last
+	// all that was wrong at the last look, and things the ids when the store could last be
+	// read.
 	judged conditions
 	last   []health.Condition
-	// wrong and things are the answer of All when the store could last be read.
-	wrong  []health.Condition
 	things map[string][]string
 	mu     sync.Mutex
 }
 
 type key struct{ code, id string }
-
-// unreadable is what is wrong where nobody can ask what is.
-var unreadable = health.Condition{Code: string(codeStoreUnreadable), Level: health.LevelProblem}
 
 // lookEvery is how often Run looks, and so how wrong the beginning of a condition can be.
 const lookEvery = 15 * time.Second
@@ -79,11 +77,8 @@ func (w *Watch) Run(ctx context.Context) {
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
 	for {
-		switch all, _, err := w.look(ctx); {
-		case err == nil:
-			said.Record(all)
-		case ctx.Err() == nil: // what was wrong before is not over, since nobody could ask
-			said.Record([]health.Condition{unreadable}, Codes.Names()...)
+		if wrong, _ := w.Now(ctx); ctx.Err() == nil {
+			said.Record(wrong)
 		}
 		select {
 		case <-ctx.Done():
@@ -93,35 +88,23 @@ func (w *Watch) Run(ctx context.Context) {
 	}
 }
 
-// Now answers what is wrong, by code and id.
-func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
-	all, _, err := w.look(ctx)
-	return all, err
-}
-
-// All answers the same for the metric, with the ids of all things by what a code is about,
-// so that each has a series. While the store cannot be read it answers that and what was so
-// before, since an alert ends with its series.
-func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[string][]string) {
-	all, f, err := w.look(ctx)
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if err != nil {
-		now := unreadable
-		now.Since = time.Now().UTC().Truncate(time.Second)
-		return append(slices.Clone(w.wrong), now), w.things
-	}
-	w.wrong, w.things = all, f.things()
-	return w.wrong, w.things
-}
-
-func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
+// Now answers what is wrong, by code and id, and the ids of all things by what a code is
+// about, so that the metric has a series for each. While the store cannot be read it answers
+// that and what was so before: nobody could ask whether it is over.
+func (w *Watch) Now(ctx context.Context) (wrong []health.Condition, things map[string][]string) {
 	w.mu.Lock() // also while it reads: an older look must not end after a newer one
 	defer w.mu.Unlock()
-	f, err := w.Read(ctx)
-	if err != nil {
-		return nil, nil, err
+	switch f, err := w.Read(ctx); {
+	case err == nil:
+		w.last, w.things = w.since(w.found(f)), f.things()
+	case ctx.Err() == nil:
+		w.last = w.since(w.kept(f, err))
 	}
+	return slices.Clone(w.last), w.things
+}
+
+// found answers what is wrong by f.
+func (w *Watch) found(f *Facts) []health.Condition {
 	if !f.behind() { // else it may still be so, and whoever is told must not hear that it is over
 		w.judged = byPool(f)
 	}
@@ -131,22 +114,42 @@ func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 			all = append(all, c)
 		}
 	}
+	return all
+}
+
+// kept answers what is wrong where the store cannot be read, for err.
+func (w *Watch) kept(f *Facts, err error) []health.Condition {
+	all := beside(f)
+	all.add(codeStoreUnreadable, "", time.Time{})
+	if errors.Is(err, sqlitestore.ErrDamaged) {
+		all.add(sqlitestore.CondDamaged, store.File, time.Time{})
+	}
+	asked := slices.Concat(httpserver.ConditionCodes(), backup.ConditionCodes()).Names()
+	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed), string(codeStoreUnreadable), sqlitestore.CondDamaged)
+	for _, c := range w.last {
+		if !slices.Contains(asked, c.Code) {
+			all = append(all, c)
+		}
+	}
+	return all
+}
+
+// since gives each of all that does not know it the time at which it was first there.
+func (w *Watch) since(all []health.Condition) []health.Condition {
 	slices.SortFunc(all, func(a, b health.Condition) int {
 		return cmp.Or(strings.Compare(a.Code, b.Code), strings.Compare(a.ID, b.ID))
 	})
-	now := time.Now()
-	began := map[key]time.Time{}
+	now, began := time.Now(), map[key]time.Time{}
 	for i := range all {
-		c := &all[i]
+		c, at := &all[i], key{all[i].Code, all[i].ID}
 		if c.Since.IsZero() {
-			at := key{c.Code, c.ID}
 			c.Since = cmp.Or(w.began[at], now)
-			began[at] = c.Since
 		}
 		c.Since = c.Since.UTC().Truncate(time.Second)
+		began[at] = c.Since
 	}
-	w.began, w.last = began, all
-	return all, f, nil
+	w.began = began
+	return all
 }
 
 // things are the ids of what the settings name and the keys reach, by what a code is about.
@@ -229,7 +232,7 @@ func (f *Facts) excused(stopped map[string][]config.Finding) map[string]bool {
 // derive answers what else is wrong by f. A condition whose beginning f does not know has
 // none.
 func derive(f *Facts) conditions {
-	cs, stopped := conditions(slices.Concat(f.Ports, f.Known.Settings.Unconfirmed)), Stopped(f.Known)
+	cs, stopped := append(beside(f), f.Known.Settings.Unconfirmed...), Stopped(f.Known)
 	cs.hosts(f)
 	cs.gitHub(f.Known)
 	cs.settings(f.Known, stopped)
@@ -240,7 +243,12 @@ func derive(f *Facts) conditions {
 		cs = append(cs, s.Conditions...)
 	}
 	cs.folders(f.Reach)
-	cs = append(cs, f.Backups.Conditions...)
+	return cs
+}
+
+// beside answers what is wrong by what f knows without the store.
+func beside(f *Facts) conditions {
+	cs := conditions(slices.Concat(f.Ports, f.Backups.Conditions))
 	if f.ListenerDown {
 		cs.add(codeHostListenerDown, "", time.Time{})
 	}

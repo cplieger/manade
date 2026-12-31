@@ -37,9 +37,10 @@ type apiPorts struct {
 	calls *api.API
 }
 
-// openAPI opens both ports, for calls that act on what on holds beside the store. Where the file of the people or its key does not open they
-// answer that nobody can sign in, and where the certificates do not there are none: a new
-// start would repair neither, and the jobs run all the same.
+// openAPI opens both ports, for calls that act on what on holds beside the store. Where the
+// file of the people or its key does not open, or st is nil, they answer that nobody can sign
+// in, and where the certificates do not there are none: a new start would repair neither, and
+// the jobs run all the same.
 func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, saved *copies, on *api.Options) (*apiPorts, error) {
 	p := &apiPorts{}
 	names, err := p.api(ctx, r, st, secrets, saved, on)
@@ -73,6 +74,9 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 // api makes the calls, none where nobody can sign in, and answers the names of the
 // credentials they take.
 func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, saved *copies, on *api.Options) (names httpserver.CredentialNames, err error) {
+	if st == nil {
+		return names, nil
+	}
 	db, err := st.People()
 	var people *signin.Service
 	if err == nil {

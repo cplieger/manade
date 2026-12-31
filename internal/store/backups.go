@@ -12,7 +12,7 @@ import (
 // back by, in the control plane and in the command on the server.
 func BackupConfig(dataDir string, o *Options) (backup.Config, error) {
 	sections, err := settings.NewSections()
-	return backup.Config{Store: configOf(dataDir, o, sections), App: file, Dir: filepath.Join(dataDir, backups), Logger: o.Log}, err
+	return backup.Config{Store: configOf(dataDir, o, sections), App: File, Dir: filepath.Join(dataDir, backups), Logger: o.Log}, err
 }
 
 // Set answers both files, for their backups.

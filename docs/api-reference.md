@@ -7510,7 +7510,7 @@ Errors of status.codes.all
 
 Read what is wrong now
 
-Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well.
+Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well. It answers also where the store does not open, without what stands in it, and names that among the conditions.
 
 Access\: an API key with scope `view`
 
@@ -7534,9 +7534,7 @@ Errors of status.get
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ## Errors
 
@@ -11031,7 +11029,7 @@ Members of StatusView
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `conditions` | array of [`Condition`](#shape-condition) or null | yes | |
-| `jobs` | [`JobCounts`](#shape-jobcounts) | yes | |
+| `jobs` | [`JobCounts`](#shape-jobcounts) | no | |
 | `running` | boolean | yes | |
 | `started_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `time_zone` | string | no | |

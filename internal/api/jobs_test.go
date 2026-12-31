@@ -210,7 +210,7 @@ func TestTheStatus(t *testing.T) {
 	a := newApp(t)
 	a.atWork(t)
 	s := want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK)
-	if len(s.Conditions.Conditions) != 1 || s.Conditions.Conditions[0].Code != "no_connection" || s.Version != "v0.0.0-test" || s.Jobs != (wire.JobCounts{Running: 2, Queued: 3}) {
+	if len(s.Conditions.Conditions) != 1 || s.Conditions.Conditions[0].Code != "no_connection" || s.Version != "v0.0.0-test" || s.Jobs == nil || *s.Jobs != (wire.JobCounts{Running: 2, Queued: 3}) {
 		t.Errorf("%+v, want that there is no key", s)
 	}
 	codes := want[health.Codes](t, a.serve(a.request(t, http.MethodGet, "/status/codes/all", "")), http.StatusOK)

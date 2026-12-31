@@ -30,7 +30,7 @@ func configBelow(t *testing.T, dir string) sqlitestore.Config {
 // restoreInto brings backup back into the store below dir, which is closed.
 func restoreInto(t *testing.T, dir, backup string) {
 	t.Helper()
-	if err := sqlitestore.Restore(t.Context(), configBelow(t, dir), sqlitestore.Restoring{File: file, Backup: backup}); err != nil {
+	if err := sqlitestore.Restore(t.Context(), configBelow(t, dir), sqlitestore.Restoring{File: File, Backup: backup}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -212,7 +212,7 @@ func TestABackupComesBackIntoAnEmptyInstallation(t *testing.T) {
 		want   map[string][]string
 	}{
 		"before its first start": {func(t *testing.T, dir string) {
-			for _, p := range []string{file + ".db", file + ".db-wal", file + ".db-shm"} {
+			for _, p := range []string{File + ".db", File + ".db-wal", File + ".db-shm"} {
 				if err := os.Remove(filepath.Join(dir, Folder, p)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 					t.Fatal(err)
 				}

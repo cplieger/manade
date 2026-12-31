@@ -613,7 +613,9 @@ func TestAFileChangesTheTagOfWhatItChanges(t *testing.T) {
 }
 
 // Now answers what is wrong by the store and the pool of the test.
-func (a *app) Now(ctx context.Context) ([]health.Condition, error) { return a.watch.Now(ctx) }
+func (a *app) Now(ctx context.Context) ([]health.Condition, map[string][]string) {
+	return a.watch.Now(ctx)
+}
 
 // A save that the disk refuses counts, also one that a library makes for a call.
 func TestASaveOverTheAPIThatTheDiskRefuses(t *testing.T) {

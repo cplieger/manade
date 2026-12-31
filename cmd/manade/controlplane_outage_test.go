@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/manade/docs"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
+	"github.com/cplieger/manade/internal/wire"
 )
 
 // another leaves a store under dataDir whose file went through steps, which
@@ -156,7 +157,11 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			}
 			if _, body := get(t, "http://"+m[1]+"/metrics"); !strings.Contains(body, "manade_booting 1\n") {
 				t.Errorf("/metrics does not read booting:\n%s", body)
+			} else if !strings.Contains(body, `manade_condition{code="store_unreadable",id=""} 1`) {
+				t.Errorf("/metrics does not say that the store cannot be read:\n%s", body)
 			}
+			anybody, _ := ports(t, out, dir)
+			refusal(t, anybody.call(t, http.MethodGet, "/api/status", nil), http.StatusServiceUnavailable, "accounts_unavailable")
 			cancel()
 			select {
 			case <-draining:
@@ -212,6 +217,17 @@ func TestTheOwnerBringsABackupBackOverADamagedStore(t *testing.T) {
 			t.Errorf("%s answers %d %s, want that the store is damaged", row, a.status, a.body)
 		}
 	}
+	var wrong []string
+	for _, c := range read[wire.StatusView](t, again.call(t, http.MethodGet, "/api/status", nil), http.StatusOK).Conditions.Conditions {
+		wrong = append(wrong, string(c.Code)+":"+c.ID)
+	}
+	if want := []string{"store_damaged:manade", "store_unreadable:"}; !slices.Equal(wrong, want) {
+		t.Errorf("the status names %q, want %q", wrong, want)
+	}
+	m := outageOpsRe.FindStringSubmatch(out.String())
+	if _, body := get(t, "http://"+m[1]+"/metrics"); !strings.Contains(body, `manade_condition{code="store_damaged",id="manade"} 1`) || !strings.Contains(body, "manade_booting 1\n") {
+		t.Errorf("the figures do not say that the store is damaged:\n%s", body)
+	}
 	runs := read[backupapi.Runs](t, again.call(t, http.MethodGet, "/api/backups/runs", nil), http.StatusOK).Runs
 	if len(runs) == 0 {
 		t.Fatal("no backup is named")
@@ -257,7 +273,7 @@ func callsWithoutBody(t *testing.T) map[string]bareCall {
 	for path, calls := range doc.Paths {
 		for method, c := range calls {
 			area, _, _ := strings.Cut(c.Name, ".")
-			if c.Body == nil && !slices.Contains([]string{"auth", "backups", "document", "lists"}, area) && c.Name != "status.codes.all" {
+			if c.Body == nil && !slices.Contains([]string{"auth", "backups", "document", "lists"}, area) && !strings.HasPrefix(c.Name, "status.") {
 				out[c.Name] = bareCall{strings.ToUpper(method), fill.Replace(path)}
 			}
 		}

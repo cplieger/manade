@@ -181,6 +181,6 @@ var Codes = slices.Concat(health.Codes{
 	code(codeSettingsUnreadable, "", health.LevelProblem, "This version cannot read some of the settings. What they belong to is stopped until somebody saves it.",
 		number(factFields, "How many fields.")),
 	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. The jobs run on. The log says which one to repair before manade is started anew. Only the metric and the log have this, since the API cannot answer then.")),
-	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong. The log says why. Only the metric and the log have this, since the API cannot answer then.")),
+	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong and no job starts. The log says why. What was wrong before stays beside it.")),
 	codeDataReach,
 }, httpserver.ConditionCodes(), settingsapi.ConditionCodes(), sqlitestore.ConditionCodes(), backup.ConditionCodes())
