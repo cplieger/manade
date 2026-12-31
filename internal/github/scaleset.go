@@ -80,9 +80,11 @@ type ScaleSets struct {
 	gh    *Key
 	info  scaleset.SystemInfo
 	web   string
-	// told holds, by scope, the scale sets of others that the log has named last.
-	told map[string]string
-	mu   sync.Mutex
+	// told holds, by place, the scale sets of others that the log has named last, and looked
+	// when the other groups of an organization were looked through for them.
+	told   map[string]string
+	looked map[string]time.Time
+	mu     sync.Mutex
 }
 
 // scopeClient is one scope's client, nil until its first use under the name and
@@ -101,7 +103,7 @@ func NewScaleSets(gh *Key, tr http.RoundTripper, r *REST, version string) *Scale
 
 func newScaleSets(gh *Key, tr http.RoundTripper, r *REST, version, web string) *ScaleSets {
 	return &ScaleSets{
-		rest: r, key: gh.App, now: time.Now, byKey: map[string]*scopeClient{}, gh: gh, web: web, told: map[string]string{},
+		rest: r, key: gh.App, now: time.Now, byKey: map[string]*scopeClient{}, gh: gh, web: web, told: map[string]string{}, looked: map[string]time.Time{},
 		// scaleset keeps its own retries above the client, and raises the
 		// timeout for its long poll.
 		hc:   &http.Client{Transport: tr, Timeout: 3 * requestTimeout},
@@ -205,6 +207,97 @@ func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.
 	return s.putAll(ctx, c, cfg, &with, int(ss.Group), save)
 }
 
+// lookAgain is how often the other groups of an organization are looked through.
+const lookAgain = time.Hour
+
+// LookAround names the scale sets in the other runner groups of an organization that take
+// the jobs of its scopes, all, too, once an hour. GitHub gives a job to any of them, and one
+// that an older version has left has nobody behind it.
+func (s *ScaleSets) LookAround(ctx context.Context, all []*Stand) {
+	at, now := &all[0].Scope.Place, s.now()
+	s.mu.Lock()
+	due := now.Sub(s.looked[at.Name]) >= lookAgain
+	if due {
+		s.looked[at.Name] = now
+	}
+	s.mu.Unlock()
+	if !due {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	names, err := s.sameElsewhere(ctx, all)
+	if err != nil {
+		s.rest.failure(ctx, opScaleSet)
+		return
+	}
+	s.name(at.Name, names)
+}
+
+func (s *ScaleSets) sameElsewhere(ctx context.Context, all []*Stand) (names []string, err error) {
+	at := &all[0].Scope.Place
+	c, err := s.client(ctx, s.scope(all[0].Scope))
+	if err != nil {
+		return nil, err
+	}
+	gh, err := s.rest.auth.forge(ctx, at)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := groupsOf(ctx, gh, at.Owner)
+	if err != nil {
+		return nil, err
+	}
+	for i := range groups {
+		g := &groups[i]
+		if open, err := reaches(ctx, gh, at.Owner, g, all); err != nil {
+			return nil, err
+		} else if !open {
+			continue
+		}
+		sets, err := c.ListRunnerScaleSets(ctx, int(g.ID))
+		if err != nil {
+			return nil, err
+		}
+		for j := range sets {
+			if slices.ContainsFunc(all, func(at *Stand) bool { return takes(&sets[j], at.Scope.Profiles[0]) }) {
+				names = append(names, g.Name+"/"+sets[j].Name)
+			}
+		}
+	}
+	return names, nil
+}
+
+// owns reports that manade made the runner group number for at.
+func (at *Stand) owns(number int64) bool {
+	for _, ss := range at.Made {
+		if ss.Group == number {
+			return true
+		}
+	}
+	return false
+}
+
+// reaches reports that a job of one of the repositories of all can go to group g, which is
+// none of manade's own.
+func reaches(ctx context.Context, c *forgeapi.Client, org string, g *actions.RunnerGroup, all []*Stand) (bool, error) {
+	if slices.ContainsFunc(all, func(at *Stand) bool { return at.owns(g.ID) }) {
+		return false, nil
+	}
+	if g.Visibility != actions.VisibilitySelected {
+		return true, nil
+	}
+	repos, err := groupRepos(ctx, c, org, g.ID)
+	return slices.ContainsFunc(repos, func(r forgeapi.Repository) bool {
+		return slices.ContainsFunc(all, func(at *Stand) bool { return slices.Contains(at.Repos, r.ForgeID) })
+	}), err
+}
+
+// takes reports that a job for name can go to set.
+func takes(set *scaleset.RunnerScaleSet, name string) bool {
+	return urlform.EqualASCIIFold(set.Name, name) || slices.ContainsFunc(set.Labels, func(l scaleset.Label) bool { return urlform.EqualASCIIFold(l.Name, name) })
+}
+
 // putAll finds or makes the scale set of each profile that serves at, in group.
 func (s *ScaleSets) putAll(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, group int, save func(ScaleSet) error) (sets []ScaleSet, taken map[string]Taken, err error) {
 	all, err := c.ListRunnerScaleSets(ctx, group)
@@ -242,7 +335,7 @@ func (s *ScaleSets) putAll(ctx context.Context, c *scaleset.Client, cfg *config.
 // names them once: nobody else would, and only a person knows whether a workflow still
 // asks for them.
 func (s *ScaleSets) strangers(at *Stand, all []scaleset.RunnerScaleSet, ours []ScaleSet, taken map[string]Taken) {
-	scope, known := at.Scope, map[int64]bool{}
+	known := map[int64]bool{}
 	for _, ss := range slices.AppendSeq(slices.Clone(ours), maps.Values(at.Made)) {
 		known[int64(ss.ID)] = true
 	}
@@ -252,18 +345,27 @@ func (s *ScaleSets) strangers(at *Stand, all []scaleset.RunnerScaleSet, ours []S
 	var names []string
 	for i := range all {
 		if !known[int64(all[i].ID)] {
-			names = append(names, textsafe.SanitizeSingleLineBounded(all[i].Name, 64))
+			names = append(names, all[i].Name)
 		}
 	}
-	s.rest.rec.Foreign(scope.Name, len(names))
+	s.name(at.Scope.Name, names)
+}
+
+// name counts the scale sets of others at place, and names them where they are others than
+// before.
+func (s *ScaleSets) name(place string, names []string) {
+	for i := range names {
+		names[i] = textsafe.SanitizeSingleLineBounded(names[i], 128)
+	}
 	slices.Sort(names)
 	said := strings.Join(names, " ")
+	s.rest.rec.Foreign(place, len(names))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.told[scope.Key] != said {
-		s.told[scope.Key] = said
+	if s.told[place] != said {
+		s.told[place] = said
 		if said != "" {
-			s.rest.log.Warn("github.scale_set.foreign", "detail", "manade did not make them and works with none of them; delete them at GitHub if no workflow asks for them", "scope", scope.Name, "scale_sets", said)
+			s.rest.log.Warn("github.scale_set.foreign", "detail", "manade did not make them and works with none of them; delete them at GitHub if no workflow asks for them", "scope", place, "scale_sets", said)
 		}
 	}
 }

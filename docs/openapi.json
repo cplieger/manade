@@ -919,7 +919,6 @@
           "runner_variable_not_set",
           "jobs_without_profile",
           "jobs_held",
-          "settings_unreadable",
           "api_closed",
           "store_unreadable",
           "data_reach_wide",
@@ -935,6 +934,7 @@
           "host_list_empty",
           "host_setting_refused",
           "settings_unconfirmed",
+          "settings_invalid",
           "store_end_unknown",
           "store_gone",
           "store_damaged",
@@ -67432,7 +67432,7 @@
     "backup_not_agreed": {
       "adapter": "backupapi",
       "no_effect": true,
-      "remediation": "Ask the person about what the reason names, and send it in agreed.",
+      "remediation": "Ask the person about what the reason names, and send in agreed what the asks of this backup have for it.",
       "status": 409
     },
     "backup_older": {

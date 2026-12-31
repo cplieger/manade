@@ -71,7 +71,7 @@ func newDescs() descs {
 		waiting: measure.NewGaugeDesc("jobs_waiting", "Jobs waiting for a runner, by why they wait.", measure.UnitCount,
 			[]string{labelScope, labelProfile, "reason"}, measure.WithValues("reason", values(pool.JobReasons)...)),
 		unstarted: gauge("jobs_assigned_unstarted", "Jobs GitHub assigned that no runner has started.", measure.UnitCount, labelScope, labelProfile),
-		runners: measure.NewGaugeDesc("runners", "Runners on the host by state.", measure.UnitCount, []string{labelHost, labelProfile, "state"},
+		runners: measure.NewGaugeDesc("runners", "Runners on the host by state.", measure.UnitCount, []string{labelHost, labelScope, labelProfile, "state"},
 			measure.WithValues("state", stateStarting, stateIdle, stateBusy)),
 		capCPUs:   gauge("capacity_cpus", "The CPUs the pool funds on the host.", measure.UnitCount, host...),
 		capMemory: gauge("capacity_memory_bytes", "The memory the pool funds on the host.", measure.UnitBytes, host...),
@@ -252,19 +252,10 @@ func (m *Metrics) emitQueue(e *measure.Emitter, s *pool.Snapshot) {
 // status only while it answers, so they leave the page while it does not.
 func (m *Metrics) emitHost(e *measure.Emitter, v *pool.HostView) {
 	d, h := &m.d, v.Host
-	runners := map[string]pool.RunnerCounts{}
-	for _, p := range v.Profiles {
-		runners[p] = pool.RunnerCounts{}
-	}
 	for _, r := range v.Runners {
-		n := runners[r.Profile]
-		n.Starting, n.Idle, n.Busy = n.Starting+r.Starting, n.Idle+r.Idle, n.Busy+r.Busy
-		runners[r.Profile] = n
-	}
-	for p, n := range runners {
-		e.Emit(d.runners, float64(n.Starting), h, p, stateStarting)
-		e.Emit(d.runners, float64(n.Idle), h, p, stateIdle)
-		e.Emit(d.runners, float64(n.Busy), h, p, stateBusy)
+		e.Emit(d.runners, float64(r.Starting), h, r.Name, r.Profile, stateStarting)
+		e.Emit(d.runners, float64(r.Idle), h, r.Name, r.Profile, stateIdle)
+		e.Emit(d.runners, float64(r.Busy), h, r.Name, r.Profile, stateBusy)
 	}
 	e.Emit(d.resCPUs, float64(v.Reserved.MilliCPUs)/1000, h)
 	e.Emit(d.resMemory, float64(v.Reserved.Memory), h)

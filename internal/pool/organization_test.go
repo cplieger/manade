@@ -72,6 +72,30 @@ func TestTheJobsOfAnOrganizationsRepositoriesAreReadAndRanked(t *testing.T) {
 	}
 }
 
+// What others have in an organization is looked at once manade's own scale sets stand there,
+// and in no single repository, where Ensure sees all of them.
+func TestAnOrganizationIsLookedAroundInOnceItsScaleSetsStand(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		cfg  *config.Config
+		want []string
+	}{
+		"an organization": {twoRepos(), []string{"orga/small"}},
+		"a repository":    {oneHost(), nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := quietRig(t, tc.cfg)
+			r.tick()
+			r.gh.set(func(g *fakeGitHub) {
+				if !slices.Equal(g.looked, tc.want) {
+					t.Errorf("looked around for %q, want %q", g.looked, tc.want)
+				}
+			})
+		})
+	}
+}
+
 // Two free places nobody took say nothing of a job that came later, from
 // another repository or the same.
 func TestAJobIsNotCalledUnassignableForWhatWasBeforeIt(t *testing.T) {

@@ -35,6 +35,9 @@ func (refusing) RemoveRunner(context.Context, *config.Scope, int64) error { retu
 
 func (refusing) Delete(context.Context, *config.Scope, github.ScaleSet) error { return errNoCredential }
 
+// LookAround has nobody to look for.
+func (refusing) LookAround(context.Context, []*github.Stand) {}
+
 func (refusing) Private(context.Context, *github.Stand) (bool, error) { return false, errNoCredential }
 
 func (refusing) Variable(context.Context, *config.Place, string) (value string, found bool, err error) {

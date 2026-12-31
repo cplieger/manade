@@ -234,7 +234,10 @@ func TestTheOwnerBringsABackupBackOverADamagedStore(t *testing.T) {
 	if len(runs) == 0 {
 		t.Fatal("no backup is named")
 	}
-	read[backupapi.Asked](t, again.call(t, http.MethodPost, "/api/backups/restore", backupapi.Restore{Run: runs[0].Run, Agreed: []backupapi.Agreement{"other_store", "today_unreadable:manade"}}, "Account-Expect", hint), http.StatusAccepted)
+	if want := []backupapi.Agreement{"today_unreadable:manade"}; !slices.Equal(runs[0].Asks, want) {
+		t.Errorf("bringing it back asks for %q, want %q", runs[0].Asks, want)
+	}
+	read[backupapi.Asked](t, again.call(t, http.MethodPost, "/api/backups/restore", backupapi.Restore{Run: runs[0].Run, Agreed: runs[0].Asks}, "Account-Expect", hint), http.StatusAccepted)
 	select {
 	case code := <-ended:
 		if code != 0 {

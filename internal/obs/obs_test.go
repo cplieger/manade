@@ -313,7 +313,7 @@ func fixture() pool.Snapshot {
 				},
 			},
 			{
-				Host: "nas", Accepting: false, EgressOpen: true, Seen: nasSeen, Profiles: []string{"small"},
+				Host: "nas", Accepting: false, EgressOpen: true, Seen: nasSeen, Profiles: []string{"small"}, Runners: []pool.RunnerCounts{{ScaleSet: small}},
 				ProbeFailed: true, ProbeUntil: at.Add(time.Minute),
 				Probe:    &hostapi.ProbeReport{Checks: []hostapi.ProbeCheck{{Name: "dns"}}},
 				Capacity: &pool.Resources{MilliCPUs: 2000, Memory: 4 << 30},
@@ -354,10 +354,10 @@ func TestReadSeriesComeFromTheSnapshot(t *testing.T) {
 	})
 	t.Run("a serving host", func(t *testing.T) {
 		for state, n := range map[string]float64{"starting": 1, "idle": 2, "busy": 3} {
-			wantValue(t, fams, n, "manade_runners", "default", "small", state)
+			wantValue(t, fams, n, "manade_runners", "default", "acme/app", "small", state)
 		}
-		wantValue(t, fams, 1, "manade_runners", "default", "large", "busy")
-		wantValue(t, fams, 0, "manade_runners", "default", "large", "idle")
+		wantValue(t, fams, 1, "manade_runners", "default", "acme/app", "large", "busy")
+		wantValue(t, fams, 0, "manade_runners", "default", "acme/app", "large", "idle")
 		wantValue(t, fams, 7, "manade_docker_errors_total", "default", "pull")
 		wantAbsent(t, fams, "manade_docker_errors_total", "default", "a call of a later host")
 		wantValue(t, fams, 8, "manade_capacity_cpus", "default")
@@ -467,7 +467,7 @@ func TestADisconnectedHostsReadSeriesAreAbsent(t *testing.T) {
 	wantAbsent(t, fams, "manade_capacity_disk_bytes", "nas")
 	wantAbsent(t, fams, "manade_reserved_disk_bytes", "nas")
 	for _, state := range []string{"starting", "idle", "busy"} {
-		wantValue(t, fams, 0, "manade_runners", "nas", "small", state)
+		wantValue(t, fams, 0, "manade_runners", "nas", "acme/app", "small", state)
 	}
 }
 
