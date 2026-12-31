@@ -16,9 +16,10 @@ type RepositoriesQuery struct {
 	Q httpwire.Search `json:"q,omitempty"`
 	// Account is the person or the organization at GitHub whose it is, by name.
 	Account Texts `json:"account,omitempty"`
-	// Served are those whose jobs manade runs, by themselves or by their account, or those
-	// whose it does not.
-	Served *bool `json:"served,omitempty"`
+	// Served are those that the settings have manade serve, by themselves or by their
+	// account, or those that they do not. One of the first that is public, archived or out
+	// of reach is among them too, though its jobs do not run here.
+	Served Flags `json:"served,omitempty"`
 	httpwire.Page
 	httpwire.AskOffers
 	httpwire.AskCounts

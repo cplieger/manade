@@ -68,9 +68,9 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 				return repositoryRows{}, err
 			}
 			q := &c.Query
-			var served []string
-			if q.Served != nil {
-				served = []string{strconv.FormatBool(*q.Served)}
+			served := make([]string, len(q.Served))
+			for i, yes := range q.Served {
+				served[i] = strconv.FormatBool(yes)
 			}
 			all, counts := narrowed(all, func(r *repository) bool { return q.Q.Finds(r.Name) }, []filter[repository]{
 				{name: byAccount, want: texts(q.Account), of: func(r *repository) string { return r.Account }},

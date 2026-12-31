@@ -63,8 +63,13 @@ type RunsQuery struct {
 	From, To time.Time
 }
 
+// wanted is what q asks of each of runFilters.
+func (q *RunsQuery) wanted() Wanted {
+	return Wanted{q.Accounts, q.Repositories, q.Profiles, q.Hosts, q.Results}
+}
+
 func (q *RunsQuery) args() []any {
-	return []any{anyOf(q.Accounts), anyOf(q.Repositories), anyOf(q.Profiles), anyOf(q.Hosts), anyOf(q.Results), ms(q.From), ms(q.To), anyOf(q.Pieces)}
+	return append(q.wanted().args(), ms(q.From), ms(q.To), anyOf(q.Pieces))
 }
 
 // runFilters are the filters of the runs in the order of their arguments, each with what
@@ -73,6 +78,38 @@ var runFilters = []filter{
 	{"account", `substr(repository, 1, instr(repository, '/') - 1)`},
 	column("repository"), column("profile"), column("host"),
 	{"result", `coalesce(nullif(result, ''), 'unknown')`},
+}
+
+// Wanted is what somebody asks of each filter of a list, by the filter's place. An empty
+// one asks for all.
+type Wanted [][]string
+
+func (w Wanted) args() []any {
+	out := make([]any, len(w))
+	for i, values := range w {
+		out[i] = anyOf(values)
+	}
+	return out
+}
+
+// Take reports whether somebody asks for a row with these values, and behind which filters
+// it counts: all of them where it is asked for, and else the one that alone refuses it.
+func (w Wanted) Take(values []string) (in bool, behind []int) {
+	var refusing []int
+	all := make([]int, 0, len(values))
+	for i, v := range values {
+		all = append(all, i)
+		if len(w[i]) > 0 && !slices.Contains(w[i], v) {
+			refusing = append(refusing, i)
+		}
+	}
+	switch len(refusing) {
+	case 0:
+		return true, all
+	case 1:
+		return false, refusing
+	}
+	return false, nil
 }
 
 // filter is one of a list by its name, and the text of a row that has to be among what
@@ -93,27 +130,33 @@ func where(filters []filter) string {
 }
 
 // counted answers the rows of a list behind each value of each filter: how many there would
-// be with that one alone in place of the filter's own.
-func counted(t tx, from string, filters []filter, args []any) (map[string]map[string]int64, error) {
-	out := map[string]map[string]int64{}
+// be with that one alone in place of the filter's own. It reads the list once, with no
+// filter, so that a long history is not searched again for each.
+func counted(t tx, from string, filters []filter, want Wanted, args []any) (map[string]map[string]int64, error) {
+	args = slices.Clone(args)
+	out, columns := map[string]map[string]int64{}, make([]string, len(filters))
 	for i, f := range filters {
-		without := slices.Clone(args)
-		without[i] = nil
-		rows := map[string]int64{}
-		_, err := sqlitestore.All(t.ctx, t, func(r *sql.Rows) (_ struct{}, err error) {
-			var value string
-			var n int64
-			if err = r.Scan(&value, &n); value != "" {
-				rows[value] = n
-			}
-			return struct{}{}, err
-		}, `select `+f.of+`, count(*)`+from+` group by 1`, without...)
-		if err != nil {
-			return nil, err
-		}
-		out[f.name] = rows
+		args[i], columns[i], out[f.name] = nil, f.of, map[string]int64{}
 	}
-	return out, nil
+	by := strings.Join(columns, `, `)
+	_, err := sqlitestore.All(t.ctx, t, func(r *sql.Rows) (_ struct{}, err error) {
+		var n int64
+		values, into := make([]string, len(filters)), []any{&n}
+		for i := range values {
+			into = append(into, &values[i])
+		}
+		if err := r.Scan(into...); err != nil {
+			return struct{}{}, err
+		}
+		_, behind := want.Take(values)
+		for _, i := range behind {
+			if values[i] != "" {
+				out[filters[i].name][values[i]] += n
+			}
+		}
+		return struct{}{}, nil
+	}, `select count(*), `+by+from+` group by `+by, args...)
+	return out, err
 }
 
 // Place is r's place in the list of finished runs.
@@ -136,7 +179,7 @@ func (s *Store) Runs(ctx context.Context, q *RunsQuery, from *Place, backward bo
 			all:    `select count(*)` + finished,
 		})
 		if err == nil && count {
-			out.Counts, err = counted(t, finished, runFilters, args)
+			out.Counts, err = counted(t, finished, runFilters, q.wanted(), args)
 		}
 		return err
 	})
@@ -157,9 +200,10 @@ func (s *Store) OpenRuns(ctx context.Context) (out []Run, err error) {
 // JournalQuery is which lines of the journal somebody asks for, as RunsQuery.
 type JournalQuery struct{ Actions, Subjects, Kinds, Pieces []string }
 
-func (q *JournalQuery) args() []any {
-	return []any{anyOf(q.Actions), anyOf(q.Subjects), anyOf(q.Kinds), anyOf(q.Pieces)}
-}
+// wanted is what q asks of each of journalFilters.
+func (q *JournalQuery) wanted() Wanted { return Wanted{q.Actions, q.Subjects, q.Kinds} }
+
+func (q *JournalQuery) args() []any { return append(q.wanted().args(), anyOf(q.Pieces)) }
 
 // journalFilters are those of the journal, as runFilters.
 var journalFilters = []filter{column("action"), column("subject"), {"by", "actor_kind"}}
@@ -182,7 +226,7 @@ func (s *Store) Journal(ctx context.Context, q *JournalQuery, from *Place, backw
 			all:    `select count(*)` + journaled,
 		})
 		if err == nil && count {
-			out.Counts, err = counted(t, journaled, journalFilters, args)
+			out.Counts, err = counted(t, journaled, journalFilters, q.wanted(), args)
 		}
 		return err
 	})

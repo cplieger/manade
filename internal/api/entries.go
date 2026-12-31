@@ -87,11 +87,11 @@ const codeRowStale errcode.Code = "row_stale"
 func refusedRows(err error, at map[store.Entry]int) error {
 	if e, ok := errors.AsType[*store.EntriesError](err); ok {
 		out := &httpwire.Error{Code: httpwire.CodeStaleVersion, Message: "somebody has saved some of them since"}
+		if len(e.Stale) == 0 {
+			out.Code, out.Message = httpwire.CodeInvalidBody, "some of them are not there"
+		}
 		for _, i := range e.Stale {
 			out.Fields = append(out.Fields, errcode.Field{Path: fmt.Sprintf("items[%d].tag", i), Code: codeRowStale})
-		}
-		if len(e.Gone) > 0 {
-			out = &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "some of them are not there"}
 		}
 		for _, i := range e.Gone {
 			out.Fields = append(out.Fields, errcode.Field{Path: fmt.Sprintf("items[%d].id", i), Code: errcode.FieldUnknown})

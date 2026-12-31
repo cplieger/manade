@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="4195149f11113c65">
+<meta name="document-digest" content="cb02bc057b71df48">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -419,7 +419,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeListConnectionView">Shape <code>List_ConnectionView</code></a></li>
 <li><a href="#shapeListGitHubAccountView">Shape <code>List_GitHubAccountView</code></a></li>
 <li><a href="#shapeListHostView">Shape <code>List_HostView</code></a></li>
-<li><a href="#shapeListJobStats">Shape <code>List_JobStats</code></a></li>
 <li><a href="#shapeListProfileView">Shape <code>List_ProfileView</code></a></li>
 <li><a href="#shapeListsWord">Shape <code>ListsWord</code></a></li>
 <li><a href="#shapeLog">Shape <code>Log</code></a></li>
@@ -497,6 +496,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRightView">Shape <code>RightView</code></a></li>
 <li><a href="#shapeRoom">Shape <code>Room</code></a></li>
 <li><a href="#shapeRoomInput">Shape <code>RoomInput</code></a></li>
+<li><a href="#shapeRowsJobStats">Shape <code>Rows_JobStats</code></a></li>
 <li><a href="#shapeRowsJobView">Shape <code>Rows_JobView</code></a></li>
 <li><a href="#shapeRowsJournalLine">Shape <code>Rows_JournalLine</code></a></li>
 <li><a href="#shapeRowsRepositoryView">Shape <code>Rows_RepositoryView</code></a></li>
@@ -6519,7 +6519,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
 <tr><td><code>account</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
-<tr><td><code>served</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>served</code></td><td>query</td><td>no</td><td>array of boolean</td><td><code>1</code> to <code>2</code> items; one name=value per element</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 <tr><td><code>offers</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
@@ -8256,6 +8256,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>host</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+<tr><td><code>counts</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 </tbody>
 </table>
 <table>
@@ -8264,7 +8265,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
 <tbody>
-<tr><td>200 OK</td><td>JSON <a href="#shapeListJobStats"><code>List_JobStats</code></a></td></tr>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRowsJobStats"><code>Rows_JobStats</code></a></td></tr>
 </tbody>
 </table>
 <table>
@@ -10336,21 +10337,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
-<h3 id="shapeListJobStats">Shape <code>List_JobStats</code></h3>
-<p>An answer may carry members not listed here; a client ignores them.</p>
-<table>
-<caption>Members of List_JobStats</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>items</code></td><td>array of <a href="#shapeJobStats"><code>JobStats</code></a> or null</td><td>yes</td><td></td></tr>
-<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-</tbody>
-</table>
 <h3 id="shapeListProfileView">Shape <code>List_ProfileView</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -11268,6 +11254,23 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>max_runners</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>2147483647</code></td></tr>
 <tr><td><code>memory_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>milli_cpus</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeRowsJobStats">Shape <code>Rows_JobStats</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Rows_JobStats</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>counts</code></td><td>map of string to map of string to integer or null</td><td>no</td><td></td></tr>
+<tr><td><code>counts_more</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>items</code></td><td>array of <a href="#shapeJobStats"><code>JobStats</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeRowsJobView">Shape <code>Rows_JobView</code></h3>

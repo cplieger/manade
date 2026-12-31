@@ -303,7 +303,6 @@ Version\: `1.0`
   - [Shape `List_ConnectionView`](#shape-list_connectionview)
   - [Shape `List_GitHubAccountView`](#shape-list_githubaccountview)
   - [Shape `List_HostView`](#shape-list_hostview)
-  - [Shape `List_JobStats`](#shape-list_jobstats)
   - [Shape `List_ProfileView`](#shape-list_profileview)
   - [Shape `ListsWord`](#shape-listsword)
   - [Shape `Log`](#shape-log)
@@ -381,6 +380,7 @@ Version\: `1.0`
   - [Shape `RightView`](#shape-rightview)
   - [Shape `Room`](#shape-room)
   - [Shape `RoomInput`](#shape-roominput)
+  - [Shape `Rows_JobStats`](#shape-rows_jobstats)
   - [Shape `Rows_JobView`](#shape-rows_jobview)
   - [Shape `Rows_JournalLine`](#shape-rows_journalline)
   - [Shape `Rows_RepositoryView`](#shape-rows_repositoryview)
@@ -5555,7 +5555,7 @@ Parameters of repositories.list
 | --- | --- | --- | --- | --- | --- |
 | `q` | query | no | string | `1` to `256` bytes | |
 | `account` | query | no | array of string | `1` to `100` items; one name=value per element | |
-| `served` | query | no | boolean | | |
+| `served` | query | no | array of boolean | `1` to `2` items; one name=value per element | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 | `offers` | query | no | boolean | | |
@@ -7052,12 +7052,13 @@ Parameters of stats.jobs
 | `host` | query | no | array of string | `1` to `100` items; one name=value per element | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
+| `counts` | query | no | boolean | | |
 
 Answers of stats.jobs
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`List_JobStats`](#shape-list_jobstats) |
+| 200 OK | JSON [`Rows_JobStats`](#shape-rows_jobstats) |
 
 Errors of stats.jobs
 
@@ -9026,20 +9027,6 @@ Members of List\_HostView
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
-### Shape `List_JobStats`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of List\_JobStats
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `items` | array of [`JobStats`](#shape-jobstats) or null | yes | |
-| `next_cursor` | string | no | |
-| `offset` | integer | yes | `0` to `999999999999999` |
-| `prev_cursor` | string | no | |
-| `total` | integer | yes | `0` to `999999999999999` |
-
 ### Shape `List_ProfileView`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9914,6 +9901,22 @@ Members of RoomInput
 | `max_runners` | integer | yes | `0` to `2147483647` |
 | `memory_bytes` | integer | yes | `0` to `9007199254740991` |
 | `milli_cpus` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `Rows_JobStats`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Rows\_JobStats
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `counts` | map of string to map of string to integer or null | no | |
+| `counts_more` | array of string | no | |
+| `items` | array of [`JobStats`](#shape-jobstats) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
 
 ### Shape `Rows_JobView`
 

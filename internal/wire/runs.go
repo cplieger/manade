@@ -19,6 +19,12 @@ type Texts []Text
 // Count bounds how many a filter takes.
 func (Texts) Count() (least, most int) { return 1, 100 }
 
+// Flags are the values of a filter that is yes or no.
+type Flags []bool
+
+// Count bounds how many a filter takes.
+func (Flags) Count() (least, most int) { return 1, 2 }
+
 // Rows is a list with the numbers behind its filters.
 type Rows[T any] struct {
 	httpwire.List[T]

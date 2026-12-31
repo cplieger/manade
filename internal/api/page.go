@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/manade/internal/store"
 )
 
 // offered is the page of all that c asks for, each as view shows it, with what can be
@@ -30,44 +31,58 @@ type filter[R any] struct {
 	want []string
 }
 
-// narrowed answers the rows of all that found finds and that have one of what each filter
-// asks for. With count it counts, for each value of a filter, the rows that there would be
-// with that one alone in place of the filter's own.
+// narrowed answers the rows of all that found finds and that the filters take, and with
+// count the numbers behind them.
 func narrowed[R any](all []R, found func(*R) bool, filters []filter[R], count bool) (rows []R, counts httpwire.Counted) {
-	behind := make([]map[string]int64, len(filters))
-	for i := range behind {
-		behind[i] = map[string]int64{}
-	}
+	s := newSieve(filters)
 	for i := range all {
-		r := &all[i]
-		if !found(r) {
-			continue
-		}
-		missed := refusing(filters, r)
-		if len(missed) == 0 {
+		if r := &all[i]; found(r) && s.takes(r) {
 			rows = append(rows, *r)
-		}
-		for k, rows := range behind {
-			if len(missed) == 0 || slices.Equal(missed, []int{k}) {
-				rows[filters[k].of(r)]++
-			}
 		}
 	}
 	if count {
-		for k, rows := range behind {
-			delete(rows, "")
-			counts.Count(filters[k].name, rows)
-		}
+		counts = s.counts()
 	}
 	return rows, counts
 }
 
-// refusing are the filters, by their place, that do not take r.
-func refusing[R any](filters []filter[R], r *R) (out []int) {
-	for k := range filters {
-		if f := &filters[k]; len(f.want) > 0 && !slices.Contains(f.want, f.of(r)) {
-			out = append(out, k)
+// sieve takes the rows that have one of what each filter asks for. For each value of a
+// filter it counts the rows that there would be with that one alone in place of the
+// filter's own.
+type sieve[R any] struct {
+	// first reports whether r is the first to count for a value of a filter, where several
+	// rows are one in the list. Nil counts them all.
+	first   func(r *R, filter, value string) bool
+	filters []filter[R]
+	want    store.Wanted
+	behind  []map[string]int64
+}
+
+func newSieve[R any](filters []filter[R]) *sieve[R] {
+	s := &sieve[R]{filters: filters, want: make(store.Wanted, len(filters)), behind: make([]map[string]int64, len(filters))}
+	for i := range filters {
+		s.want[i], s.behind[i] = filters[i].want, map[string]int64{}
+	}
+	return s
+}
+
+func (s *sieve[R]) takes(r *R) bool {
+	values := make([]string, len(s.filters))
+	for i := range s.filters {
+		values[i] = s.filters[i].of(r)
+	}
+	in, behind := s.want.Take(values)
+	for _, i := range behind {
+		if v := values[i]; v != "" && (s.first == nil || s.first(r, s.filters[i].name, v)) {
+			s.behind[i][v]++
 		}
+	}
+	return in
+}
+
+func (s *sieve[R]) counts() (out httpwire.Counted) {
+	for i, rows := range s.behind {
+		out.Count(s.filters[i].name, rows)
 	}
 	return out
 }

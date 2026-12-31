@@ -61,6 +61,7 @@ type JobStatsQuery struct {
 	Q httpwire.Search `json:"q,omitempty"`
 	Counted
 	httpwire.Page
+	httpwire.AskCounts
 }
 
 // JobStats is how one job of a workflow went in the window.

@@ -142,6 +142,7 @@ func TestTheRepositoriesThatSomebodyLooksFor(t *testing.T) {
 		"?served=true":                {"alice/app"},
 		"?served=false":               {"acme/api"},
 		"?served=true&account=acme":   {},
+		"?served=true&served=false":   {"acme/api", "alice/app"},
 	} {
 		l := want[httpwire.List[wire.RepositoryView]](t, a.serve(a.request(t, http.MethodGet, "/repositories"+query, "")), http.StatusOK)
 		got := []string{}
@@ -201,6 +202,10 @@ func TestSeveralRepositoriesInOneSave(t *testing.T) {
 		t.Errorf("one that is not there: %d %s", w.Code, w.Body)
 	}
 	unsaved("one that is not there")
+	if w := send(item(wire.RepositoryView{ID: 77}, "any", "default"), item(api, "old", "default")); w.Code != http.StatusPreconditionFailed || !slices.Equal(fields(w), []string{"items[1].tag row_stale", "items[0].id unknown"}) {
+		t.Errorf("one that is not there beside an old tag: %d %s", w.Code, w.Body)
+	}
+	unsaved("one that is not there beside an old tag")
 
 	both := want[wire.SavedRepositories](t, send(item(app, app.Tag, "default"), item(api, api.Tag, "default")), http.StatusOK).Items
 	if len(both) != 2 || both[0].ID != app.ID || both[1].ID != api.ID || !both[0].Value.Served || !both[1].Value.Served || both[0].Tag == app.Tag || both[1].Tag == api.Tag || both[0].Tag == both[1].Tag {

@@ -4193,42 +4193,6 @@
         ],
         "type": "object"
       },
-      "List_JobStats": {
-        "additionalProperties": true,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/JobStats"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "next_cursor": {
-            "type": "string"
-          },
-          "offset": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "prev_cursor": {
-            "type": "string"
-          },
-          "total": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "offset",
-          "total"
-        ],
-        "type": "object"
-      },
       "List_ProfileView": {
         "additionalProperties": true,
         "properties": {
@@ -6083,6 +6047,62 @@
           "memory_bytes",
           "disk_bytes",
           "max_runners"
+        ],
+        "type": "object"
+      },
+      "Rows_JobStats": {
+        "additionalProperties": true,
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "maximum": 999999999999999,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": "object"
+          },
+          "counts_more": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobStats"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
         ],
         "type": "object"
       },
@@ -46680,12 +46700,19 @@
             "style": "form"
           },
           {
+            "explode": true,
             "in": "query",
             "name": "served",
             "required": false,
             "schema": {
-              "type": "boolean"
-            }
+              "items": {
+                "type": "boolean"
+              },
+              "maxItems": 2,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
             "in": "query",
@@ -61914,6 +61941,14 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "counts",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -61921,7 +61956,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/List_JobStats"
+                  "$ref": "#/components/schemas/Rows_JobStats"
                 }
               }
             },
