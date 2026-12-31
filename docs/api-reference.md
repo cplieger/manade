@@ -107,6 +107,9 @@ Version\: `1.0`
   - [`POST /api/forges/test` forge.test](#post-apiforgestest-forgetest) - Test a connection
 - [Area `hosts`](#area-hosts)
   - [`POST /api/hosts/{name}/apply-now` hosts.apply\_now](#post-apihostsnameapply-now-hostsapply_now) - Apply a machine's settings now
+  - [`GET /api/hosts/{name}/broken` hosts.broken](#get-apihostsnamebroken-hostsbroken) - List a machine's runners that broke without a job
+  - [`GET /api/hosts/{name}/broken/{id}/diagnostics` hosts.broken.diagnostics](#get-apihostsnamebrokeniddiagnostics-hostsbrokendiagnostics) - Read what GitHub's runner wrote before it broke
+  - [`GET /api/hosts/{name}/broken/{id}/log` hosts.broken.log](#get-apihostsnamebrokenidlog-hostsbrokenlog) - Read the end of a broken runner's log
   - [`POST /api/hosts/{name}/cancel-join` hosts.cancel\_join](#post-apihostsnamecancel-join-hostscancel_join) - End a machine's join code
   - [`POST /api/hosts` hosts.create](#post-apihosts-hostscreate) - Add a machine
   - [`DELETE /api/hosts/{name}` hosts.delete](#delete-apihostsname-hostsdelete) - Take a machine away
@@ -199,6 +202,7 @@ Version\: `1.0`
   - [Shape `BackupCondition`](#shape-backupcondition)
   - [Shape `BinsFrame`](#shape-binsframe)
   - [Shape `BlockedNames`](#shape-blockednames)
+  - [Shape `BrokenRunner`](#shape-brokenrunner)
   - [Shape `BrowserView`](#shape-browserview)
   - [Shape `CapsDetail`](#shape-capsdetail)
   - [Shape `Change`](#shape-change)
@@ -321,6 +325,7 @@ Version\: `1.0`
   - [Shape `KeyView`](#shape-keyview)
   - [Shape `Leaving`](#shape-leaving)
   - [Shape `Level`](#shape-level)
+  - [Shape `List_BrokenRunner`](#shape-list_brokenrunner)
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_ConnectionView`](#shape-list_connectionview)
   - [Shape `List_GitHubAccountView`](#shape-list_githubaccountview)
@@ -4814,6 +4819,126 @@ Errors of hosts.apply\_now
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+### `GET /api/hosts/{name}/broken` hosts.broken
+
+List a machine's runners that broke without a job
+
+Answers the runners that ended badly before GitHub gave them a job, newest first, such as with an image whose start fails. No job has them, so they are not in runs.list. One whose job GitHub has not told yet stands here until then. manade keeps each for a day, and the last 20 of each machine for as many days as history.evidence\_days says.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.broken
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of hosts.broken
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_BrokenRunner`](#shape-list_brokenrunner) |
+
+Errors of hosts.broken
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/hosts/{name}/broken/{id}/diagnostics` hosts.broken.diagnostics
+
+Read what GitHub's runner wrote before it broke
+
+Answers the diagnostics folder of a runner that broke without a job as a tar file.
+
+Access\: an API key with scope `logs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `logs` or `key` (HTTP bearer) with scope `logs`
+
+Parameters of hosts.broken.diagnostics
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of hosts.broken.diagnostics
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | bytes of `application/x-tar` |
+
+Errors of hosts.broken.diagnostics
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`broken_runner_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 426 Upgrade Required | [`http11_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/hosts/{name}/broken/{id}/log` hosts.broken.log
+
+Read the end of a broken runner's log
+
+Answers the last part of what a runner wrote that broke without a job, as plain text.
+
+Access\: an API key with scope `logs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `logs` or `key` (HTTP bearer) with scope `logs`
+
+Parameters of hosts.broken.log
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of hosts.broken.log
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | bytes of `text/plain` |
+
+Errors of hosts.broken.log
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`broken_runner_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 426 Upgrade Required | [`http11_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `POST /api/hosts/{name}/cancel-join` hosts.cancel\_join
 
 End a machine's join code
@@ -7731,6 +7856,7 @@ Every error code
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | `beside_open` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take the rule away, or close the network again\: an open network has no rules. |
 | `body_too_large` | 413 | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
+| `broken_runner_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the broken runners of the machine. Each one says what it has left, and they go after a time. |
 | `connection_account_changed` | 409 | yes | no | `forgewire` | [`Envelope.connection_account_changed`](#shape-envelopeconnection_account_changed) | Use a credential of the account the connection acts as, or add the other account as a connection of its own. |
 | `connection_changed` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Read the connection again, check it, then save or remove it. |
 | `connection_forbidden` | 403 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Ask an account that may change the app's forge connections to make this change. |
@@ -8057,6 +8183,23 @@ Members of BlockedNames
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `names` | array of string or null | yes | |
+
+### Shape `BrokenRunner`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BrokenRunner
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `diagnostics_bytes` | integer | yes | `0` to `9007199254740991` |
+| `ended_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `exit` | string | yes | |
+| `exit_code` | integer | no | `-2147483648` to `2147483647` |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `image` | string | no | |
+| `log_bytes` | integer | yes | `0` to `9007199254740991` |
+| `runner` | string | yes | |
 
 ### Shape `BrowserView`
 
@@ -9666,6 +9809,20 @@ Members of Leaving
 ### Shape `Level`
 
 Type\: one of `"problem"`, `"warning"`
+
+### Shape `List_BrokenRunner`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_BrokenRunner
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`BrokenRunner`](#shape-brokenrunner) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
 
 ### Shape `List_Change`
 

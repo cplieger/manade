@@ -185,6 +185,7 @@ const (
 	ListJournal    = "journal"
 	ListHostEvents = "host_events"
 	ListHostTests  = "host_tests"
+	ListBroken     = "broken_runners"
 )
 
 // moved says that the save changes list.

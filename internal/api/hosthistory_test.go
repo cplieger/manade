@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +34,9 @@ func TestWhatHappenedToAMachine(t *testing.T) {
 		event(3, store.HostEvent{Kind: store.HostEventRulesRestored, Count: 2}),
 		event(4, store.HostEvent{Kind: store.HostEventImagePulled, Profile: "default", Image: "ghcr.io/example/runner:1", Digest: "sha256:1"}),
 		event(5, store.HostEvent{Kind: store.HostEventState, Detail: "control_plane_stopped"}),
+		a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
+			return h.PutExit(&store.Exit{Host: "default", At: night, Runner: "small-1", Reason: "failed"})
+		}),
 		a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
 			return errors.Join(
 				h.PutProbe(&store.Probe{Host: "default", At: night, Proven: true}),
@@ -91,7 +95,49 @@ func TestWhatHappenedToAMachine(t *testing.T) {
 	if got := want[httpwire.List[wire.HostTest]](t, a.serve(a.request(t, http.MethodGet, tests, "")), http.StatusOK); got.Total != 0 {
 		t.Errorf("a new machine of the name has %d tests of the one before", got.Total)
 	}
+	if got := want[httpwire.List[wire.BrokenRunner]](t, a.serve(a.request(t, http.MethodGet, "/hosts/default/broken", "")), http.StatusOK); got.Total != 0 {
+		t.Errorf("a new machine of the name has %d broken runners of the one before", got.Total)
+	}
 	if w := a.serve(a.request(t, http.MethodGet, "/hosts/gone/tests", "")); w.Code != http.StatusNotFound {
 		t.Errorf("the tests of a machine that is not there: %d %s", w.Code, w.Body)
+	}
+}
+
+// Jobs wait although runners start: each of them breaks before it has a job, and somebody
+// looks at what it left.
+func TestARunnerThatBrokeWithoutAJob(t *testing.T) {
+	a := newApp(t)
+	night, code := time.Date(2026, 12, 31, 2, 0, 0, 0, time.UTC), 1
+	if err := a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
+		return errors.Join(
+			h.PutExit(&store.Exit{Host: "default", At: night, Runner: "small-1", Reason: "failed", Code: &code, Image: "sha256:1", Log: "no daemon", Diag: []byte("tar")}),
+			h.PutExit(&store.Exit{Host: "default", At: night.Add(time.Minute), Runner: "small-2", Reason: "lost"}),
+			h.PutExit(&store.Exit{Host: "default", At: night, Runner: "small-3", Reason: "completed", Log: "its job is told in a moment"}),
+			h.PutExit(&store.Exit{Host: "nas", At: night, Runner: "small-4", Reason: "oom"}),
+		)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const broken = "/hosts/default/broken"
+	got := want[httpwire.List[wire.BrokenRunner]](t, a.serve(a.request(t, http.MethodGet, broken, "")), http.StatusOK).Items
+	if len(got) != 2 || got[0].Runner != "small-2" || got[0].Log != 0 || got[0].ExitCode != nil || got[1].Exit != "failed" || *got[1].ExitCode != 1 || got[1].Log != 9 || got[1].Diagnostics != 3 {
+		t.Fatalf("the broken runners are %+v", got)
+	}
+	of := func(i int, part string) string { return broken + "/" + strconv.FormatInt(int64(got[i].ID), 10) + part }
+	if w := a.serve(a.request(t, http.MethodGet, of(1, "/log"), "")); w.Body.String() != "no daemon" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment;") {
+		t.Errorf("the log is %d %v %q", w.Code, w.Header(), w.Body)
+	}
+	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
+		{Row: "hosts.broken", Request: a.request(t, http.MethodGet, broken, "")},
+		{Row: "hosts.broken", Request: a.request(t, http.MethodGet, "/hosts/gone/broken", "")},
+		{Row: "hosts.broken.log", Request: a.request(t, http.MethodGet, of(1, "/log"), "")},
+		{Row: "hosts.broken.log", Request: a.request(t, http.MethodGet, of(0, "/log"), "")},
+		{Row: "hosts.broken.diagnostics", Request: a.request(t, http.MethodGet, of(1, "/diagnostics"), "")},
+		{Row: "hosts.broken.diagnostics", Request: a.request(t, http.MethodGet, broken+"/99/diagnostics", "")},
+	})
+	for _, path := range []string{of(0, "/log"), broken + "/99/log", "/hosts/nas" + strings.TrimPrefix(of(1, "/log"), "/hosts/default")} {
+		if w := a.serve(a.request(t, http.MethodGet, path, "")); w.Code != http.StatusNotFound {
+			t.Errorf("%s answers %d, want that there is none", path, w.Code)
+		}
 	}
 }

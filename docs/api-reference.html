@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="c2f97c7bd56959eb">
+<meta name="document-digest" content="a9e0561d79c0f66b">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -193,6 +193,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#areaHosts">Area <code>hosts</code></a>
 <ul>
 <li><a href="#opHostsApplyNow"><code>POST /api/hosts/{name}/apply-now</code> hosts.apply_now</a> - Apply a machine&#39;s settings now</li>
+<li><a href="#opHostsBroken"><code>GET /api/hosts/{name}/broken</code> hosts.broken</a> - List a machine&#39;s runners that broke without a job</li>
+<li><a href="#opHostsBrokenDiagnostics"><code>GET /api/hosts/{name}/broken/{id}/diagnostics</code> hosts.broken.diagnostics</a> - Read what GitHub&#39;s runner wrote before it broke</li>
+<li><a href="#opHostsBrokenLog"><code>GET /api/hosts/{name}/broken/{id}/log</code> hosts.broken.log</a> - Read the end of a broken runner&#39;s log</li>
 <li><a href="#opHostsCancelJoin"><code>POST /api/hosts/{name}/cancel-join</code> hosts.cancel_join</a> - End a machine&#39;s join code</li>
 <li><a href="#opHostsCreate"><code>POST /api/hosts</code> hosts.create</a> - Add a machine</li>
 <li><a href="#opHostsDelete"><code>DELETE /api/hosts/{name}</code> hosts.delete</a> - Take a machine away</li>
@@ -315,6 +318,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeBackupCondition">Shape <code>BackupCondition</code></a></li>
 <li><a href="#shapeBinsFrame">Shape <code>BinsFrame</code></a></li>
 <li><a href="#shapeBlockedNames">Shape <code>BlockedNames</code></a></li>
+<li><a href="#shapeBrokenRunner">Shape <code>BrokenRunner</code></a></li>
 <li><a href="#shapeBrowserView">Shape <code>BrowserView</code></a></li>
 <li><a href="#shapeCapsDetail">Shape <code>CapsDetail</code></a></li>
 <li><a href="#shapeChange">Shape <code>Change</code></a></li>
@@ -437,6 +441,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeKeyView">Shape <code>KeyView</code></a></li>
 <li><a href="#shapeLeaving">Shape <code>Leaving</code></a></li>
 <li><a href="#shapeLevel">Shape <code>Level</code></a></li>
+<li><a href="#shapeListBrokenRunner">Shape <code>List_BrokenRunner</code></a></li>
 <li><a href="#shapeListChange">Shape <code>List_Change</code></a></li>
 <li><a href="#shapeListConnectionView">Shape <code>List_ConnectionView</code></a></li>
 <li><a href="#shapeListGitHubAccountView">Shape <code>List_GitHubAccountView</code></a></li>
@@ -5647,6 +5652,150 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
+<h3 id="opHostsBroken"><code>GET /api/hosts/{name}/broken</code> hosts.broken</h3>
+<p>List a machine&#39;s runners that broke without a job</p>
+<p>Answers the runners that ended badly before GitHub gave them a job, newest first, such as with an image whose start fails. No job has them, so they are not in runs.list. One whose job GitHub has not told yet stands here until then. manade keeps each for a day, and the last 20 of each machine for as many days as history.evidence_days says.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of hosts.broken</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>63</code> bytes</td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of hosts.broken</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListBrokenRunner"><code>List_BrokenRunner</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of hosts.broken</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opHostsBrokenDiagnostics"><code>GET /api/hosts/{name}/broken/{id}/diagnostics</code> hosts.broken.diagnostics</h3>
+<p>Read what GitHub&#39;s runner wrote before it broke</p>
+<p>Answers the diagnostics folder of a runner that broke without a job as a tar file.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>logs</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>logs</code> or <code>key</code> (HTTP bearer) with scope <code>logs</code></dd>
+</dl>
+<table>
+<caption>Parameters of hosts.broken.diagnostics</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>63</code> bytes</td><td></td></tr>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of hosts.broken.diagnostics</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>bytes of <code>application/x-tar</code></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of hosts.broken.diagnostics</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>broken_runner_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opHostsBrokenLog"><code>GET /api/hosts/{name}/broken/{id}/log</code> hosts.broken.log</h3>
+<p>Read the end of a broken runner&#39;s log</p>
+<p>Answers the last part of what a runner wrote that broke without a job, as plain text.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>logs</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>logs</code> or <code>key</code> (HTTP bearer) with scope <code>logs</code></dd>
+</dl>
+<table>
+<caption>Parameters of hosts.broken.log</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>63</code> bytes</td><td></td></tr>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of hosts.broken.log</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>bytes of <code>text/plain</code></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of hosts.broken.log</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>broken_runner_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opHostsCancelJoin"><code>POST /api/hosts/{name}/cancel-join</code> hosts.cancel_join</h3>
 <p>End a machine&#39;s join code</p>
 <p>Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.</p>
@@ -9065,6 +9214,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>bad_query</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the query parameters as the fields describe, then resend the request.</td></tr>
 <tr><td><code>beside_open</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Take the rule away, or close the network again: an open network has no rules.</td></tr>
 <tr><td><code>body_too_large</code></td><td>413</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
+<tr><td><code>broken_runner_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the broken runners of the machine. Each one says what it has left, and they go after a time.</td></tr>
 <tr><td><code>connection_account_changed</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#shapeEnvelopeConnectionAccountChanged"><code>Envelope.connection_account_changed</code></a></td><td>Use a credential of the account the connection acts as, or add the other account as a connection of its own.</td></tr>
 <tr><td><code>connection_changed</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the connection again, check it, then save or remove it.</td></tr>
 <tr><td><code>connection_forbidden</code></td><td>403</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an account that may change the app&#39;s forge connections to make this change.</td></tr>
@@ -9404,6 +9554,24 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>names</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeBrokenRunner">Shape <code>BrokenRunner</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BrokenRunner</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>diagnostics_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>ended_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>exit</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>exit_code</code></td><td>integer</td><td>no</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>image</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>log_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>runner</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeBrowserView">Shape <code>BrowserView</code></h3>
@@ -11089,6 +11257,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeLevel">Shape <code>Level</code></h3>
 <p>Type: one of <code>&#34;problem&#34;</code>, <code>&#34;warning&#34;</code></p>
+<h3 id="shapeListBrokenRunner">Shape <code>List_BrokenRunner</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_BrokenRunner</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeBrokenRunner"><code>BrokenRunner</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeListChange">Shape <code>List_Change</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>

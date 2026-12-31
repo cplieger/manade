@@ -23,26 +23,37 @@ const (
 
 var shippedImages = []string{"base", "build", "browser", ShippedDocker}
 
+// What sudo needs.
+const (
+	setUID = "SETUID"
+	setGID = "SETGID"
+)
+
 // linuxCapabilities is capabilities(7)'s list without the CAP_ prefix.
 var linuxCapabilities = []string{
 	"AUDIT_CONTROL", "AUDIT_READ", "AUDIT_WRITE", "BLOCK_SUSPEND", "BPF",
 	"CHECKPOINT_RESTORE", "CHOWN", "DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER",
 	"FSETID", "IPC_LOCK", "IPC_OWNER", "KILL", "LEASE", "LINUX_IMMUTABLE",
 	"MAC_ADMIN", "MAC_OVERRIDE", "MKNOD", "NET_ADMIN", "NET_BIND_SERVICE",
-	"NET_BROADCAST", "NET_RAW", "PERFMON", "SETFCAP", "SETGID", "SETPCAP",
-	"SETUID", "SYSLOG", "SYS_ADMIN", "SYS_BOOT", "SYS_CHROOT", "SYS_MODULE",
+	"NET_BROADCAST", "NET_RAW", "PERFMON", "SETFCAP", setGID, "SETPCAP",
+	setUID, "SYSLOG", "SYS_ADMIN", "SYS_BOOT", "SYS_CHROOT", "SYS_MODULE",
 	"SYS_NICE", "SYS_PACCT", "SYS_PTRACE", "SYS_RAWIO", "SYS_RESOURCE",
 	"SYS_TIME", "SYS_TTY_CONFIG", "WAKE_ALARM",
 }
 
-// confinedCapabilities are the ones a job may hold on a host with job rules:
-// Docker's default set, from
-// https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities,
-// and NET_ADMIN, which reaches the job's own network alone.
-var confinedCapabilities = []string{
+// dockerDefault stands in a list of capabilities for the ones that Docker gives a
+// container by itself, dockerCapabilities, from
+// https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities.
+const dockerDefault = "docker-default"
+
+var dockerCapabilities = []string{
 	"AUDIT_WRITE", "CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "MKNOD",
-	"NET_ADMIN", "NET_BIND_SERVICE", "NET_RAW", "SETFCAP", "SETGID", "SETPCAP", "SETUID", "SYS_CHROOT",
+	"NET_BIND_SERVICE", "NET_RAW", "SETFCAP", setGID, "SETPCAP", setUID, "SYS_CHROOT",
 }
+
+// confinedCapabilities are the ones a job may hold on a host with job rules: Docker's, and
+// NET_ADMIN, which reaches the job's own network alone.
+var confinedCapabilities = append(slices.Clone(dockerCapabilities), "NET_ADMIN")
 
 var (
 	// imageRefRe is the Docker reference grammar (distribution/reference),
@@ -93,7 +104,17 @@ func (c *Container) AsMachine() bool {
 	return c.Privileged || c.DockerSocket || c.unconfined() || slices.ContainsFunc(c.Mounts, func(m Mount) bool { return m.Bind() })
 }
 
-func (c *Container) unconfined() bool { return !subset(c.Capabilities, confinedCapabilities) }
+func (c *Container) unconfined() bool { return !subset(c.Held(), confinedCapabilities) }
+
+// Held are the capabilities a job of c holds, each by its name and once.
+func (c *Container) Held() []string {
+	held := slices.Clone(c.Capabilities)
+	if i := slices.Index(held, dockerDefault); i >= 0 {
+		held = append(slices.Delete(held, i, i+1), dockerCapabilities...)
+	}
+	slices.Sort(held)
+	return slices.Compact(held)
+}
 
 // container judges what holds for profile's container c at path at wherever it
 // runs.
@@ -122,7 +143,7 @@ func (f *findings) container(profile string, c *Container, at string) {
 	f.limit(profile, at+".idle_timeout_ms", Amount(c.IdleTimeout), 1, maxLifetime.Milliseconds())
 	for i, name := range c.Capabilities {
 		switch p := entry(at+".capabilities", i); {
-		case !slices.Contains(linuxCapabilities, name):
+		case name != dockerDefault && !slices.Contains(linuxCapabilities, name):
 			f.refuse(p, errcode.FieldEnum, at+".capabilities")
 		case slices.Index(c.Capabilities, name) < i:
 			f.refuse(p, errcode.FieldDuplicate, at+".capabilities")
@@ -171,7 +192,7 @@ func (f *findings) image(c *Container, at string) {
 // starts its daemon through sudo and takes the socket's path for its own.
 func (f *findings) rights(c *Container, at string) {
 	escalation, privileged := at+".allow_privilege_escalation", at+".privileged"
-	if c.AllowPrivilegeEscalation && !c.Privileged && (!slices.Contains(c.Capabilities, "SETUID") || !slices.Contains(c.Capabilities, "SETGID")) {
+	if c.AllowPrivilegeEscalation && !c.Privileged && !subset([]string{setUID, setGID}, c.Held()) {
 		f.refuse(escalation, codeNeedsSetuid, privileged, at+".capabilities")
 	}
 	if c.Image != ShippedDocker {
