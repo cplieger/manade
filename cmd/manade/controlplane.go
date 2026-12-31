@@ -9,6 +9,7 @@ import (
 	stdlog "log"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -289,6 +290,14 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 // watched ends the control plane once one of the files of st has stopped.
 func watched(st *store.Store) lifecycle.Part {
 	return lifecycle.Part{Name: "store", Last: true, Run: func(ctx context.Context) error { return storeEnds(ctx, st) }}
+}
+
+// proxies are the reverse proxies whose word counts now, by the settings that the ports are at.
+func (r *cpRun) proxies() []netip.Prefix {
+	if p := r.ports.Load(); p != nil {
+		return p.TrustedProxies().Live()
+	}
+	return nil
 }
 
 // admin opens the socket of the commands on the server, nil where it does not open.
