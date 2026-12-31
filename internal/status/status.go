@@ -76,8 +76,9 @@ func (w *Watch) Run(ctx context.Context) {
 	said, _ := health.NewConditionLog(Codes, health.ConditionLogOptions{Logger: w.Log, Detail: Detail, Repeat: saidEvery}) // it refuses only a Repeat below 0
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
-	for {
-		if wrong, _ := w.Now(ctx); ctx.Err() == nil {
+	for first := true; ; first = false {
+		wrong, _ := w.Now(ctx)
+		if ctx.Err() == nil && !first { // in its first seconds a start opens its ports, and the machines connect
 			said.Record(wrong)
 		}
 		select {

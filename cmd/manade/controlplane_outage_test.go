@@ -161,7 +161,9 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 				t.Errorf("/metrics does not say that the store cannot be read:\n%s", body)
 			}
 			anybody, _ := ports(t, out, dir)
-			refusal(t, anybody.call(t, http.MethodGet, "/api/status", nil), http.StatusServiceUnavailable, "accounts_unavailable")
+			if e := refusal(t, anybody.call(t, http.MethodGet, "/api/status", nil), http.StatusServiceUnavailable, "accounts_unavailable"); !strings.Contains(e.Message, "the store does not open: ") {
+				t.Errorf("the API says %q, want what helps", e.Message)
+			}
 			cancel()
 			select {
 			case <-draining:

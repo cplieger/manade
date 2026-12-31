@@ -233,6 +233,9 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 		r.log.Error("api.service.failed", "error", err)
 		ports = &apiPorts{}
 	}
+	if st == nil {
+		ports.why = why
+	}
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
 	parts = append(parts, part("status", watch.Run))
 	if ports.ports != nil {

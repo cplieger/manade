@@ -576,7 +576,8 @@ func TestWhatIsWrongStandsInTheLog(t *testing.T) {
 			down       bool
 			after      time.Duration
 		}{
-			{what: "at first", down: true, want: "began host_disconnected"},
+			{what: "in the first seconds", down: true, after: lookEvery - time.Second},
+			{what: "then", down: true, after: time.Second, want: "began host_disconnected"},
 			{what: "without the store", down: true, closed: true, after: lookEvery, want: "began store_unreadable"},
 			{what: "after a while without it", closed: true, after: saidEvery, want: "stands host_disconnected, stands store_unreadable"},
 			{what: "with it again", after: lookEvery, want: "ended host_disconnected, ended store_unreadable"},
