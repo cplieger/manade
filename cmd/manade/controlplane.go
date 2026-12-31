@@ -174,13 +174,14 @@ type cpRun struct {
 // its history and its housekeeping over the open store until ctx ends.
 func servePool(ctx context.Context, r *cpRun) int {
 	folder := filepath.Join(r.cfg.DataDir, store.Folder)
-	saved, err := newCopies(r.cfg.DataDir, r.log)
+	o := store.Options{Log: r.log, Build: version, KeyFile: r.cfg.KeyPath}
+	saved, err := newCopies(r.cfg.DataDir, &o)
 	if err != nil {
 		r.log.Error("backup.setup.failed", "error", err)
 		return 1
 	}
 	saved.carryOut(ctx, r.log)
-	st, err := store.Open(ctx, r.cfg.DataDir, store.Options{Log: r.log, Build: version})
+	st, err := store.Open(ctx, r.cfg.DataDir, o)
 	switch {
 	case errors.Is(err, sqlitestore.ErrLocked):
 		r.log.Error("store.files.in_use", "detail", "another program has the store open, so this one does not start", "folder", folder, "error", err)

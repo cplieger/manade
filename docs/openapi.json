@@ -356,9 +356,9 @@
       },
       "BackupCondition": {
         "enum": [
-          "backup_late",
-          "backup_failed",
           "backup_folder_gone",
+          "backup_failed",
+          "backup_late",
           "backup_old_stay"
         ],
         "type": "string"
@@ -762,17 +762,6 @@
           "settings_unreadable",
           "api_closed",
           "store_unreadable",
-          "store_end_unknown",
-          "store_saves_failing",
-          "store_damaged",
-          "store_limit_reached",
-          "store_limit_near",
-          "store_disk_low",
-          "store_log_long",
-          "backup_folder_gone",
-          "backup_failed",
-          "backup_late",
-          "backup_old_stay",
           "data_reach_wide",
           "tls_root_expiring",
           "tls_reissue_failed",
@@ -785,7 +774,18 @@
           "host_list_refused",
           "host_list_empty",
           "host_setting_refused",
-          "settings_unconfirmed"
+          "settings_unconfirmed",
+          "store_end_unknown",
+          "store_damaged",
+          "store_saves_failing",
+          "store_limit_reached",
+          "store_limit_near",
+          "store_disk_low",
+          "store_log_long",
+          "backup_folder_gone",
+          "backup_failed",
+          "backup_late",
+          "backup_old_stay"
         ],
         "type": "string"
       },

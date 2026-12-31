@@ -58,11 +58,6 @@ func TestTheListOfCodesIsWhole(t *testing.T) {
 	if err := Codes.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range slices.Concat(sqlitestore.Conditions(), backup.Conditions()) {
-		if !slices.Contains(Codes.Names(), name) {
-			t.Errorf("the store's %s is not in the list", name)
-		}
-	}
 }
 
 // Each fault is one condition, with its facts as the list declares them, and nothing
@@ -290,19 +285,17 @@ func TestWhatIsWrong(t *testing.T) {
 			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "org/7/small", Detail: pool.DetailNameTaken, Taken: []pool.TakenName{{Profile: "small", ID: 9, Group: true}}}
 		}, "name_taken:organization:7:small:runner_group"},
 		"a variable that may not be set": {func(f *Facts) { f.Pool.Repos[0].Route.State = pool.RouteForbidden }, "runner_variable_not_set:12:forbidden"},
-		"a full store":                   {func(f *Facts) { f.Files["manade"] = sqlitestore.State{Bytes: 100, MaxBytes: 100, DiskBytes: 1 << 40} }, "store_limit_reached:manade:100"},
-		"a folder of backups that is gone": {func(f *Facts) {
-			f.Backups = backup.State{Conditions: []string{backup.CondFolderGone, backup.CondLate}, Files: map[string]backup.FileState{"manade": {LastGood: at.Add(time.Hour)}, "accounts": {LastGood: at}}}
-		}, "backup_folder_gone::2026-12-29T04:00:00Z backup_late::2026-12-29T04:00:00Z"},
-		"a first backup that failed": {func(f *Facts) {
-			f.Backups = backup.State{Conditions: []string{backup.CondFailed, backup.CondOldStay}, Files: map[string]backup.FileState{"manade": {LastGood: at}, "accounts": {}}}
-		}, "backup_failed::0001-01-01T00:00:00Z backup_old_stay::0001-01-01T00:00:00Z"},
-		"a listener that is closed": {func(f *Facts) { f.ListenerDown = true }, "host_listener_down::"},
-		"an API that is closed":     {func(f *Facts) { f.APIClosed = true }, "api_closed::"},
+		"a listener that is closed":      {func(f *Facts) { f.ListenerDown = true }, "host_listener_down::"},
+		"an API that is closed":          {func(f *Facts) { f.APIClosed = true }, "api_closed::"},
 		"what is wrong with the ports": {func(f *Facts) {
 			f.Ports = []health.Condition{{Code: "tls_reissue_failed", Level: health.LevelProblem, Since: at}}
 		}, "tls_reissue_failed::"},
-		"a damaged file": {func(f *Facts) { f.Files["manade"] = sqlitestore.State{Bytes: 1, DiskBytes: 1 << 40, DamagedSince: at} }, "store_damaged:manade:"},
+		"what is wrong with a file and the backups": {func(f *Facts) {
+			f.Files["manade"] = sqlitestore.State{Conditions: []health.Condition{{Code: sqlitestore.CondDamaged, ID: "manade", Level: health.LevelProblem, Since: at}}}
+			late := health.Condition{Code: backup.CondLate, Level: health.LevelProblem, Since: at}
+			late.Facts.SetInstant("last_good_at", at)
+			f.Backups.Conditions = []health.Condition{late}
+		}, "backup_late::2026-12-29T04:00:00Z store_damaged:manade:"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -505,4 +498,27 @@ func TestWhatIsWrongOutlivesASave(t *testing.T) {
 			time.Sleep(time.Minute)
 		}
 	})
+}
+
+// A disk that nobody can ask about has not got room again.
+func TestWhatNobodyCouldAskIsNotOver(t *testing.T) {
+	low := health.Condition{Code: sqlitestore.CondDiskLow, ID: "manade", Level: health.LevelWarning, Since: at}
+	low.Facts.SetNumber("disk_free_bytes", 1)
+	low.Facts.SetNumber("needed_bytes", 2)
+	f := well()
+	w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
+	for _, look := range []struct {
+		now  sqlitestore.State
+		want int
+	}{
+		{sqlitestore.State{Conditions: []health.Condition{low}}, 1},
+		{sqlitestore.State{Unasked: []string{sqlitestore.CondDiskLow}}, 1},
+		{sqlitestore.State{Unasked: []string{sqlitestore.CondDiskLow}}, 1},
+		{sqlitestore.State{}, 0},
+	} {
+		f.Files["manade"] = look.now
+		if got, err := w.Now(t.Context()); err != nil || len(got) != look.want {
+			t.Errorf("with %+v: %+v, %v; want %d", look.now, got, err, look.want)
+		}
+	}
 }

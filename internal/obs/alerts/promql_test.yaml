@@ -93,6 +93,8 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="api_closed", job="manade", instance="manade:29261"}'
         values: 1x100
+      - series: 'manade_condition{code="backup_failed", job="manade", instance="manade:29261"}'
+        values: 1x100
       - series: 'manade_condition{code="backup_folder_gone", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="backup_late", job="manade", instance="manade:29261"}'
@@ -193,6 +195,18 @@ tests:
               instance: manade:29261
             exp_annotations:
               summary: "manade: api_closed "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: backup_failed
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: backup_failed "
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
@@ -569,8 +583,6 @@ tests:
     input_series:
       - series: 'manade_condition{code="account_rights_missing", id="5", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="backup_failed", job="manade", instance="manade:29261"}'
-        values: 1x100
       - series: 'manade_condition{code="backup_old_stay", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="connection_unread", id="home", job="manade", instance="manade:29261"}'
@@ -624,17 +636,6 @@ tests:
               instance: manade:29261
             exp_annotations:
               summary: "manade: account_rights_missing 5"
-              description: >
-                Something is not as it should be, and other jobs still run.
-                docs/monitoring.md says what the code means and what to do,
-                and GET /api/status has the details.
-          - exp_labels:
-              severity: warning
-              code: backup_failed
-              job: manade
-              instance: manade:29261
-            exp_annotations:
-              summary: "manade: backup_failed "
               description: >
                 Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,

@@ -69,6 +69,7 @@ var outageReasons = []struct {
 	{sqlitestore.ErrNewer, "the store cannot open: its file was written by a newer version of manade"},
 	{sqlitestore.ErrNetworkFolder, "the store cannot open: its folder is on a network share, so it has to move to a local disk"},
 	{sqlitestore.ErrMissing, "the store cannot open: one of its files is missing"},
+	{sqlitestore.ErrLost, "the store is gone, and a backup or the key is still there, so somebody has to say how it goes on"},
 	{sqlitestore.ErrCopied, "the store cannot open: its file was copied while manade ran, so a backup has to take its place"},
 	{sqlitestore.ErrLogMissing, "the store cannot open: manade.db-wal, which holds its newest saves, is missing or empty"},
 	{sqlitestore.ErrNoRoom, "the store cannot open: the disk has too little room for its update"},

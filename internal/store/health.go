@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -15,7 +16,7 @@ import (
 // library's rule: every one for two minutes or longer.
 func (s *Store) Healthy() bool {
 	st, _ := s.db.State(context.Background()) // what it counts is there whatever the file says
-	return !slices.Contains(st.Conditions(), sqlitestore.CondFailing)
+	return !slices.ContainsFunc(st.Conditions, func(c health.Condition) bool { return c.Code == sqlitestore.CondFailing })
 }
 
 // Files answers how each file of the store is, by its name. Of one that cannot be read it
