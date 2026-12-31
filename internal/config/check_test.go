@@ -217,7 +217,6 @@ func TestTheDefaults(t *testing.T) {
 	t.Parallel()
 	const minute = 60_000
 	want := &Settings{
-		General: General{TimeZone: "UTC"},
 		Pool:    Pool{Name: "manade", RunnerVariable: "MANADE_RUNNER", HeadReserve: 2 * minute, ImageRefresh: 60 * minute},
 		History: History{Runs: 90, Evidence: 7, Journal: 400},
 		Log:     Log{Level: "info"},

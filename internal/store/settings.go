@@ -25,12 +25,12 @@ func (s *Store) Settings(ctx context.Context) (st *settings.State, err error) {
 	return st, err
 }
 
-// Zone answers the time zone that somebody has set, and UTC for one that this version does
-// not know any more, which Settings has among what is lost.
+// Zone answers the time zone that somebody has set. Where nobody has, or this version does
+// not know it any more, which Settings has among what is lost, it is the container's.
 func (s *Store) Zone(ctx context.Context) (zone *time.Location, err error) {
 	err = s.read(ctx, func(t tx) error {
 		got, e := s.settings.General.Get(t.ctx, t)
-		if zone = time.UTC; e == nil {
+		if zone = time.Local; e == nil {
 			if set, unknown := got.Value.TimeZone.Location(); unknown == nil {
 				zone = set
 			}

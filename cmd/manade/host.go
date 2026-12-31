@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/host"
@@ -38,6 +39,7 @@ const restartCode = 75
 func serveHost(stderr io.Writer) int {
 	level := logTo(stderr)
 	log := slog.Default()
+	lifecycle.Begin(log, "manade-host", version)
 	self, err := config.LoadSelf()
 	if err != nil {
 		log.Error("host.env.invalid", "error", err)
@@ -50,7 +52,7 @@ func serveHost(stderr io.Writer) int {
 	for _, w := range self.Ceiling.Warnings {
 		log.Warn("host.ceiling.narrowed", "detail", w)
 	}
-	log.Info("host.service.starting", "host", self.Name, "version", version)
+	log.Info("host.service.starting", "host", self.Name)
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, syscall.SIGTERM, os.Interrupt)
 	defer signal.Stop(signals)

@@ -13,7 +13,6 @@ import (
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
-	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/store"
 	"github.com/cplieger/manade/internal/wire"
 )
@@ -95,12 +94,13 @@ func TestADayIsOneOfTheZoneInTheSettings(t *testing.T) {
 		}
 		return fmt.Sprint(days[0])
 	}
-	if got := today(""); got != today("&zone=UTC") {
-		t.Errorf("today is %s before anybody has set a zone, want that of UTC", got)
+	y, m, d := time.Now().Date()
+	if got, here := today(""), fmt.Sprint(float64(time.Date(y, m, d, 0, 0, 0, 0, time.Local).UnixMilli())); got != here {
+		t.Errorf("today is %s before anybody has set a zone, want %s by the clock of this machine", got, here)
 	}
 	for _, zone := range []string{"Pacific/Kiritimati", "Pacific/Pago_Pago"} {
-		now := want[settingsapi.View[config.General]](t, a.serve(a.request(t, http.MethodGet, "/settings/general", "")), http.StatusOK)
-		want[settingsapi.View[config.General]](t, a.serve(a.tagged(t, http.MethodPut, "/settings/general", now.Tag, `{"value":{"time_zone":"`+zone+`"}}`)), http.StatusOK)
+		now := want[settingsapi.View[settingsapi.GeneralSettings]](t, a.serve(a.request(t, http.MethodGet, "/settings/general", "")), http.StatusOK)
+		want[settingsapi.View[settingsapi.GeneralSettings]](t, a.serve(a.tagged(t, http.MethodPut, "/settings/general", now.Tag, `{"value":{"time_zone":"`+zone+`"}}`)), http.StatusOK)
 		if got := today(""); got != today("&zone="+zone) {
 			t.Errorf("today is %s, want that of %s", got, zone)
 		}

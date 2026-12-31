@@ -20,6 +20,8 @@ github.com/cplieger/go/chartdata/v2 v2.0.0-dev.20 h1:DKvcC51wNfy/7cTh1vtiWTOf3T/
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.20/go.mod h1:s58ZO3fam7i8KMWmCaxSPOzAQklK3QCgs19L1P1rlq4=
 github.com/cplieger/go/core v1.0.0-dev.13 h1:7E3JzN2lnyv8X8TyuKE8eRXBPwCjtf+5uQ7GUP4Yv7Y=
 github.com/cplieger/go/core v1.0.0-dev.13/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
+github.com/cplieger/go/core v1.0.0-dev.14 h1:7RSK+WD1bd3TQUrLgvy+gT4PEFqNRCUYPLyy8Nx1GtU=
+github.com/cplieger/go/core v1.0.0-dev.14/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
 github.com/cplieger/go/health/v2 v2.1.0-dev.23 h1:b+Rryj0sNO7jyZRuXrpzns8TyMxcNGxd6YQkLrgqVF0=
 github.com/cplieger/go/health/v2 v2.1.0-dev.23/go.mod h1:pc4wkq2Hkw43aeXZ26ZOWURrRII0DmifvImQVOjWvrQ=
 github.com/cplieger/go/httpcache/v2 v2.0.0-dev.3 h1:2zRPxhpQoNIubuLY+Z+hI72Vc9d7/nslobP+d6T2IB0=
@@ -48,6 +50,8 @@ github.com/cplieger/go/ssrf/v2 v2.0.0-dev.30 h1:rrpF3ApO52rElxtSCqpZLWq9U+WGT5lb
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.30/go.mod h1:hPap7eZQqSo2QSoB48QScAsgRS02H8LI1KVMPW/7gQo=
 github.com/cplieger/go/storewire v1.0.0-dev.21 h1:P4K1x9j4Vvef1YFdQdq8FhH1GH5z2+SjfdCoLNF8v+Y=
 github.com/cplieger/go/storewire v1.0.0-dev.21/go.mod h1:k0jEShT5t+dPvC+fmzNKxoMy6Eoa8FuZ/Ev93etrcB0=
+github.com/cplieger/go/storewire v1.0.0-dev.22 h1:jg7Pm4Wn6POdFELND72eDMPW1ikB/rz1ODHoSlGiXK0=
+github.com/cplieger/go/storewire v1.0.0-dev.22/go.mod h1:TvTO3V7YC9nuh/fz0QUYVMSSXmB5oD58C41/03Zbt3k=
 github.com/cplieger/go/textfold v1.0.0-dev.2 h1:o6d6j0QPWPln7HuVkBlv+KvUp8wnLPcDLoOMv+C8jVQ=
 github.com/cplieger/go/textfold v1.0.0-dev.2/go.mod h1:jwHNCuvW8wlPcYijK0ustcylA/qS+bV8VExQ3hRT78c=
 github.com/cplieger/go/wiregen/v3 v3.0.0-dev.109 h1:JGhPBUS2/9C0Bi7AMHhPDwpogchiV1joYIeLsJ4hh5w=
