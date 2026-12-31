@@ -6188,7 +6188,7 @@ Errors of settings.changes
 
 Say that the settings are right
 
-The app may go by its settings from now on. After a restore, and where its data is older than its settings, it deletes, trusts and shares nothing by them until somebody has looked at them. Whoever says it needs what a save of every section needs, since a start value can delete as well. Once more changes nothing.
+The app may go by its settings from now on. Where its data is older than its settings, and after a restore, a file or a new version has changed what it goes by, it deletes, trusts, shares and starts nothing by them until somebody has looked at them. Whoever says it needs what a save of every section needs, since a start value can delete as well. If-Match has the tag of the list of the sections. Read that list first and the values after it, and show them, also after stale\_version\: then nobody says yes to a value they have not seen. Once more changes nothing.
 
 Access\: a signed-in session with scope `settings`, after a recent full sign-in, a person's own session and never an API key
 
@@ -6204,6 +6204,7 @@ Parameters of settings.confirm
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
+| `If-Match` | header | yes | string | | |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
@@ -6223,7 +6224,7 @@ Errors of settings.confirm
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
@@ -6231,6 +6232,7 @@ Errors of settings.confirm
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
@@ -6573,7 +6575,7 @@ Errors of settings.history.save.check
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.
 
 Access\: an API key with scope `settings`
 
@@ -7724,7 +7726,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"settings_unconfirmed"`, `"history_unconfirmed"`, `"settings_unreadable"`, `"api_closed"`, `"store_unreadable"`, `"store_end_unknown"`, `"store_saves_failing"`, `"store_damaged"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"data_reach_wide"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`
+Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"jobs_held"`, `"settings_unreadable"`, `"api_closed"`, `"store_unreadable"`, `"store_end_unknown"`, `"store_saves_failing"`, `"store_damaged"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"data_reach_wide"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"settings_unconfirmed"`
 
 ### Shape `Connection`
 
@@ -10415,6 +10417,7 @@ Members of Sections
 | `confirmed` | boolean | no | |
 | `missing` | array of array of string or null or null | yes | |
 | `sections` | array of [`SectionState`](#shape-sectionstate) or null | yes | |
+| `tag` | string | no | |
 | `waits` | array of [`Effect`](#shape-effect) | no | |
 
 ### Shape `SecurityLogView`

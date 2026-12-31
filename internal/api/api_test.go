@@ -517,7 +517,7 @@ func TestAShorterHistoryNeedsTheRightToDelete(t *testing.T) {
 func TestSomebodyConfirmsTheSettings(t *testing.T) {
 	a := newApp(t)
 	waits := func() bool {
-		return slices.ContainsFunc(want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions, func(c health.Condition) bool { return c.Code == "settings_unconfirmed" })
+		return slices.ContainsFunc(want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions, func(c health.Condition) bool { return c.Code == "settings_unconfirmed" || c.Code == "jobs_held" })
 	}
 	if waits() {
 		t.Error("a new manade waits for its settings to be confirmed")
@@ -530,7 +530,18 @@ func TestSomebodyConfirmsTheSettings(t *testing.T) {
 		t.Error("the status does not say that the settings wait to be confirmed")
 	}
 	told := a.pool.asked
-	if w := a.serve(a.person(t, http.MethodPost, "/settings/confirm", "")); w.Code != http.StatusOK && w.Code != http.StatusNoContent {
+	confirm := func(tag string) *httptest.ResponseRecorder {
+		r := a.person(t, http.MethodPost, "/settings/confirm", "")
+		r.Header.Set("If-Match", `"`+tag+`"`)
+		return a.serve(r)
+	}
+	read := func() string {
+		return tagOf(t, a.serve(a.person(t, http.MethodGet, "/settings/sections", "")))
+	}
+	seen := read()
+	a.saved(t, func(s *config.Settings) { s.History.Runs-- })
+	refused(t, confirm(seen), http.StatusPreconditionFailed, "stale_version")
+	if w := confirm(read()); w.Code != http.StatusNoContent {
 		t.Fatalf("confirming answers %d %s", w.Code, w.Body)
 	}
 	if waits() || a.pool.asked == told {

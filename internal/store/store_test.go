@@ -114,8 +114,10 @@ func TestTheTablesAndWhatABackupHolds(t *testing.T) {
 	full(t, s)
 	// No setting here has a secret, and the library keeps its table all the same.
 	if err := s.save(t.Context(), func(t tx) error {
-		_, err := t.ExecContext(t.ctx, `insert into settings_secrets(section, name, binding, text, at) values('hosts', 'none', 1, 'sealed', 1)`)
-		return err
+		return errors.Join(
+			t.exec(`insert into settings_secrets(section, name, binding, text, at) values('hosts', 'none', 1, 'sealed', 1)`),
+			t.exec(`insert into settingsapi_waits(effect, since) values('deletes', 1)`), // as before somebody has confirmed the settings
+		)
 	}); err != nil {
 		t.Fatal(err)
 	}

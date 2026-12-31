@@ -272,8 +272,11 @@ func TestWhatIsWrong(t *testing.T) {
 		"first settings refused": {func(f *Facts) {
 			host(f).Status.Section = hostapi.SectionStatus{State: hostapi.SectionWaiting, Refused: &hostapi.SectionRefusal{At: at}}
 		}, "host_settings_not_applied:nas:section_refused"},
-		"settings that nobody has confirmed": {func(f *Facts) { f.Known.Settings.Waits = []settingsapi.Effect{settingsapi.Deletes, settingsapi.Starts} }, "settings_unconfirmed::"},
-		"days that nobody has confirmed":     {func(f *Facts) { f.Known.Settings.Waits = []settingsapi.Effect{settingsapi.Deletes} }, "history_unconfirmed::"},
+		"settings that nobody has confirmed": {func(f *Facts) {
+			c := health.Condition{Code: settingsapi.CondUnconfirmed, Level: health.LevelWarning, Since: at}
+			c.Facts.SetText("effects", "starts")
+			f.Known.Settings.Held, f.Known.Settings.Unconfirmed = true, []health.Condition{c}
+		}, "jobs_held:: settings_unconfirmed::starts"},
 		"a place whose key is gone": {func(f *Facts) {
 			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailNotConnected}
 		}, ""},

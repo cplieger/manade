@@ -18,7 +18,6 @@ import (
 	"github.com/cplieger/forgeapi/v3/github/apps"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
@@ -447,7 +446,7 @@ func (a *feed) settings(ctx context.Context) (s *pool.Settings, changed bool, er
 	}
 	set := known.Settings.Settings
 	places := serving.NewPlaces(list, known.Repositories, set.Pool.Name)
-	now := &served{revision: known.Settings.Revision, confirmed: !slices.Contains(known.Settings.Waits, settingsapi.Starts)}
+	now := &served{revision: known.Settings.Revision, confirmed: !known.Settings.Held}
 	if now.sides, err = a.sidesOf(ctx, &known); err != nil {
 		return nil, false, err
 	}

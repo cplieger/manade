@@ -758,8 +758,7 @@
           "name_taken",
           "runner_variable_not_set",
           "jobs_without_profile",
-          "settings_unconfirmed",
-          "history_unconfirmed",
+          "jobs_held",
           "settings_unreadable",
           "api_closed",
           "store_unreadable",
@@ -785,7 +784,8 @@
           "trusted_proxies_unverifiable",
           "host_list_refused",
           "host_list_empty",
-          "host_setting_refused"
+          "host_setting_refused",
+          "settings_unconfirmed"
         ],
         "type": "string"
       },
@@ -7098,6 +7098,9 @@
               "array",
               "null"
             ]
+          },
+          "tag": {
+            "type": "string"
           },
           "waits": {
             "items": {
@@ -53170,9 +53173,17 @@
     },
     "/api/settings/confirm": {
       "post": {
-        "description": "The app may go by its settings from now on. After a restore, and where its data is older than its settings, it deletes, trusts and shares nothing by them until somebody has looked at them. Whoever says it needs what a save of every section needs, since a start value can delete as well. Once more changes nothing.",
+        "description": "The app may go by its settings from now on. Where its data is older than its settings, and after a restore, a file or a new version has changed what it goes by, it deletes, trusts, shares and starts nothing by them until somebody has looked at them. Whoever says it needs what a save of every section needs, since a start value can delete as well. If-Match has the tag of the list of the sections. Read that list first and the values after it, and show them, also after stale_version: then nobody says yes to a value they have not seen. Once more changes nothing.",
         "operationId": "settings.confirm",
         "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "in": "header",
             "name": "Wire-Version",
@@ -53221,6 +53232,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "if_match_invalid",
                         "idempotency_key_unsupported",
                         "auth_mixed_credentials",
                         "non_canonical_path",
@@ -53236,6 +53248,7 @@
             },
             "description": "Bad Request",
             "x-error-codes": [
+              "if_match_invalid",
               "idempotency_key_unsupported",
               "auth_mixed_credentials",
               "non_canonical_path",
@@ -53423,6 +53436,29 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "settings_file_foreign"
+            ]
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "if_match_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Required",
+            "x-error-codes": [
+              "if_match_required"
             ]
           },
           "500": {
@@ -56694,7 +56730,7 @@
     },
     "/api/settings/import": {
       "post": {
-        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.",
+        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.",
         "operationId": "settings.import",
         "parameters": [
           {
