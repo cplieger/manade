@@ -97,3 +97,18 @@ func TestControlPlaneDroppedHostKeepsEveryStreamClean(t *testing.T) {
 		}
 	}
 }
+
+// An image says its version in a variable, since it has none yet when it is built.
+func TestTheVersionOfAnImage(t *testing.T) {
+	bin, err := program()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for said, want := range map[string]string{"": version + "\n", "v1.4.0-dev.4": "v1.4.0-dev.4\n"} {
+		cmd := exec.Command(bin, "version")
+		cmd.Env = append(os.Environ(), "BUILD_VERSION="+said)
+		if out, err := cmd.Output(); err != nil || string(out) != want {
+			t.Errorf("with BUILD_VERSION=%q: %q, %v; want %q", said, out, err, want)
+		}
+	}
+}
