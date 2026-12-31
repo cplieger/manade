@@ -35,7 +35,7 @@ func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 	}, []httpwire.Binding{
 		httpwire.Bind("stats.days", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.DaysQuery, httpwire.None, httpwire.None]) (out wire.DayStats, err error) {
-			w, err := window(&c.Query.Counted)
+			w, err := window(ctx, o, &c.Query.Counted)
 			if err != nil {
 				return out, err
 			}
@@ -49,7 +49,7 @@ func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		}),
 		httpwire.Bind("stats.jobs", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.JobStatsQuery, httpwire.None, httpwire.None]) (httpwire.List[wire.JobStats], error) {
 			var none httpwire.List[wire.JobStats]
-			w, err := window(&c.Query.Counted)
+			w, err := window(ctx, o, &c.Query.Counted)
 			if err != nil {
 				return none, err
 			}
@@ -79,9 +79,14 @@ var splits = map[wire.SplitBy]func(*store.Run) string{
 
 func result(r *store.Run) string { return string(resultOf(r)) }
 
-func window(q *wire.Counted) (*stats.Window, error) {
-	zone, err := time.LoadLocation(string(q.Zone))
-	if err != nil || q.Zone == "Local" {
+func window(ctx context.Context, o *Options, q *wire.Counted) (*stats.Window, error) {
+	zone, err := config.TimeZone(q.Zone).Location()
+	switch {
+	case q.Zone == "":
+		if zone, err = o.Store.Zone(ctx); err != nil {
+			return nil, err
+		}
+	case err != nil:
 		return nil, &httpwire.Error{Code: codes.ZoneUnknown, Message: "there is no time zone of this name"}
 	}
 	days := int(q.Days)

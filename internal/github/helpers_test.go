@@ -109,8 +109,10 @@ func load(t *testing.T, app bool, scopes []config.Scope) (*config.Config, *Key) 
 	}
 	cfg := set.Config(scopes, repos(scopes))
 	gh := &Key{}
-	gh.Connection, gh.Options = Connection(masked.Secret{}, slog.New(slog.DiscardHandler))
 	var err error
+	if gh.Connection, gh.Options, err = Connection(wayOut(t, ""), slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
 	if app {
 		gh.App, err = creds.ParseAppKeyPEM("Iv1.test", []byte(testPEM()))
 	} else {

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/go/sqlitestore/backup"
@@ -18,6 +19,8 @@ type BackupsOn struct {
 	// Restart begins to end the control plane, whose next start brings back what somebody
 	// has asked for.
 	Restart func()
+	// Zone is the time zone that somebody has set.
+	Zone func() *time.Location
 	// Note writes down who asks for act on subject, before it is done.
 	Note func(ctx context.Context, by *store.Actor, act, subject string) error
 	Log  *slog.Logger
@@ -28,11 +31,11 @@ func NewBackups(all *backup.Backups, c *backup.Config, on *BackupsOn) (*backupap
 	return backupapi.New(backupapi.Config{
 		Backups: all, Store: c.Store, Open: c.Open, Dir: c.Dir, Place: on.Place,
 		Section: backupapi.Section(), SettingsFile: c.App, // whose file has its name
-		Read: scoped(access.RightView), Make: scoped(access.RightSettings),
+		Read: scoped(access.RightView), Make: scoped(access.RightSettings), Settings: scoped(access.RightSettings),
 		// It can give a kind of job any right and serve any repository, so it is for
 		// the owner alone.
 		Restore: byPerson(access.RightSettings),
-		Who:     who, Restart: on.Restart, Changes: "backups",
+		Who:     who, Zone: on.Zone, Restart: on.Restart, Changes: "backups",
 		Before: func(ctx context.Context, a backupapi.Act) error {
 			by := actor(ctx)
 			if err := on.Note(ctx, by, "backup_"+string(a.Does), string(cmp.Or(a.Run, a.State, backupapi.Name(a.Folder)))); err != nil {

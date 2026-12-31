@@ -4,7 +4,6 @@
 package connerr
 
 import (
-	"cmp"
 	"errors"
 
 	"github.com/cplieger/go/core/slogx"
@@ -61,9 +60,5 @@ func class(err error) string {
 			return string(f)
 		}
 	}
-	words := httpclient.Describe(err)
-	if words == httpclient.CauseUnknown.Describe() { // such as a socket that is not there
-		return cmp.Or(slogx.Reason(err), words)
-	}
-	return words
+	return httpclient.Describe(err)
 }

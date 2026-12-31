@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 
 	"github.com/cplieger/go/core/envx"
-	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpserver/v3"
 )
 
@@ -35,9 +36,9 @@ func OpsAddr() string {
 
 // ControlPlane is the control plane's environment.
 type ControlPlane struct {
-	// Proxy is GITHUB_PROXY, for every call to GitHub: a URL ParseProxy
-	// accepts, zero without it. Its userinfo may hold a password.
-	Proxy masked.Secret
+	// Proxy is the way out for a request, by HTTPS_PROXY, HTTP_PROXY and NO_PROXY. What it
+	// answers may hold a password.
+	Proxy func(*http.Request) (*url.URL, error)
 	// DataDir holds the store; it is absolute.
 	DataDir string
 	// Addr is the address of the API over HTTPS, and PlainAddr that of the plain
@@ -79,16 +80,13 @@ func LoadControlPlane() (*ControlPlane, error) {
 	if !filepath.IsAbs(cp.KeyPath) {
 		errs = append(errs, errors.New("config: KEY_PATH: want an absolute path"))
 	}
-	if raw := envx.String(envx.K("GITHUB_PROXY")); raw != "" {
-		if _, err := ParseProxy(raw); err != nil {
-			errs = append(errs, fmt.Errorf("config: GITHUB_PROXY: %w", err))
-		}
-		cp.Proxy = masked.NewSecret(raw)
-	}
 	if raw := envx.String(envx.K("ALLOWED_HOSTS")); raw != "" {
 		cp.AllowedHosts = httpserver.SplitHostSetting(raw)
 	}
 	var err error
+	if cp.Proxy, err = envx.Proxy(httpclient.ProxyFunc); err != nil {
+		errs = append(errs, fmt.Errorf("config: %w", err))
+	}
 	if cp.HostsAddr, err = hostsAddr(); err != nil {
 		errs = append(errs, err)
 	} else if err = httpserver.CheckListenAddrs(
@@ -122,15 +120,4 @@ func hostsAddr() (string, error) {
 		return "", errors.New("config: HOSTS_LISTEN_ADDR: want host:port, an address to listen on")
 	}
 	return addr, nil
-}
-
-// ParseProxy answers GITHUB_PROXY's value as a URL: http or https, a host,
-// no path, query or fragment. No error quotes the value.
-func ParseProxy(raw string) (*url.URL, error) {
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != schemeHTTPS) || u.Host == "" ||
-		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
-		return nil, errors.New("want an http:// or https:// proxy URL with a host and no path or query")
-	}
-	return u, nil
 }

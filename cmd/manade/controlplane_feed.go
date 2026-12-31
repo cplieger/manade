@@ -114,16 +114,15 @@ type served struct {
 }
 
 func newFeed(r *cpRun, st *store.Store, secrets *settings.Secrets) (*feed, error) {
-	tr, err := github.NewTransport(r.cfg.Proxy)
+	conn, opts, err := connect(r.cfg.Proxy, r.log)
 	if err != nil {
 		return nil, err
 	}
 	keeper := accounts.Keeper{Store: st, Secrets: secrets}
 	a := &feed{
-		r: r, store: st, keeper: keeper, custody: creds.NewCustody(keeper), tr: tr,
+		r: r, store: st, keeper: keeper, custody: creds.NewCustody(keeper), tr: github.NewTransport(r.cfg.Proxy), conn: conn, opts: opts,
 		readings: map[string]reading{}, sides: map[keyText]*pool.GitHub{}, again: make(chan struct{}, 1), settled: make(chan struct{}, 1),
 	}
-	a.conn, a.opts = connect(r.cfg.Proxy, r.log)
 	if a.connector, err = forgewire.New(forgewire.Config{Custody: a.custody, ClientOptions: a.opts, Logger: r.log, Apps: true}); err != nil {
 		return nil, err
 	}

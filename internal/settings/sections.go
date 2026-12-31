@@ -21,6 +21,7 @@ const CodePartTooLarge errcode.Code = "part_too_large"
 // one button. The JSON name of its member in config.Settings is its name.
 type Sections struct {
 	All          *settings.Settings
+	General      *settings.Section[config.General]
 	Pool         *settings.Section[config.Pool]
 	Hosts        *settings.Section[map[string]config.Host]
 	Profiles     *settings.Section[map[string]config.Profile]
@@ -36,6 +37,7 @@ type Sections struct {
 // NewSections answers the settings. None of them is a secret.
 func NewSections() (*Sections, error) {
 	s := &Sections{
+		General:      &settings.Section[config.General]{Name: "general", Default: func() config.General { return config.Defaults().General }, Check: checkGeneral},
 		Pool:         &settings.Section[config.Pool]{Name: "pool", Default: func() config.Pool { return config.Defaults().Pool }},
 		Hosts:        &settings.Section[map[string]config.Host]{Name: "hosts", Default: func() map[string]config.Host { return config.Defaults().Hosts }},
 		Profiles:     &settings.Section[map[string]config.Profile]{Name: "profiles", Default: func() map[string]config.Profile { return config.Defaults().Profiles }},
@@ -47,8 +49,14 @@ func NewSections() (*Sections, error) {
 		Backups:      backupapi.Section(),
 	}
 	var err error
-	s.All, err = settings.New("manade", nil, s.Pool, s.Hosts, s.Profiles, s.Repositories, s.Accounts, s.History, s.Installation, s.Log, s.Backups)
+	s.All, err = settings.New("manade", nil, s.General, s.Pool, s.Hosts, s.Profiles, s.Repositories, s.Accounts, s.History, s.Installation, s.Log, s.Backups)
 	return s, err
+}
+
+func checkGeneral(f settings.Findings, g config.General) {
+	if _, err := g.TimeZone.Location(); err != nil {
+		f.Refuse("time_zone", errcode.FieldMalformed, "time_zone")
+	}
 }
 
 // Part is the settings' part of the store's file.
@@ -68,6 +76,7 @@ type State struct {
 func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, error) {
 	st := &State{Settings: &config.Settings{}, Revision: 1}
 	for _, one := range []func() error{
+		func() error { return read(ctx, q, s.General, &st.Settings.General, st) },
 		func() error { return read(ctx, q, s.Pool, &st.Settings.Pool, st) },
 		func() error { return read(ctx, q, s.Hosts, &st.Settings.Hosts, st) },
 		func() error { return read(ctx, q, s.Profiles, &st.Settings.Profiles, st) },
@@ -135,6 +144,7 @@ func (s *Sections) Edit(ctx context.Context, tx *sqlitestore.Tx, who, at string,
 	}
 	w := &writing{ctx: ctx, tx: tx, who: who, whole: whole}
 	was, now := before.Settings, next.Settings
+	put(w, s.General, &was.General, &now.General)
 	put(w, s.Pool, &was.Pool, &now.Pool)
 	put(w, s.Hosts, &was.Hosts, &now.Hosts)
 	put(w, s.Profiles, &was.Profiles, &now.Profiles)

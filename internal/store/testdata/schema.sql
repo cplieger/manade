@@ -1,6 +1,6 @@
 CREATE TABLE accounts(
 	number integer primary key, -- GitHub's
-	credential text not null, -- of credentials, '' where that one is gone
+	credential text not null, -- of connections, '' where that one is gone
 	name text not null,
 	organization integer not null check(organization in (0, 1)),
 	groups text not null, -- whether runner groups serve an organization, '' for a person
@@ -16,7 +16,7 @@ CREATE TABLE ca(
 	certificate blob not null,
 	sealed_key text
 ) strict;
-CREATE TABLE credentials(
+CREATE TABLE connections(
 	key text not null primary key,
 	name text not null,
 	kind text not null check(kind in ('app', 'token')),

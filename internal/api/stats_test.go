@@ -2,12 +2,16 @@ package api_test
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/settingsapi"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/store"
 	"github.com/cplieger/manade/internal/wire"
 )
@@ -75,6 +79,38 @@ func TestTheJobsOfEachDay(t *testing.T) {
 	for _, zone := range []string{"Nowhere", "Local", "../etc/passwd"} {
 		refused(t, a.serve(a.request(t, http.MethodGet, "/stats/days?zone="+zone, "")), http.StatusBadRequest, "zone_unknown")
 		refused(t, a.serve(a.request(t, http.MethodGet, "/stats/jobs?zone="+zone, "")), http.StatusBadRequest, "zone_unknown")
+	}
+}
+
+// A day is one of the zone in the settings, for the backups too, where nobody asks for
+// another. The two zones are 25 hours apart, so they never have the same day.
+func TestADayIsOneOfTheZoneInTheSettings(t *testing.T) {
+	a := newApp(t)
+	today := func(query string) string {
+		days := want[wire.DayStats](t, a.serve(a.request(t, http.MethodGet, "/stats/days?days=1"+query, "")), http.StatusOK).Jobs.X1
+		if len(days) != 1 {
+			t.Fatalf("%q answers the days %v, want one", query, days)
+		}
+		return fmt.Sprint(days[0])
+	}
+	if got := today(""); got != today("&zone=UTC") {
+		t.Errorf("today is %s before anybody has set a zone, want that of UTC", got)
+	}
+	for _, zone := range []string{"Pacific/Kiritimati", "Pacific/Pago_Pago"} {
+		now := want[settingsapi.View[config.General]](t, a.serve(a.request(t, http.MethodGet, "/settings/general", "")), http.StatusOK)
+		want[settingsapi.View[config.General]](t, a.serve(a.tagged(t, http.MethodPut, "/settings/general", now.Tag, `{"value":{"time_zone":"`+zone+`"}}`)), http.StatusOK)
+		if got := today(""); got != today("&zone="+zone) {
+			t.Errorf("today is %s, want that of %s", got, zone)
+		}
+		if s := want[backupapi.State](t, a.serve(a.request(t, http.MethodGet, "/backups/state", "")), http.StatusOK); s.TimeZone != zone {
+			t.Errorf("the hour of the backup is one of %q, want %s", s.TimeZone, zone)
+		}
+		if _, at := a.backups.Night(); at.String() != zone {
+			t.Errorf("the next backup is made by the clock of %s, want %s", at, zone)
+		}
+	}
+	if east, west := today("&zone=Pacific/Kiritimati"), today("&zone=Pacific/Pago_Pago"); east == west {
+		t.Errorf("both zones have the day %s", east)
 	}
 }
 

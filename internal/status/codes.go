@@ -49,6 +49,7 @@ const (
 	codeStoreDiskLow         ConditionCode = sqlitestore.CondDiskLow
 	codeStoreLogLong         ConditionCode = sqlitestore.CondLogLong
 	codeStoreFailing         ConditionCode = sqlitestore.CondFailing
+	codeStoreDamaged         ConditionCode = sqlitestore.CondDamaged
 	codeBackupFolderGone     ConditionCode = backup.CondFolderGone
 	codeBackupFailed         ConditionCode = backup.CondFailed
 	codeBackupLate           ConditionCode = backup.CondLate
@@ -57,6 +58,8 @@ const (
 	codeReissueFailed        ConditionCode = "tls_reissue_failed"
 	codeLeafUnwritten        ConditionCode = "tls_leaf_file_unwritten"
 	codeCandidateRootInvalid ConditionCode = "tls_candidate_root_invalid"
+	codeFilesFailing         ConditionCode = "tls_files_failing"
+	codeFilesExpiring        ConditionCode = "tls_files_expiring"
 )
 
 // What an id names.
@@ -88,6 +91,7 @@ const (
 	factInUse       = "in_use_bytes"
 	factMax         = "max_bytes"
 	factFree        = "free_bytes"
+	factFile        = "file"
 	factLog         = "log_bytes"
 	factGoodAt      = "last_good_at"
 )
@@ -174,6 +178,7 @@ var Codes = slices.Concat(health.Codes{
 	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(codeStoreEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, so manade starts anew.")),
 	urgent(code(codeStoreFailing, subjectFile, health.LevelProblem, "The disk has refused every save in a file of the store for two minutes or longer. The log says why.")),
+	urgent(code(codeStoreDamaged, subjectFile, health.LevelProblem, "The nightly check found damage in a file of the store. Bring back a backup from before it: a damaged file makes no new one, and the good ones stay.")),
 	urgent(code(codeStoreFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.",
 		reading(number(factInUse, "What the file holds.")), number(factMax, "The limit."))),
 	code(codeStoreNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.",

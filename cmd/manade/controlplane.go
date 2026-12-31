@@ -43,7 +43,7 @@ const controlPlaneUsage = "usage: manade control-plane [health]"
 func runControlPlane(args []string, stderr io.Writer) int {
 	if len(args) == 1 && args[0] == verbHealth {
 		stdlog.SetOutput(io.Discard) // net/http writes what it read there
-		return probe.CheckSetting(stderr, probe.DefaultTimeout, "OPS_LISTEN_ADDR", config.OpsAddr(), "/healthz")
+		return probe.CheckSetting(stderr, probe.Budget, "OPS_LISTEN_ADDR", config.OpsAddr(), "/healthz")
 	}
 	if len(args) != 0 {
 		_, _ = fmt.Fprintln(stderr, controlPlaneUsage)
@@ -278,7 +278,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	})
 	run.start("status", func() error { watch.Run(poolCtx); return nil })
 	run.start("recorder", func() error { rec.Run(after); return nil })
-	run.start("backups", func() error { saved.Nights(poolCtx, saved.calls.Hour); return nil })
+	run.start("backups", func() error { saved.Nights(poolCtx, saved.calls.Night); return nil })
 	run.start("housekeeping", func() error { keeper.Run(after); return nil })
 	source.apply = reg.Apply
 	defer source.follow(poolCtx)()

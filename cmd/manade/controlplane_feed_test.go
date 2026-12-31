@@ -8,6 +8,8 @@ import (
 	"encoding/pem"
 	"errors"
 	"log/slog"
+	"net/http"
+	"net/url"
 	"slices"
 	"testing"
 	"time"
@@ -44,14 +46,20 @@ func fakeAt(t *testing.T, repos ...string) *githubtest.Fake {
 func connectTo(t *testing.T, gh *githubtest.Fake) {
 	t.Helper()
 	old := connect
-	connect = func(masked.Secret, *slog.Logger) (forgeapi.Connection, []forgeapi.Option) { return gh.Connection() }
+	connect = func(func(*http.Request) (*url.URL, error), *slog.Logger) (forgeapi.Connection, []forgeapi.Option, error) {
+		conn, opts := gh.Connection()
+		return conn, opts, nil
+	}
 	t.Cleanup(func() { connect = old })
 }
 
 // saveToken saves a token as the key named key, as the calls will.
 func saveToken(t *testing.T, st *store.Store, secrets *settings.Secrets, key, text string) {
 	t.Helper()
-	conn, opts := connect(masked.Secret{}, slog.New(slog.DiscardHandler))
+	conn, opts, err := connect(nil, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
 	at, err := creds.DigestDestination(conn, opts...)
 	if err != nil {
 		t.Fatal(err)

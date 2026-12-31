@@ -225,6 +225,10 @@ func TestWhatIsWrong(t *testing.T) {
 		"certificates near their end": {func(f *Facts) {
 			f.Certs = &httpserver.CertFacts{RootFinalWindowSince: at, RootNotAfter: at, ReissueFailedSince: at}
 		}, "tls_reissue_failed:: tls_root_expiring::2026-12-29T04:00:00Z"},
+		"a certificate from outside that is of no use": {func(f *Facts) {
+			f.Certs = &httpserver.CertFacts{FilesFailedSince: at, FilesError: &httpserver.CertFilesError{File: httpserver.CertFileKey, Reason: httpserver.CertFilesMismatch}, FilesExpiringSince: at, FilesNotAfter: at}
+		}, "tls_files_expiring::2026-12-29T04:00:00Z tls_files_failing::key"},
+		"a damaged file":                  {func(f *Facts) { f.Files["manade"] = sqlitestore.State{Bytes: 1, DiskBytes: 1 << 40, DamagedSince: at} }, "store_damaged:manade:"},
 		"an API that has no certificates": {func(f *Facts) { f.Certs = nil }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {

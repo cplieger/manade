@@ -81,7 +81,7 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 			{Name: "runs", Description: "The jobs that have ended, and what failed ones left."},
 			{Name: "stats", Description: "The finished jobs counted: by day for charts, and by job."},
 			{Name: "journal", Description: "Who did what to manade, and what it did by itself."},
-			{Name: "connections", Description: "The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve."},
+			{Name: listConnections, Description: "The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve."},
 		},
 		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(o.Backups.Adapter(), false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
 	}
@@ -114,6 +114,9 @@ func use(a *httpwire.Adapter, admits bool, skip []string) httpwire.AdapterUse {
 	}
 	return u
 }
+
+// fieldName is the field of a request, or of a row in a file, that names the thing.
+const fieldName = "name"
 
 // may reports whether whoever makes the call has right.
 func may(ctx context.Context, right string) bool {

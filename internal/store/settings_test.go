@@ -214,6 +214,24 @@ func TestAHostsPartIsNoLargerThanItTakes(t *testing.T) {
 	}
 }
 
+// A time zone that this version does not know is said, and the days go by UTC.
+func TestATimeZoneThatIsGone(t *testing.T) {
+	s := newStore(t)
+	if err := s.Edit(t.Context(), "test", func(set *config.Settings) error { set.General.TimeZone = "Europe/Paris"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if zone, err := s.Zone(t.Context()); err != nil || zone.String() != "Europe/Paris" {
+		t.Fatalf("the zone is %v, %v; want the one that was set", zone, err)
+	}
+	stored(t, s, "general", "$.time_zone", `"Nowhere/Else"`)
+	if zone, err := s.Zone(t.Context()); err != nil || zone != time.UTC {
+		t.Errorf("the zone is %v, %v; want UTC", zone, err)
+	}
+	if now, err := s.Settings(t.Context()); err != nil || len(now.Lost) != 1 || now.Lost[0].Path != "general.time_zone" {
+		t.Errorf("lost is %+v, %v; want the zone", now, err)
+	}
+}
+
 // Of a section that cannot be read as a whole nothing takes its place that nobody
 // has chosen.
 func TestASectionThatIsLostWhole(t *testing.T) {

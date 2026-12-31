@@ -199,7 +199,7 @@ func accepting(o *Options, on bool) hostHandler {
 func addHost(ctx context.Context, o *Options, n *wire.NewHost) (hostAnswer, error) {
 	name := string(n.Name)
 	if !config.IsHostName(name) || name == hostlink.ControlPlaneName {
-		return hostAnswer{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "a machine cannot have this name", Fields: []errcode.Field{{Path: "name", Code: errcode.FieldPattern}}}
+		return hostAnswer{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "a machine cannot have this name", Fields: []errcode.Field{{Path: fieldName, Code: errcode.FieldPattern}}}
 	}
 	if err := saveEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name), Whole: true}, func(set *config.Settings) error { return putHost(set, name, n.Value) }); err != nil {
 		return hostAnswer{}, err
