@@ -30,18 +30,18 @@ func controlPlaneDialer() *net.Dialer {
 func lookupControlPlane(given func() (egress.Resolvers, error)) func(context.Context, string) ([]netip.Addr, error) {
 	return func(ctx context.Context, name string) (found []netip.Addr, err error) {
 		own, err := given()
-		if err != nil || len(own.Addrs) == 0 {
+		if err != nil || len(own.Asked()) == 0 {
 			return netsetup.Resolver().LookupNetIP(ctx, "ip", name)
 		}
-		for _, server := range own.Addrs {
+		for _, server := range own.Asked() {
 			r := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 				return controlPlaneDialer().DialContext(ctx, network, netip.AddrPortFrom(server, resolver.Port).String())
 			}}
 			lctx, cancel := context.WithTimeout(ctx, egress.LookupTimeout)
 			found, err = r.LookupNetIP(lctx, "ip", name+".") // no search list
 			cancel()
-			if dns, ok := errors.AsType[*net.DNSError](err); err == nil || ok && dns.IsNotFound {
-				return found, err
+			if err == nil {
+				return found, nil
 			}
 		}
 		return nil, err

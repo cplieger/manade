@@ -21,6 +21,17 @@ type Resolvers struct {
 	// embedded resolver, or nothing, and no ExtServers comment listed its
 	// upstreams, as Docker 24 writes it.
 	Unknown bool
+	// Embedded is true where the file named Docker's embedded resolver, which alone knows
+	// the names of other containers.
+	Embedded bool
+}
+
+// Asked are the resolvers in the order in which a program of the container asks them.
+func (r Resolvers) Asked() []netip.Addr {
+	if r.Embedded {
+		return slices.Concat([]netip.Addr{dockerResolver}, r.Addrs)
+	}
+	return r.Addrs
 }
 
 // ParseResolvConf reads the original resolvers out of a resolv.conf.
@@ -53,7 +64,7 @@ func ParseResolvConf(data []byte) Resolvers {
 			out = append(out, a)
 		}
 	}
-	return Resolvers{Addrs: out, Unknown: len(out) == 0}
+	return Resolvers{Addrs: out, Unknown: len(out) == 0, Embedded: slices.Contains(named, dockerResolver)}
 }
 
 func extServers(list string) []netip.Addr {

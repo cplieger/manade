@@ -44,7 +44,7 @@ func TestTheLinksDialTargets(t *testing.T) {
 	t.Run("aRefusalEmptiesTheJoinTarget", func(t *testing.T) {
 		l := linkOf(t, selfWith(t, "", nasToken, ""), id)
 		var changes int
-		l.changed = func() { changes++ }
+		l.changed = func() bool { changes++; return true }
 		l.joinRefused("refused")
 		if got, _ := l.dials(); got.Join != "" || changes != 1 {
 			t.Errorf("dials = %+v after %d changes, want the join target gone after one", got, changes)
@@ -53,7 +53,7 @@ func TestTheLinksDialTargets(t *testing.T) {
 	t.Run("eachAddressWriteIsAChange", func(t *testing.T) {
 		l := linkOf(t, selfWith(t, "", "", ""), id)
 		var changes int
-		l.changed = func() { changes++ }
+		l.changed = func() bool { changes++; return true }
 		l.sectionAddress(t.Context(), "10.0.0.8:7464")
 		l.upgraded(hostlink.Target{Addr: "10.0.0.8:7464"})
 		if got, _ := l.dials(); got.Newest != "10.0.0.8:7464" || got.LastGood != "10.0.0.8:7464" || changes != 2 {

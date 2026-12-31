@@ -1,6 +1,7 @@
 package egress
 
 import (
+	"fmt"
 	"net/netip"
 	"slices"
 	"testing"
@@ -69,5 +70,22 @@ func TestParseResolvConf(t *testing.T) {
 				t.Errorf("Unknown = %v, want %v", got.Unknown, tc.unknown)
 			}
 		})
+	}
+}
+
+// A program of the container asks Docker's own resolver first, where one is named: it alone
+// knows the other containers. The rules never need it, since it answers on the loopback.
+func TestWhomAContainerAsks(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"nameserver 192.168.1.1\nnameserver 8.8.8.8\n":                       "[192.168.1.1 8.8.8.8]",
+		"nameserver 127.0.0.11\noptions ndots:0\n":                           "[127.0.0.11]",
+		"nameserver 127.0.0.11\n# ExtServers: [host(192.168.1.1) 8.8.8.8]\n": "[127.0.0.11 192.168.1.1 8.8.8.8]",
+		"": "[]",
+	} {
+		r := ParseResolvConf([]byte(text))
+		if got := fmt.Sprint(r.Asked()); got != want || slices.Contains(r.Addrs, dockerResolver) {
+			t.Errorf("%q: asks %s, and the rules know %v; want %s, and Docker's own in no rule", text, got, r.Addrs, want)
+		}
 	}
 }

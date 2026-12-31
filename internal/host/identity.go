@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"path/filepath"
 
 	"github.com/cplieger/go/core/filesafe"
@@ -30,6 +31,8 @@ type identity struct {
 	Newest   string `json:"newest"`
 	LastGood string `json:"last_good"`
 	Name     string `json:"name"`
+	// Addresses are where the control plane was last, by each of the two that is a name.
+	Addresses map[string][]netip.Addr `json:"addresses,omitempty"`
 	// Key is the host's P-256 key, PKCS #8 DER.
 	Key []byte `json:"key"`
 	// Cert is the one certificate for Key the host presents, DER.

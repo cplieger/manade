@@ -141,7 +141,7 @@ func TestAProfileARuleStopsRunsNowhere(t *testing.T) {
 	escapes, long := set.Profiles["default"], set.Profiles["default"]
 	escapes.Access, escapes.Privileged, long.MaxLifetime = []string{"github:1"}, true, config.MillisOf(144*time.Hour)
 	set.Profiles["escapes"], set.Profiles["long"] = escapes, long
-	set.Installation.HostAddress = "cp.example:7464"
+	set.Installation.HostAddress = "cp.example"
 	log := &syncBuffer{}
 	s, err := poolSettings(set, &served{}, stoppedBy(&settings.State{Settings: set}, slog.New(slog.NewTextHandler(log, nil))))
 	if err != nil {
