@@ -15,9 +15,8 @@ import (
 // of them has run, read from statistics GitHub sent and a queue read that both
 // came after this generation was built.
 type Stop struct {
-	Repo, Name string
-	Profile    string
-	Jobs       []github.QueuedJob
+	Repo, Profile string
+	Jobs          []github.QueuedJob
 	// scope is where its jobs run.
 	scope               string
 	repository, account int64
@@ -49,7 +48,7 @@ func (g *generation) stops() []Stop {
 	for i := range g.cfg.Repos {
 		r := g.repos[g.cfg.Repos[i].Key]
 		for _, profile := range r.cfg.Leaving {
-			st := Stop{Repo: r.cfg.Key, Name: r.cfg.Name, Profile: profile, repository: r.cfg.Repository, account: r.cfg.Account, Ended: true}
+			st := Stop{Repo: r.cfg.Key, Profile: profile, repository: r.cfg.Repository, account: r.cfg.Account, Ended: true}
 			if sc := r.at(profile); sc != nil {
 				st.scope = sc.cfg.Key
 			}

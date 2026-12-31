@@ -263,7 +263,10 @@ func TestWhatIsWrong(t *testing.T) {
 		"rights that the App lacks": {func(f *Facts) {
 			f.Known.Accounts[0].Missing = []string{"administration:write", "actions_variables:write"}
 		}, "account_rights_missing:5:administration:write actions_variables:write"},
-		"a repository with no runner":    {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "public"} }, "place_not_served:repository:12:public"},
+		"a repository with no runner": {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "public"} }, "place_not_served:repository:12:public"},
+		"a repository that another pool serves": {func(f *Facts) {
+			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "held_by_other_pool", HeldBy: "old-manade"}
+		}, "place_not_served:repository:12:held_by_other_pool old-manade"},
 		"an organization with no runner": {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "org/7/small", Detail: "ensure_failed"} }, "place_not_served:organization:7:small:ensure_failed"},
 		"a place that is not tried yet": {func(f *Facts) {
 			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailVisibilityUnproved, Pending: true}
@@ -339,6 +342,10 @@ func TestWhenGitHubSendsAnOldRunnerNothingMore(t *testing.T) {
 func first(c health.Condition) string {
 	if s, ok := c.Facts.Text("grant"); ok {
 		return s
+	}
+	if by, ok := c.Facts.Text("held_by"); ok {
+		why, _ := c.Facts.Text("reason")
+		return why + " " + by
 	}
 	i := slices.IndexFunc(Codes, func(k health.Code) bool { return k.Name == c.Code })
 	if len(Codes[i].Facts) == 0 {

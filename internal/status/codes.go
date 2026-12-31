@@ -83,6 +83,7 @@ const (
 // The facts.
 const (
 	factReason   = "reason"
+	factHeldBy   = "held_by"
 	factWaiting  = "waiting_count"
 	factFaults   = "fault_count"
 	factFields   = "field_count"
@@ -169,7 +170,8 @@ var Codes = slices.Concat(health.Codes{
 	code(codeAccountRightsMissing, subjectAccount, health.LevelWarning, "A GitHub App lacks rights at an account that manade needs there.",
 		text(factRights, "The rights as GitHub writes them, with a space between two.")),
 	code(codePlaceNotServed, subjectPlace, health.LevelProblem, "A repository or an organization gets no runner. The id is repository:<GitHub's number> or organization:<GitHub's number>:<kind of job>.",
-		text(factReason, "A code for what stands in the way, the detail of a job that waits for scope_not_served.")),
+		text(factReason, "A code for what stands in the way, the detail of a job that waits for scope_not_served."),
+		health.FactSpec{Name: factHeldBy, Kind: health.FactText, Optional: true, Meaning: "Who takes the jobs there instead, by the name that GitHub gives it, for the reason held_by_other_pool."}),
 	code(codeNameTaken, subjectName, health.LevelProblem, "Something that manade did not make has the name of a kind of job at GitHub, so jobs of that kind wait there. The id is repository:<GitHub's number>:<kind of job> or organization:<GitHub's number>:<kind of job>. connections.take_over has manade work with it, if it is yours.",
 		health.FactSpec{Name: factKind, Kind: health.FactText, Values: []string{"scale_set", "runner_group"}, Meaning: "What it is."},
 		text(factNumber, "GitHub's number of it.")),

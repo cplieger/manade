@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/accounts"
+	"github.com/cplieger/manade/internal/accounts/accountstest"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
@@ -69,9 +70,7 @@ func saveToken(t *testing.T, st *store.Store, secrets *settings.Secrets, key, te
 		Family: forgeapi.FamilyGitHub, WebBaseURL: conn.WebBaseURL, Kind: forgeapi.CredKindStatic, Token: masked.NewSecret(text),
 		Issued: time.Now(), Binding: creds.NewBinding(), Destination: at,
 	}
-	if err := (accounts.Keeper{Store: st, Secrets: secrets}).Put(t.Context(), key, "my token", store.CredentialToken, &rec); err != nil {
-		t.Fatal(err)
-	}
+	accountstest.Put(t, st, secrets, &store.Credential{Key: key, Name: "my token", Kind: store.CredentialToken}, &rec)
 }
 
 // saveTokenAt saves a token and what change makes of the settings below dataDir, as if the

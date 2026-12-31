@@ -187,7 +187,7 @@ func TestARepositoryIsGoneAtOnce(t *testing.T) {
 	for _, body := range []string{`{"value":{"served":true,"default_profile":"default","write_variable":false}}`, `{"value":{"served":false,"default_profile":"","write_variable":false}}`} {
 		want[wire.RepositoryView](t, a.serve(a.tagged(t, http.MethodPut, path, a.repository(t, "11").Tag, body)), http.StatusOK)
 	}
-	a.pool.now.Stops = []pool.Stop{{Repo: "repo/1/11", Name: "alice/app", Profile: "default", Queued: 1, Assigned: 2, Running: 2}}
+	a.pool.now.Stops = []pool.Stop{{Repo: "repo/1/11", Profile: "default", Queued: 1, Assigned: 2, Running: 2}}
 	r := want[wire.RepositoryView](t, a.serve(a.request(t, http.MethodGet, path, "")), http.StatusOK)
 	if len(r.State.Leaving) != 1 || r.State.Leaving[0].Jobs != 3 || r.State.Leaving[0].Running != 2 {
 		t.Fatalf("%+v, want three jobs of which two run", r.State.Leaving)

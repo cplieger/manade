@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/manade/internal/accounts/accountstest"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/settings"
@@ -123,12 +124,10 @@ func (r *rig) github(repos []*githubtest.Repo, installed ...forgeapi.Owner) {
 func (r *rig) saveApp() {
 	r.t.Helper()
 	rec, err := creds.NewAppRecord(r.reader.conn, creds.AppCredential{ID: 5, Slug: "manade-app", ClientID: "Iv1.app", PEM: masked.NewSecret(string(testKey()))}, r.reader.opts...)
-	if err == nil {
-		err = r.keeper.Put(r.t.Context(), "app-key", "my App", store.CredentialApp, &rec)
-	}
 	if err != nil {
 		r.t.Fatal(err)
 	}
+	accountstest.Put(r.t, r.st, r.keeper.Secrets, &store.Credential{Key: "app-key", Name: "my App", Kind: store.CredentialApp}, &rec)
 }
 
 func (r *rig) saveToken() {
@@ -141,9 +140,7 @@ func (r *rig) saveToken() {
 		Family: forgeapi.FamilyGitHub, WebBaseURL: "https://github.com", Kind: forgeapi.CredKindStatic, Token: masked.NewSecret("test-token"),
 		Issued: r.now, Binding: creds.NewBinding(), Destination: at,
 	}
-	if err := r.keeper.Put(r.t.Context(), "token-key", "my token", store.CredentialToken, &rec); err != nil {
-		r.t.Fatal(err)
-	}
+	accountstest.Put(r.t, r.st, r.keeper.Secrets, &store.Credential{Key: "token-key", Name: "my token", Kind: store.CredentialToken}, &rec)
 }
 
 // read runs a reading a minute later.
@@ -246,7 +243,7 @@ func TestTheKeeper(t *testing.T) {
 		return credstest.Subject{
 			Keeper: k,
 			Put: func(ctx context.Context, key string, s creds.Stored) error {
-				return k.save(ctx, &store.Credential{Key: key, Name: key, Kind: store.CredentialToken, Binding: s.Binding}, s.Text)
+				return accountstest.Save(ctx, f, k.Secrets, &store.Credential{Key: key, Name: key, Kind: store.CredentialToken, Binding: s.Binding}, s.Text)
 			},
 			Remove: func(ctx context.Context, key string) error { return drop(ctx, f.Store, key) },
 			Spoil: func(ctx context.Context, key string) error {

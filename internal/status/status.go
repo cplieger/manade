@@ -546,7 +546,11 @@ func (cs *conditions) places(snap *pool.Snapshot) {
 	for i := range snap.Scopes {
 		sc := &snap.Scopes[i]
 		if !sc.Serving && !sc.Pending && !slices.Contains([]string{pool.DetailPoolStopping, pool.DetailNotConnected, pool.DetailUnconfirmed, pool.DetailNameTaken}, sc.Detail) {
-			cs.add(codePlaceNotServed, placeID(sc.Scope), time.Time{}).SetText(factReason, health.Text(sc.Detail))
+			f := cs.add(codePlaceNotServed, placeID(sc.Scope), time.Time{})
+			f.SetText(factReason, health.Text(sc.Detail))
+			if sc.HeldBy != "" {
+				f.SetText(factHeldBy, health.Text(sc.HeldBy))
+			}
 		}
 		for _, t := range sc.Taken {
 			f := cs.add(codeNameTaken, PlaceOf(sc.Scope)+":"+t.Profile, time.Time{})
@@ -555,6 +559,10 @@ func (cs *conditions) places(snap *pool.Snapshot) {
 		}
 	}
 	cs.unmatched(snap)
+	cs.repositories(snap)
+}
+
+func (cs *conditions) repositories(snap *pool.Snapshot) {
 	for i := range snap.Repos {
 		r := &snap.Repos[i]
 		if !r.UnreadSince.IsZero() && snap.At.Sub(r.UnreadSince) > unreadFor {
