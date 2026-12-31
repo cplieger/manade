@@ -38,8 +38,9 @@ import (
 const homepage = "https://github.com/cplieger/manade"
 
 // appWait bounds turning a code in and keeping the key. Whoever asked may have gone, but a
-// code counts once, and its key is nowhere else.
-const appWait = time.Minute
+// code counts once, and its key is nowhere else. A proxy such as nginx gives up on an answer
+// after a minute.
+const appWait = 45 * time.Second
 
 // appForms are the calls that make a GitHub App through GitHub's own form, so that nobody
 // ever sees or copies its key.
