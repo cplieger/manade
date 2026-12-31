@@ -526,6 +526,8 @@ func (l *fakeLinks) Host(name string) (HostAPI, bool) {
 // fakeGitHub is GitHub's scale sets and REST reads: registrations by ID,
 // and the ones that hold a job, which GitHub refuses to remove.
 type fakeGitHub struct {
+	// looked are the scopes of the organization that was last looked around in.
+	looked []string
 	// onJIT runs before each JIT config.
 	onJIT func()
 	// names holds what somebody else made in the place of a scale set or group.
@@ -750,6 +752,16 @@ func (g *fakeGitHub) Delete(_ context.Context, s *config.Scope, ss github.ScaleS
 	}
 	g.gone[goneKey(s.Key, ss.ID)] = true
 	return nil
+}
+
+func (g *fakeGitHub) LookAround(_ context.Context, all []*github.Stand) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var keys []string
+	for _, at := range all {
+		keys = append(keys, at.Scope.Key)
+	}
+	g.looked = keys
 }
 
 func (g *fakeGitHub) Private(_ context.Context, at *github.Stand) (bool, error) {

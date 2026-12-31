@@ -130,30 +130,29 @@ func TestAnOrganizationGetsAGroupOfItsOwn(t *testing.T) {
 
 // What an older version left in another group takes the same jobs, and nobody serves it there.
 // It is named once, and looked for once an hour.
-func TestAScaleSetOfTheSameNameInAnotherGroupIsNamed(t *testing.T) {
+func TestAScaleSetForTheSameJobsInAnotherGroupIsNamed(t *testing.T) {
 	t.Parallel()
 	o := newOrg(t)
+	o.api.Actions.AddRunnerGroup("acme", &githubtest.RunnerGroup{ID: 7, Name: "theirs", Visibility: "selected", RepoIDs: []int64{13}})
+	o.api.Actions.AddRunnerGroup("acme", &githubtest.RunnerGroup{ID: 8, Name: "shared", Visibility: "selected", RepoIDs: []int64{12, 13}})
 	o.sets.set(70, fakeSet{name: "small", labels: []string{"small"}, group: 1})
-	o.sets.set(71, fakeSet{name: "old", labels: []string{"small", "linux"}, group: 1})
+	o.sets.set(71, fakeSet{name: "old", labels: []string{"small", "linux"}, group: 8})
 	o.sets.set(72, fakeSet{name: "large", labels: []string{"large"}, group: 1})
-	said := func() string {
-		return strings.Join(slices.DeleteFunc(o.log.Messages(), func(m string) bool { return m != "github.scale_set.foreign" }), " ")
-	}
+	o.sets.set(73, fakeSet{name: "small", labels: []string{"small"}, group: 7}) // no job of ours can go there
 	o.ensure()
-	if n := sample(t, o.metrics, `manade_scale_sets_foreign{scope="acme"}`); n != 2 || said() != "github.scale_set.foreign" {
-		t.Errorf("%v scale sets take the same jobs, and the log has %q; want two, named once", n, said())
+	look := func(want float64, said int) {
+		t.Helper()
+		o.LookAround(t.Context(), []*Stand{o.at})
+		if n, m := sample(t, o.metrics, `manade_scale_sets_foreign{scope="acme"}`), countOf(o.log.Messages(), "github.scale_set.foreign"); n != want || m != said {
+			t.Errorf("%v scale sets take the same jobs, named %d times; want %v and %d", n, m, want, said)
+		}
 	}
+	look(2, 1)
 	delete(o.sets.sets, 70)
 	delete(o.sets.sets, 71)
-	o.ensure()
-	if n := sample(t, o.metrics, `manade_scale_sets_foreign{scope="acme"}`); n != 2 {
-		t.Errorf("%v after a moment, want no second look", n)
-	}
+	look(2, 1) // a moment later nobody looks
 	o.clock.t = o.clock.t.Add(lookAgain)
-	o.ensure()
-	if n := sample(t, o.metrics, `manade_scale_sets_foreign{scope="acme"}`); n != 0 || said() != "github.scale_set.foreign" {
-		t.Errorf("%v once they are gone, and the log has %q", n, said())
-	}
+	look(0, 1)
 }
 
 // byHand changes o's group as an owner of the organization can.
