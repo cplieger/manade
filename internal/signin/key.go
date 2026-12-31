@@ -42,7 +42,7 @@ func setSealedKey(ctx context.Context, db *sqlitestore.DB, key string) error {
 }
 
 // keys are what the sign-in seals and counts with.
-type keys struct{ failures, devices, codes []byte }
+type keys struct{ failures, codes []byte }
 
 const keyLen = 32
 
@@ -55,7 +55,7 @@ func keysOf(ctx context.Context, db *sqlitestore.DB, secrets *settings.Secrets) 
 		return nil, err
 	}
 	k := &keys{}
-	for info, into := range map[string]*[]byte{"manade failures": &k.failures, "manade devices": &k.devices, "manade codes": &k.codes} {
+	for info, into := range map[string]*[]byte{"manade failures": &k.failures, "manade codes": &k.codes} {
 		if *into, err = hkdf.Expand(sha256.New, from, info, keyLen); err != nil {
 			return nil, fmt.Errorf("signin: %w", err)
 		}
