@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -15,7 +16,10 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/manade/docs"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -175,6 +179,96 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Where the file of manade's own rows alone is damaged, the owner is still signed in, every
+// call that needs it says so, and the owner brings a backup back.
+func TestTheOwnerBringsABackupBackOverADamagedStore(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
+	useSocket(t)
+	out, stop := startControlPlane(t)
+	person := makeOwner(t, out, dir)
+	for wait := time.Now().Add(30 * time.Second); strings.Count(out.String(), "backup.made") < 2 && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+	} // the first nightly one, which a start without any makes at once
+	if code := stop(); code != 0 {
+		t.Fatalf("the control plane ended with %d", code)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, store.Folder, "manade.db"), os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(make([]byte, 64)); err != nil || f.Close() != nil {
+		t.Fatal(err)
+	}
+
+	out, ended, _ := beginUntil(t, "store.files.open_failed")
+	again, _ := ports(t, out, dir)
+	again.Jar = person.Jar
+	hint := again.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
+	for row, call := range callsWithoutBody(t) {
+		a := again.call(t, call.method, call.path, nil, "Account-Expect", hint, "If-Match", `"1"`)
+		if e, err := httpwire.DecodeEnvelope(a.body); err != nil || a.status != http.StatusServiceUnavailable || e.Code != "store_damaged" && row != "forge.delete" {
+			t.Errorf("%s answers %d %s, want that the store is damaged", row, a.status, a.body)
+		}
+	}
+	runs := read[backupapi.Runs](t, again.call(t, http.MethodGet, "/api/backups/runs", nil), http.StatusOK).Runs
+	if len(runs) == 0 {
+		t.Fatal("no backup is named")
+	}
+	read[backupapi.Asked](t, again.call(t, http.MethodPost, "/api/backups/restore", backupapi.Restore{Run: runs[0].Run, Agreed: []backupapi.Agreement{"other_store", "today_unreadable:manade"}}, "Account-Expect", hint), http.StatusAccepted)
+	select {
+	case code := <-ended:
+		if code != 0 {
+			t.Fatalf("the control plane ended with %d; log:\n%s", code, out)
+		}
+	case <-time.After(time.Minute):
+		t.Fatalf("the control plane did not end by itself; log:\n%s", out)
+	}
+
+	out, stop = startControlPlane(t)
+	again, _ = ports(t, out, dir)
+	again.Jar = person.Jar
+	if a := again.call(t, http.MethodGet, "/api/status", nil); a.status != http.StatusOK {
+		t.Errorf("after the restore the status answers %d %s", a.status, a.body)
+	}
+	if code := stop(); code != 0 {
+		t.Errorf("the control plane ended with %d", code)
+	}
+}
+
+type bareCall struct{ method, path string }
+
+// callsWithoutBody are the calls of the document that need manade's own rows and take no
+// body, by their names.
+func callsWithoutBody(t *testing.T) map[string]bareCall {
+	t.Helper()
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Body json.RawMessage `json:"requestBody"`
+			Name string          `json:"operationId"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(docs.OpenAPI, &doc); err != nil {
+		t.Fatal(err)
+	}
+	fill := strings.NewReplacer("{id}", "1", "{name}", "default", "{key}", "one")
+	out := map[string]bareCall{}
+	for path, calls := range doc.Paths {
+		for method, c := range calls {
+			area, _, _ := strings.Cut(c.Name, ".")
+			if c.Body == nil && !slices.Contains([]string{"auth", "backups", "document", "lists"}, area) && c.Name != "status.codes.all" {
+				out[c.Name] = bareCall{strings.ToUpper(method), fill.Replace(path)}
+			}
+		}
+	}
+	d := out["forge.delete"]
+	d.path += "?version=1"
+	out["forge.delete"] = d
+	if len(out) < 30 {
+		t.Fatalf("the document has %d such calls, want all of them", len(out))
+	}
+	return out
 }
 
 // snapshotPath answers the file's bytes, or nil for a directory.

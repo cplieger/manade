@@ -10,7 +10,6 @@ import (
 
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forgeapi/forgewire"
-	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/chartdata/v2"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
@@ -93,7 +92,7 @@ func Product(ctx context.Context, dir string) (r *wiregen.Registry, err error) {
 	if err != nil {
 		return nil, err
 	}
-	t, _, _, guard, err := api.Table(&api.Options{People: people, Store: st, GitHub: noGitHub{}, Backups: backups})
+	t, _, _, guard, err := api.Table(&api.Options{People: people, Store: st, Backups: backups})
 	if err != nil {
 		return nil, err
 	}
@@ -107,17 +106,6 @@ func Product(ctx context.Context, dir string) (r *wiregen.Registry, err error) {
 		Title:       "manade",
 		Description: "The API of manade: everything a person can do has a call, and a program does the same with an API key.",
 	}}, nil
-}
-
-// noGitHub is a way to GitHub for a table that nobody calls.
-type noGitHub struct{ api.GitHub }
-
-func (noGitHub) Connector() *forgewire.Connector {
-	c, err := forgewire.New(forgewire.Config{Custody: creds.NewCustody(nil), Apps: true})
-	if err != nil {
-		panic(err)
-	}
-	return c
 }
 
 // goOnly answers t's registry. Only manade's Go clients call these tables,

@@ -44,7 +44,7 @@ func atGitHub(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		rows[i].Owners = entryOwners()
 	}
 	return rows, []httpwire.Binding{
-		httpwire.Bind("accounts.list", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.GitHubAccountsQuery, httpwire.None, httpwire.None]) (httpwire.List[wire.GitHubAccountView], error) {
+		bind(o, "accounts.list", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.GitHubAccountsQuery, httpwire.None, httpwire.None]) (httpwire.List[wire.GitHubAccountView], error) {
 			all, err := accountViews(ctx, o)
 			if err != nil {
 				return httpwire.List[wire.GitHubAccountView]{}, err
@@ -52,10 +52,10 @@ func atGitHub(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			all = slices.DeleteFunc(all, func(a wire.GitHubAccountView) bool { return !c.Query.Q.Finds(a.Name) })
 			return page(c, "accounts.list", all, func(v *wire.GitHubAccountView) string { return fmt.Sprintf("%s %020d", v.Name, v.ID) })
 		}),
-		httpwire.Bind("accounts.get", func(ctx context.Context, c accountCall) (wire.GitHubAccountView, error) {
+		bind(o, "accounts.get", func(ctx context.Context, c accountCall) (wire.GitHubAccountView, error) {
 			return accountView(ctx, o, c.Params.ID)
 		}),
-		httpwire.Bind("accounts.save", func(ctx context.Context, c httpwire.Call[wire.GitHubAccountParams, httpwire.None, wire.SaveGitHubAccount, httpwire.None]) (wire.GitHubAccountView, error) {
+		bind(o, "accounts.save", func(ctx context.Context, c httpwire.Call[wire.GitHubAccountParams, httpwire.None, wire.SaveGitHubAccount, httpwire.None]) (wire.GitHubAccountView, error) {
 			return saveAccount(ctx, o, c.Params.ID, c.IfMatch, &c.Body.Value)
 		}),
 	}

@@ -24,10 +24,12 @@ func New(o *Options) (*API, httpserver.CredentialNames, error) {
 	}
 	o.seen = &seen{was: map[string]any{}, moved: a.Moved}
 	// The history says by itself what a save has changed. Its listener ends with the store.
-	o.Store.DB().OnSaved(func(saved []sqlitestore.Change) {
-		for i := range saved {
-			a.Moved(saved[i].Kind)
-		}
-	})
+	if db := o.Store.DB(); db != nil {
+		db.OnSaved(func(saved []sqlitestore.Change) {
+			for i := range saved {
+				a.Moved(saved[i].Kind)
+			}
+		})
+	}
 	return &API{API: a, o: o}, t.CredentialNames(), nil
 }

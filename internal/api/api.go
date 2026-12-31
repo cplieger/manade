@@ -29,10 +29,13 @@ const prefix = "/api"
 // Options is what the calls act on.
 type Options struct {
 	People *signin.Service
-	Store  *store.Store
+	// Store may have a Fault. Every call that needs it answers that then, and nothing else
+	// of what follows but Backups is asked.
+	Store *store.Store
 	// Secrets are those of the key file: a call sent again after a restart is known by
 	// them.
 	Secrets *settings.Secrets
+	// GitHub is nil where Store has a Fault, and for a table that nobody calls.
 	GitHub  GitHub
 	Pool    Pool
 	Joining Joining
@@ -94,6 +97,18 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 		httpwire.WithGuard(guard), httpwire.WithKeyRate(rate), httpwire.WithLogger(log),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }),
 	}, guard, nil
+}
+
+// bind is httpwire.Bind for a call that needs the store: without it none answers from
+// what manade has in memory, since an empty list would say that there is nothing.
+func bind[P, Q, B, H, R any](o *Options, name string, do httpwire.Handler[P, Q, B, H, R]) httpwire.Binding {
+	return httpwire.Bind(name, func(ctx context.Context, c httpwire.Call[P, Q, B, H]) (R, error) {
+		if err := o.Store.Fault(); err != nil {
+			var none R
+			return none, err
+		}
+		return do(ctx, c)
+	})
 }
 
 // waits are the parts of the sign-in that need the address people reach manade at, or

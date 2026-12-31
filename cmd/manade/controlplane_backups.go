@@ -91,12 +91,23 @@ func (c *copies) carryOut(ctx context.Context, log *slog.Logger) {
 	}
 }
 
+// restartBy has a restart that somebody asks for end the control plane by stop.
+func (c *copies) restartBy(stop func(), log *slog.Logger) {
+	c.restart.Store(new(func() {
+		log.Info("controlplane.service.restarting", "detail", "somebody has asked to bring something back, which the next start tries")
+		stop()
+	}))
+}
+
 // opened takes the open store with what is set for the backups. It also shows what became of
 // a restore that a power cut ended: the log and the answer to who asked say it from now on.
 func (c *copies) opened(ctx context.Context, st *store.Store, log *slog.Logger) {
 	c.st.Store(st)
 	if _, _, err := c.Last(ctx); err != nil {
 		log.Warn("backup.restore.unknown", "detail", "nobody can say whether what somebody asked to bring back was brought back", "error", err)
+	}
+	if st.Fault() != nil {
+		return
 	}
 	if err := api.Begin(ctx, st, c.calls); err != nil {
 		log.Error("settings.confirmation.failed", "detail", "nobody can say whether somebody has confirmed the settings", "error", err)
