@@ -127,7 +127,8 @@ type dialer func(ctx context.Context) (net.Conn, error)
 // Observer is told how long each call took the daemon to answer, by its op
 // ("create", "start", ...), and whether the daemon failed: it did not answer, or not in
 // time, or with an error of its own. What it refuses, such as a container that is not
-// there, is an answer. It must not block.
+// there, is an answer. An answer that began and broke off is told once more, as failed and
+// with no time. It must not block.
 type Observer func(op string, took time.Duration, failed bool)
 
 // Ops are the calls an Observer is told of.
@@ -251,6 +252,15 @@ func (c *Client) request(ctx context.Context, hc *http.Client, op, method, path 
 		return nil, apiError(op, resp, status)
 	}
 	return resp.Body, nil
+}
+
+// broke tells the observer of an answer that began and ended in err, unless its caller
+// gave it up, and answers err.
+func (c *Client) broke(ctx context.Context, op string, err error) error {
+	if err != nil && !errors.Is(ctx.Err(), context.Canceled) {
+		c.observe(op, 0, true)
+	}
+	return err
 }
 
 // mentionsNoSpace reports the daemon's text for a refusal for want of space,

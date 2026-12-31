@@ -232,20 +232,26 @@ func (s *ScaleSets) putAll(ctx context.Context, c *scaleset.Client, cfg *config.
 		sets = append(sets, ss)
 	}
 	if at.Scope.Kind != config.ScopeOrg { // there it has a group of its own
-		s.strangers(at, all, sets)
+		s.strangers(at, all, sets, taken)
 	}
 	return sets, taken, nil
 }
 
-// strangers counts those of all that manade did not make and that are in the way of no
-// profile, such as what an older version has left under a name that nobody uses any more,
-// and names them once: nobody else would, and only a person knows whether a workflow still
+// strangers counts those of all that manade did not make and that are not among taken,
+// such as what an older version has left under a name that nobody uses any more, and
+// names them once: nobody else would, and only a person knows whether a workflow still
 // asks for them.
-func (s *ScaleSets) strangers(at *Stand, all []scaleset.RunnerScaleSet, ours []ScaleSet) {
-	scope, made := at.Scope, slices.AppendSeq(slices.Clone(ours), maps.Values(at.Made))
+func (s *ScaleSets) strangers(at *Stand, all []scaleset.RunnerScaleSet, ours []ScaleSet, taken map[string]Taken) {
+	scope, known := at.Scope, map[int64]bool{}
+	for _, ss := range slices.AppendSeq(slices.Clone(ours), maps.Values(at.Made)) {
+		known[int64(ss.ID)] = true
+	}
+	for _, t := range taken {
+		known[t.ID] = true
+	}
 	var names []string
 	for i := range all {
-		if !scope.Serves(all[i].Name) && !slices.ContainsFunc(made, func(o ScaleSet) bool { return o.ID == all[i].ID }) {
+		if !known[int64(all[i].ID)] {
 			names = append(names, textsafe.SanitizeSingleLineBounded(all[i].Name, 64))
 		}
 	}
@@ -257,7 +263,7 @@ func (s *ScaleSets) strangers(at *Stand, all []scaleset.RunnerScaleSet, ours []S
 	if s.told[scope.Key] != said {
 		s.told[scope.Key] = said
 		if said != "" {
-			s.rest.log.Warn("github.scale_set.foreign", "detail", "manade did not make them and no profile has their name; delete them at GitHub if no workflow asks for them", "scope", scope.Name, "scale_sets", said)
+			s.rest.log.Warn("github.scale_set.foreign", "detail", "manade did not make them and works with none of them; delete them at GitHub if no workflow asks for them", "scope", scope.Name, "scale_sets", said)
 		}
 	}
 }

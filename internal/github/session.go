@@ -357,8 +357,7 @@ func (l *listen) pollFailed(ctx context.Context, err error, late bool) {
 // anything else 5 seconds. It fails only when ctx ends.
 func (l *listen) pause(ctx context.Context, err error) error {
 	wait := retryEvery
-	var rl *scaleset.RateLimitError
-	if errors.As(err, &rl) {
+	if rl, ok := errors.AsType[*scaleset.RateLimitError](err); ok {
 		wait = min(max(time.Minute, rl.RetryAfter), maxHold)
 	}
 	l.due(wait)

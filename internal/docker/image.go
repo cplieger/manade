@@ -54,7 +54,7 @@ func (c *Client) PullImage(ctx context.Context, ref, auth string) error {
 		return err
 	}
 	defer httpclient.DrainClose(body)
-	return readMessages(body, "pull", streamError("pull"))
+	return c.broke(ctx, "pull", readMessages(body, "pull", streamError("pull")))
 }
 
 // LoadImage loads an image tar, as `docker save` writes one, and waits for
@@ -67,7 +67,7 @@ func (c *Client) LoadImage(ctx context.Context, tar io.Reader) error {
 		return err
 	}
 	defer httpclient.DrainClose(body)
-	return readMessages(body, "load", streamError("load"))
+	return c.broke(ctx, "load", readMessages(body, "load", streamError("load")))
 }
 
 // The classes a pull's or a load's message stream reports, each matched in

@@ -225,14 +225,21 @@ func (m *Metrics) emitQueue(e *measure.Emitter, s *pool.Snapshot) {
 		scope, profile string
 		reason         pool.JobReason
 	}
-	counts := map[key]int{}
-	for i := range s.Waiting {
-		counts[key{s.Waiting[i].ScaleSet.Name, s.Waiting[i].Profile, s.Waiting[i].Reason}]++
-	}
+	counts, repos := map[key]int{}, map[string]string{}
 	for _, set := range s.Sets {
 		for _, r := range pool.JobReasons {
-			e.Emit(d.waiting, float64(counts[key{set.Name, set.Profile, r}]), set.Name, set.Profile, string(r))
+			counts[key{set.Name, set.Profile, r}] = 0
 		}
+	}
+	for i := range s.Repos {
+		repos[s.Repos[i].Repo] = s.Repos[i].Name
+	}
+	for i := range s.Waiting {
+		w := &s.Waiting[i]
+		counts[key{cmp.Or(w.ScaleSet.Name, repos[w.Repo]), w.Profile, w.Reason}]++ // the repository where it has no scale set
+	}
+	for k, n := range counts {
+		e.Emit(d.waiting, float64(n), k.scope, k.profile, string(k.reason))
 	}
 }
 

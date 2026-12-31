@@ -141,6 +141,9 @@ type Registry struct {
 	waiting []chan struct{}
 	// sessions holds each open scale-set session by scope and profile.
 	sessions map[setKey]*session
+	// loops holds each session whose loop has not ended, open or being closed, under loopMu.
+	loops  map[*session]bool
+	loopMu sync.Mutex
 	// closing holds, by scale set, what closes once its last session is closed.
 	closing map[setKey]<-chan struct{}
 	// recorded holds the store's scale-set records once read, nil before;
@@ -212,16 +215,29 @@ func (h heard) Due(_ github.ScaleSet, by time.Time) { h.s.due.Store(&by) }
 // sessionGrace is how long a session's loop may stay away past what it said.
 const sessionGrace = time.Minute
 
-// listening reports that the loop of every open session is back in time.
+// listening reports that the loop of every session is back in time, of one that is being
+// closed too: what takes its place waits for it.
 func (r *Registry) listening(now time.Time) bool {
-	r.smu.Lock()
-	defer r.smu.Unlock()
-	for _, s := range r.sessions {
+	r.loopMu.Lock()
+	defer r.loopMu.Unlock()
+	for s := range r.loops {
 		if by := s.due.Load(); by != nil && now.Sub(*by) > sessionGrace {
 			return false
 		}
 	}
 	return true
+}
+
+func (r *Registry) begin(s *session) {
+	r.loopMu.Lock()
+	defer r.loopMu.Unlock()
+	r.loops[s] = true
+}
+
+func (r *Registry) over(s *session) {
+	r.loopMu.Lock()
+	defer r.loopMu.Unlock()
+	delete(r.loops, s)
 }
 
 // want is a session a generation serves: its scale set, the scope's
@@ -255,7 +271,7 @@ func (s *Settings) with(hosts []config.Host, identity map[string]string) *Settin
 // NewRegistry builds the pool for its first settings revision. It calls
 // nothing until Run.
 func NewRegistry(s *Settings, d *Deps) *Registry {
-	r := &Registry{d: *d, sessions: map[setKey]*session{}, closing: map[setKey]<-chan struct{}{}, unrecorded: map[setKey]github.ScaleSet{}, undeleted: map[setKey]bool{}, pulls: map[string]time.Time{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), syncing: make(chan struct{}, 1), now: time.Now}
+	r := &Registry{d: *d, sessions: map[setKey]*session{}, loops: map[*session]bool{}, closing: map[setKey]<-chan struct{}{}, unrecorded: map[setKey]github.ScaleSet{}, undeleted: map[setKey]bool{}, pulls: map[string]time.Time{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), syncing: make(chan struct{}, 1), now: time.Now}
 	r.d.Log = cmp.Or(r.d.Log, slog.Default())
 	r.pending = s
 	return r
@@ -355,8 +371,10 @@ func (r *Registry) listenUnder(ctx context.Context) {
 	r.spawn = func(w want) *session {
 		sctx, cancel := context.WithCancel(ctx)
 		s := &session{want: w, cancel: cancel, done: make(chan struct{})}
+		r.begin(s)
 		r.swg.Go(func() {
 			defer close(s.done)
+			defer r.over(s)
 			w.gh.ScaleSets.Listen(sctx, w.scope, w.ss, w.owner, heard{r, s})
 		})
 		return s

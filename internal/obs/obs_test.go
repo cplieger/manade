@@ -280,7 +280,7 @@ func fixture() pool.Snapshot {
 	}
 	nasSeen := &hostapi.Status{Version: "v1.0.0-old", Rules: hostapi.RulesStatus{Restored: 1}, OOM: hostapi.OOMStatus{Kills: &kills}}
 	return pool.Snapshot{
-		At: at, HeadSince: at.Add(-90 * time.Second), Booted: true, Profiles: []string{"small", "large"},
+		At: at, HeadSince: at.Add(-90 * time.Second), Booted: true,
 		Repos: []pool.RepoStatus{{Repo: "repo/11", Name: "acme/app", ReadAt: at.Add(-5 * time.Second), ReadDue: at.Add(5 * time.Second), Served: true}, {Repo: "repo/12", Name: "acme/web"}},
 		Scopes: []pool.ScopeStatus{
 			{Scope: "repo/11", Name: "acme/app", Serving: true},
@@ -297,6 +297,7 @@ func fixture() pool.Snapshot {
 			{ScaleSet: small, Reason: pool.JobStarting, Assigned: true},
 			{ScaleSet: small, Reason: pool.JobWaitingForSlot},
 			{ScaleSet: small, Reason: pool.JobWaitingForSlot},
+			{Repo: "repo/12", Profile: "tiny", Reason: pool.JobNoHostServing},
 		},
 		Hosts: []pool.HostView{
 			{
@@ -332,6 +333,7 @@ func TestReadSeriesComeFromTheSnapshot(t *testing.T) {
 		wantValue(t, fams, 1, "manade_jobs_assigned_unstarted", "acme/app", "small")
 		wantValue(t, fams, 1, "manade_jobs_waiting", "acme/app", "small", string(pool.JobStarting))
 		wantValue(t, fams, 2, "manade_jobs_waiting", "acme/app", "small", string(pool.JobWaitingForSlot))
+		wantValue(t, fams, 1, "manade_jobs_waiting", "acme/web", "tiny", string(pool.JobNoHostServing))
 		for _, r := range pool.JobReasons {
 			if _, ok := value(t, fams, "manade_jobs_waiting", "acme/app", "large", string(r)); !ok {
 				t.Errorf("manade_jobs_waiting{acme/app,large,%s} absent, want the reasons of every scale set on the page", r)

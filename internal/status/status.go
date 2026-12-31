@@ -265,24 +265,29 @@ func folderID(name string) string { return name + ":folder" }
 func (cs *conditions) hosts(f *Facts) {
 	for i := range f.Pool.Hosts {
 		h := &f.Pool.Hosts[i]
-		_, joined := f.Known.Pins[h.Host]
-		coming := !f.Known.Joins[h.Host].IsZero() && !joined
-		switch why := pool.HostReason(h.State); {
-		case why == pool.HostDisconnected && h.Accepting && !coming && f.Pool.Booted:
-			cs.add(codeHostDisconnected, h.Host, h.StateSince)
-		case why == pool.HostUnproved && h.ProbeFailed:
-			cs.add(codeHostCheckFailed, h.Host, h.StateSince).SetText(factReason, health.Text(h.Detail))
-		case h.Status != nil && unlimited(h.Status):
-			cs.add(codeHostMemory, h.Host, time.Time{})
-		case why == pool.HostNotReady && h.Detail == pool.DetailCapacityOverLimits:
-			cs.add(codeHostRoom, h.Host, h.StateSince)
-		}
+		cs.idle(f, h)
 		if h.WaitedFor > 0 {
 			cs.add(codeHostWaits, h.Host, time.Time{}).SetNumber(factWaiting, float64(h.WaitedFor))
 		}
 		if h.Status != nil {
 			cs.told(h.Host, h.Status)
 		}
+	}
+}
+
+// idle adds why h takes no job, where somebody can do something about it.
+func (cs *conditions) idle(f *Facts, h *pool.HostView) {
+	_, joined := f.Known.Pins[h.Host]
+	coming := !f.Known.Joins[h.Host].IsZero() && !joined
+	switch why := pool.HostReason(h.State); {
+	case why == pool.HostDisconnected && h.Accepting && !coming && f.Pool.Booted:
+		cs.add(codeHostDisconnected, h.Host, h.StateSince)
+	case why == pool.HostUnproved && h.ProbeFailed:
+		cs.add(codeHostCheckFailed, h.Host, h.StateSince).SetText(factReason, health.Text(h.Detail))
+	case h.Accepting && h.Status != nil && unlimited(h.Status):
+		cs.add(codeHostMemory, h.Host, time.Time{})
+	case why == pool.HostNotReady && h.Detail == pool.DetailCapacityOverLimits:
+		cs.add(codeHostRoom, h.Host, h.StateSince)
 	}
 }
 
@@ -420,11 +425,14 @@ func (f *Facts) unready(name string, excused map[string]bool) string {
 	if len(hosts) == 0 {
 		return reasonNoHost
 	}
-	// One that never can run its jobs is none of its machines.
-	p, never := f.Known.Settings.Settings.Profiles[name], ""
+	// One that never can run its jobs is none of its machines. Another processor says the
+	// least about it, since the settings name machines of all kinds.
+	p, never := f.Known.Settings.Settings.Profiles[name], string(hostapi.ReasonOtherArchitecture)
 	hosts = slices.DeleteFunc(hosts, func(h *pool.HostView) bool {
 		reason := neverOn(h, name, &p)
-		never = cmp.Or(never, reason)
+		if reason != "" && never == string(hostapi.ReasonOtherArchitecture) {
+			never = reason
+		}
 		return reason != ""
 	})
 	if len(hosts) == 0 {

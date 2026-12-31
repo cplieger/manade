@@ -679,7 +679,7 @@ func TestAnAccountIsServedUnderTheKeyThatTookIt(t *testing.T) {
 // or that was not served before.
 func TestAnAppThatWasInstalledAnewIsNamedOnce(t *testing.T) {
 	at := func(account, installation int64, name string) config.Scope {
-		return config.Scope{Place: config.Place{Account: account, Name: name, InstallationID: installation}}
+		return config.Scope{Account: account, Name: name, InstallationID: installation}
 	}
 	was := []config.Scope{at(1, 41, "alice/app"), at(1, 41, "alice/web"), at(2, 42, "bob/app"), at(3, 43, "carol/app"), at(4, 0, "dave/app")}
 	now := []config.Scope{at(1, 51, "alice/app"), at(1, 51, "alice/web"), at(2, 42, "bob/app"), at(3, 0, "carol/app"), at(4, 44, "dave/app"), at(5, 45, "erin/app")}

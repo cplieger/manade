@@ -151,6 +151,10 @@ func TestTheObserverHearsWhatFailed(t *testing.T) {
 			<-r.Context().Done()
 		}
 	})
+	d.handle("POST /images/create", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"error":"the disk is on fire"}`))
+	})
+	d.handle("GET /events", func(http.ResponseWriter, *http.Request) {})
 	c := d.dial(t)
 	_, _, _ = c.InspectContainer(t.Context(), "gone")
 	ctx, cancel := context.WithCancel(t.Context())
@@ -160,11 +164,13 @@ func TestTheObserverHearsWhatFailed(t *testing.T) {
 		t.Errorf("after a refusal and a call that was given up: %q, want nothing", got)
 	}
 	_, _, _ = c.InspectContainer(t.Context(), "server")
+	_ = c.PullImage(t.Context(), "ghcr.io/x:1", "")
+	_ = c.Events(t.Context(), func(string) {})
 	d.ln.Close()
 	_ = d.srv.Close()
 	_ = c.Ping(t.Context())
-	if got := d.failures(); !slices.Equal(got, []string{"inspect", "ping"}) {
-		t.Errorf("after a fault and with the daemon gone: %q, want inspect and ping", got)
+	if got := d.failures(); !slices.Equal(got, []string{"inspect", "pull", "events", "ping"}) {
+		t.Errorf("after a fault, two answers that broke off and with the daemon gone: %q, want inspect, pull, events and ping", got)
 	}
 	for _, op := range d.observed() {
 		if !slices.Contains(Ops, op) {

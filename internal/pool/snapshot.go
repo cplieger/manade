@@ -19,8 +19,6 @@ type Snapshot struct {
 	HeadSince, At time.Time
 	Sets          []SetCounts
 	Hosts         []HostView
-	// Profiles is the settings' profile names, in settings order.
-	Profiles []string
 	// Waiting is every waiting job with its reason.
 	Waiting []Waiting
 	// Stops is every stopping state of the settings.
@@ -175,9 +173,6 @@ func (g *generation) snapshot() Snapshot {
 	snap := Snapshot{
 		At: now, Revision: g.rev, Booted: !g.booting, Stops: g.stops(), Orphaned: g.orphans(orph),
 		Scopes: g.scopeStatuses(), Repos: g.repoStatuses(), Pulls: pulls, Ends: ends,
-	}
-	for i := range g.cfg.Profiles {
-		snap.Profiles = append(snap.Profiles, g.cfg.Profiles[i].Name)
 	}
 	a := g.l.allocate(now)
 	if a.headFound {

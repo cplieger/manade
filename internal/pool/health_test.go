@@ -179,9 +179,7 @@ func TestASessionThatHangsIsSeen(t *testing.T) {
 	r := newRig(t, oneHost())
 	ss := r.small().ss
 	old, open := &session{}, &session{}
-	r.reg.smu.Lock()
-	r.reg.sessions = map[setKey]*session{keyOf(ss): open}
-	r.reg.smu.Unlock()
+	r.reg.begin(open)
 	if !r.reg.Health().Listening {
 		t.Error("a session that has not begun counts as one that hangs")
 	}
@@ -194,5 +192,9 @@ func TestASessionThatHangsIsSeen(t *testing.T) {
 	r.now = r.now.Add(time.Second)
 	if r.reg.Health().Listening {
 		t.Error("one that is over by more than a minute counts as well")
+	}
+	r.reg.over(open)
+	if !r.reg.Health().Listening {
+		t.Error("one that has ended counts as one that hangs")
 	}
 }

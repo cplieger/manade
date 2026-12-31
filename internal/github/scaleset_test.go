@@ -72,8 +72,11 @@ func TestEnsure(t *testing.T) {
 	if sets, taken, err := s.Ensure(t.Context(), cfg, at, func(ScaleSet) error { return nil }); err != nil || ids(sets)["small"] != 1 || b.sets[1].name != "mine" {
 		t.Errorf("Ensure with small renamed and its name taken = %+v, %+v, %v; want set 1 kept as it is", sets, taken, err)
 	}
-	if n := countOf(rec.Messages(), "github.scale_set.foreign"); n != 1 {
-		t.Errorf("two looks name the other one %d times, want once", n)
+	if n := sample(t, m, `manade_scale_sets_foreign{scope="acme/app"}`); n != 2 {
+		t.Errorf("%v scale sets are somebody else's, want old and the second small", n)
+	}
+	if n := countOf(rec.Messages(), "github.scale_set.foreign"); n != 2 {
+		t.Errorf("a look and a change were named %d times, want twice", n)
 	}
 	b.scaleSetsFail = true
 	if _, _, err := s.Ensure(t.Context(), cfg, at, func(ScaleSet) error { return nil }); err == nil {
