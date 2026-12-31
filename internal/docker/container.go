@@ -445,9 +445,10 @@ func (c *Client) RemoveOwned(ctx context.Context, ref string) error {
 }
 
 // remove force-removes by ID with no ownership check, for a container this
-// client has just created.
+// client has just created. The volumes that Docker made for it without a name go too: an
+// image with a VOLUME of its own would leave one behind with each job.
 func (c *Client) remove(ctx context.Context, id string) error {
-	err := c.call(ctx, "remove", http.MethodDelete, "/containers/"+url.PathEscape(id), url.Values{"force": {"1"}}, nil, nil, 0)
+	err := c.call(ctx, "remove", http.MethodDelete, "/containers/"+url.PathEscape(id), url.Values{"force": {"1"}, "v": {"1"}}, nil, nil, 0)
 	if errors.Is(err, errNotFound) {
 		return nil
 	}
