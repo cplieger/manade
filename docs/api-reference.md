@@ -7657,6 +7657,7 @@ Members of CheckedWarning
 | `code` | string | yes | |
 | `count` | integer | no | `-2147483648` to `2147483647` |
 | `field` | string | no | |
+| `oldest_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `ClearRuns`
 
