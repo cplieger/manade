@@ -120,13 +120,13 @@ A kind of job names its image. One word is an image of manade: `base`, `build`, 
 
 An image that you built on your computer is not on the machine, because the machine has a Docker of its own. Push it to a registry first. For a private registry, give the machine a Docker login file in `REGISTRY_AUTH_FILE`.
 
-Without a registry, load the image into the machine by hand, and name it `localhost/my-runner:1` in the kind of job:
+If you have no registry, load the image into the machine by hand. This needs a machine with `internet` on. Name the image `localhost/my-runner:1` in the kind of job:
 
 ```sh
 docker save localhost/my-runner:1 | docker exec -i manade-host docker load
 ```
 
-Load it again after each change. New jobs use it within an hour. manade cannot look for newer versions of such an image, so the alert `ManadeImageStale` comes after two days.
+Load it again after each change. New jobs use it within an hour. manade cannot look for newer versions of such an image, so you get the alert `ManadeImageStale`.
 
 A machine without internet pulls from GitHub's registry `ghcr.io`, and from registries whose address is in `egress.allow`. It cannot pull from Docker Hub.
 
