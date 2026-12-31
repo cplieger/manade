@@ -267,8 +267,12 @@ type Retention struct {
 
 // Retain deletes what r no longer keeps, in small saves: SQLite writes over
 // what it deletes, so an archive goes in a save of its own, and rows in
-// pieces of 500. It deletes nothing before somebody has confirmed the settings.
+// pieces of 500. It deletes nothing before somebody has confirmed the settings, nor while
+// nobody can sign in, who could look at what goes.
 func (s *Store) Retain(ctx context.Context, r *Retention) error {
+	if s.people == nil {
+		return nil
+	}
 	var confirmed bool
 	if err := s.read(ctx, func(t tx) (err error) {
 		confirmed, err = settingsapi.Confirmed(t.ctx, t, settingsapi.Deletes)

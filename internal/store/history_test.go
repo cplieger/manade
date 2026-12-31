@@ -178,6 +178,12 @@ func TestNothingGoesBeforeSomebodyHasConfirmed(t *testing.T) {
 		t.Errorf("before: %v, %d jobs; want the job kept", err, count(t, s, "runs"))
 	}
 	settingstest.Confirm(t, s.db)
+	people := s.people
+	s.people = nil
+	if err := s.Retain(t.Context(), &Retention{Runs: at}); err != nil || count(t, s, "runs") != 1 {
+		t.Errorf("while nobody can sign in: %v, %d jobs; want the job kept", err, count(t, s, "runs"))
+	}
+	s.people = people
 	if err := s.Retain(t.Context(), &Retention{Runs: at}); err != nil || count(t, s, "runs") != 0 {
 		t.Errorf("after: %v, %d jobs; want the job gone", err, count(t, s, "runs"))
 	}

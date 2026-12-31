@@ -271,7 +271,13 @@ func TestTheJobsRunWithoutTheAPI(t *testing.T) {
 		ports  bool
 	}{
 		"the people's file": {breaks: broken("sqlite-live/accounts.db"), ports: true},
-		"the certificates":  {breaks: broken("tls/root.pem")},
+		"no people's file": {ports: true, breaks: func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.Remove(filepath.Join(dir, "sqlite-live", "accounts.db")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"the certificates": {breaks: broken("tls/root.pem")},
 		"another key file": {ports: true, breaks: func(t *testing.T, dir string) {
 			t.Helper()
 			other := t.TempDir()
