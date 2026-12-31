@@ -1,17 +1,24 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/forgeapi/v3/github/actions"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/manade/internal/config"
 )
@@ -79,6 +86,57 @@ func TestConnectionIsGitHubsAtAnyAddress(t *testing.T) {
 		conn.WebBaseURL = "https://127.0.0.2" // as a relay's address stands for GitHub's
 		if _, err := creds.NewAppSource(conn, gh.App, creds.AppSourceConfig{Installation: creds.InstallationOfOrg("acme"), Grant: creds.AppGrant{Permissions: orgGrant}}, opts...); err != nil {
 			t.Errorf("an address in the house by the proxy %q = %v, want it taken", tc.proxy, err)
+		}
+	}
+}
+
+// Both ways to GitHub ask a proxy with a login for the tunnel, and what they say of a
+// refusal, in an error or a log line, has no password in it.
+func TestBothWaysToGitHubTakeTheProxyWithItsLogin(t *testing.T) {
+	const password = "proxy-pass-for-the-leak-check"
+	asked := make(chan string, 8)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, pass, _ := (&http.Request{Header: http.Header{"Authorization": r.Header["Proxy-Authorization"]}}).BasicAuth()
+		asked <- r.Method + " " + r.Host + " " + user + ":" + pass
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(proxy.Close)
+	way := wayOut(t, "http://ci:"+password+"@"+proxy.Listener.Addr().String())
+	var out bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://api.github.com/meta", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, own := (&http.Client{Transport: NewTransport(way)}).Do(req)
+	if own == nil {
+		_ = resp.Body.Close()
+	}
+	conn, opts, err := Connection(way, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.WebBaseURL = "https://127.0.0.2" // so that nothing looks a name up
+	if conn.Credential, err = forgeapi.NewStaticSource(conn, masked.NewSecret(testToken), opts...); err != nil {
+		t.Fatal(err)
+	}
+	c, err := forgeapi.Open(t.Context(), conn, append(opts, forgeapi.WithRetries(0))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, forge := actions.ListRunnerGroups(t.Context(), c, "acme")
+	close(asked)
+	var got []string
+	for a := range asked {
+		got = append(got, a)
+	}
+	if want := []string{"CONNECT api.github.com:443 ci:" + password, "CONNECT 127.0.0.2:443 ci:" + password}; !slices.Equal(got, want) {
+		t.Errorf("the proxy was asked %q, want %q", got, want)
+	}
+	for _, said := range []string{fmt.Sprint(own), fmt.Sprint(forge), fmt.Sprintf("%+v", conn), out.String()} {
+		if said == "<nil>" || strings.Contains(said, password) {
+			t.Errorf("a refused tunnel says %q, want an error without the password", said)
 		}
 	}
 }
