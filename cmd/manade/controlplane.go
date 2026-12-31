@@ -245,7 +245,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	}
 	aln, err := listenAdmin(ownersock.Config{Path: adminSocket, Logger: r.log})
 	if err != nil {
-		r.log.Error("controlplane.admin_socket.open_failed", "detail", "the commands of manade admin do not work before the next start; everything else does", "socket", adminSocket, "error", err)
+		r.log.Error("controlplane.admin_socket.open_failed", "detail", "the commands of manade admin do not work before the next start, and with them the code for a first setup on this server; everything else does", "socket", adminSocket, "error", err)
 	} else {
 		// httpserver.Run closes it too; a second Close is harmless.
 		defer aln.Close()
@@ -329,7 +329,10 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		reg.Run(poolCtx)
 		close(poolDone)
 	}()
-	running := []any{"version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket, "admin_socket", adminSocket}
+	running := []any{"version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket}
+	if aln != nil {
+		running = append(running, "admin_socket", adminSocket)
+	}
 	if r.tls != nil {
 		running = append(running, "hosts_listen", r.tls.Addr().String())
 	}

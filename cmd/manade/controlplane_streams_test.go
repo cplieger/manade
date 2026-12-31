@@ -104,7 +104,7 @@ func TestTheVersionOfAnImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for said, want := range map[string]string{"": version + "\n", "v1.4.0-dev.4": "v1.4.0-dev.4\n"} {
+	for said, want := range map[string]string{"": version + "\n", "v1.4.0-dev.4": "v1.4.0-dev.4\n", " v1.4.0 ": "v1.4.0\n"} {
 		cmd := exec.Command(bin, "version")
 		cmd.Env = append(os.Environ(), "BUILD_VERSION="+said)
 		if out, err := cmd.Output(); err != nil || string(out) != want {
