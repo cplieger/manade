@@ -13,8 +13,6 @@ services:
       - "29260:29260"  # HTTPS
       - "29263:29263"  # plain HTTP, for a reverse proxy on this computer; it sends everybody else to HTTPS
       - "127.0.0.1:29261:29261"  # metrics and health, without a sign-in
-      # For machines on other computers.
-      # - "29262:29262"
     volumes:
       - "manade-data:/data"
       # A folder on another disk or on a network drive. Below it you choose one for the

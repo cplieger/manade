@@ -205,7 +205,7 @@ func (e *Enrol) checkListener(a *authority) error {
 	case e.o.TLSServing == nil:
 		return down("HOSTS_LISTEN_ADDR is empty, so the control plane serves no host on another machine")
 	case a == nil:
-		return down("the host listener is held back because the pool CA's key does not open with the key file's key; restore the key file at KEY_PATH, or Reset the certificate authority to make a new CA")
+		return down("the host listener is held back because the pool CA's key does not open with the key file's key; put the key file that it was made with back at KEY_PATH")
 	case !e.o.TLSServing():
 		return down("the host listener is not serving")
 	}
