@@ -49,7 +49,7 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Response: view, Codes: []errcode.Code{codes.JobUnknown, codes.JobNotStarted, codes.JobOutOfReach},
 		},
 	}, []httpwire.Binding{
-		httpwire.Bind("jobs.list", func(ctx context.Context, c jobListCall) (jobRows, error) {
+		bind(o, "jobs.list", func(ctx context.Context, c jobListCall) (jobRows, error) {
 			all, err := openJobs(ctx, o)
 			if err != nil {
 				return jobRows{}, err
@@ -65,14 +65,14 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			rows, err := offered(ctx, c, "jobs.list", all, (*job).place, q.Offers, (*job).offer, func(j *job) wire.JobView { return j.JobView })
 			return jobRows{List: rows, Counted: counts}, err
 		}),
-		httpwire.Bind("jobs.get", func(ctx context.Context, c jobCall) (wire.JobView, error) {
+		bind(o, "jobs.get", func(ctx context.Context, c jobCall) (wire.JobView, error) {
 			j, err := openJob(ctx, o, c.Params.ID)
 			if err == nil {
 				err = j.offer(ctx)
 			}
 			return j.JobView, err
 		}),
-		httpwire.Bind("jobs.cancel", func(ctx context.Context, c jobCall) (wire.JobView, error) { return cancelJob(ctx, o, c.Params.ID) }),
+		bind(o, "jobs.cancel", func(ctx context.Context, c jobCall) (wire.JobView, error) { return cancelJob(ctx, o, c.Params.ID) }),
 	}
 }
 

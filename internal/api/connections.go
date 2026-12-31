@@ -14,12 +14,14 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/forgeapi/v3/github/apps"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/status"
@@ -58,10 +60,17 @@ func caller(ctx context.Context) (forgewire.Caller, error) {
 // connector is the calls that check, save and remove a key for GitHub. manade names no
 // OAuth application, so nobody signs in from a device, and GitHub needs no detecting.
 func connector(o *Options) (*httpwire.Adapter, error) {
-	return forgewire.Adapter(o.GitHub.Connector(), forgewire.Rows[wire.Connection]{
+	c, err := connectorOf(o)
+	if err != nil {
+		return nil, err
+	}
+	return forgewire.Adapter(c, forgewire.Rows[wire.Connection]{
 		Access: scoped(access.RightConnections), Change: scoped(access.RightConnections),
 		Caller: caller,
 		Draft: func(_ context.Context, key string, c *wire.Connection) (*forgewire.Draft, error) {
+			if o.GitHub == nil {
+				return nil, errNoStore
+			}
 			if !health.ValidID(key) { // status.get names it by this
 				return nil, fmt.Errorf("%w: a key for GitHub is named by at most 128 small letters, digits, dots, colons, dashes and underscores", forgewire.ErrDraftInvalid)
 			}
@@ -79,6 +88,18 @@ func connector(o *Options) (*httpwire.Adapter, error) {
 			return o.GitHub.RemoveConnection(ctx, actor(ctx), r)
 		},
 	})
+}
+
+// errNoStore answers a call of forgewire's while the store is not open.
+var errNoStore = &httpwire.Error{Code: httpwire.CodeStoreUnavailable, Message: "the store of manade is not open, so no key can be read or saved"}
+
+// connectorOf is what checks and saves a key. Without GitHub it still reads the store, whose
+// Fault it answers.
+func connectorOf(o *Options) (*forgewire.Connector, error) {
+	if o.GitHub != nil {
+		return o.GitHub.Connector(), nil
+	}
+	return forgewire.New(forgewire.Config{Custody: creds.NewCustody(accounts.Keeper{Store: o.Store, Secrets: o.Secrets}), Apps: true})
 }
 
 // connections are manade's own calls for its keys for GitHub.
@@ -117,13 +138,13 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Response: reflect.TypeFor[wire.TakenOver](),
 		},
 	}, []httpwire.Binding{
-		httpwire.Bind("connections.take_over_all", func(ctx context.Context, _ httpwire.Call[httpwire.None, httpwire.None, httpwire.None, httpwire.None]) (wire.TakenOver, error) {
+		bind(o, "connections.take_over_all", func(ctx context.Context, _ httpwire.Call[httpwire.None, httpwire.None, httpwire.None, httpwire.None]) (wire.TakenOver, error) {
 			return takeOverAll(ctx, o)
 		}),
-		httpwire.Bind("connections.take_over", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.TakeOver, httpwire.None]) (httpwire.None, error) {
+		bind(o, "connections.take_over", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.TakeOver, httpwire.None]) (httpwire.None, error) {
 			return httpwire.None{}, takeOver(ctx, o, &c.Body)
 		}),
-		httpwire.Bind("connections.list", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.ConnectionsQuery, httpwire.None, httpwire.None]) (httpwire.List[wire.ConnectionView], error) {
+		bind(o, "connections.list", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.ConnectionsQuery, httpwire.None, httpwire.None]) (httpwire.List[wire.ConnectionView], error) {
 			all, err := views(ctx, o)
 			if err != nil {
 				return httpwire.List[wire.ConnectionView]{}, err
@@ -133,17 +154,17 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			})
 			return page(c, "connections.list", all, func(v *wire.ConnectionView) string { return v.Name + "\x00" + string(v.Key) })
 		}),
-		httpwire.Bind("connections.get", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, httpwire.None, httpwire.None]) (wire.ConnectionView, error) {
+		bind(o, "connections.get", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, httpwire.None, httpwire.None]) (wire.ConnectionView, error) {
 			return viewOf(ctx, o, c.Params.Key)
 		}),
-		httpwire.Bind("connections.refresh", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
+		bind(o, "connections.refresh", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
 			if _, err := viewOf(ctx, o, c.Params.Key); err != nil {
 				return httpwire.None{}, err
 			}
 			o.GitHub.ReadAgain(string(c.Params.Key))
 			return httpwire.None{}, nil
 		}),
-		httpwire.Bind("connections.take_account", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, wire.TakeAccount, httpwire.None]) (wire.ConnectionView, error) {
+		bind(o, "connections.take_account", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, wire.TakeAccount, httpwire.None]) (wire.ConnectionView, error) {
 			if v, err := viewOf(ctx, o, c.Params.Key); err != nil {
 				return v, err
 			}

@@ -50,7 +50,10 @@ type Store struct {
 	// dir is DATA_DIR.
 	dir string
 	set *sqlitestore.Set
-	db  *sqlitestore.DB
+	// db is nil, and why in fault, where only its own file does not open: the owner signs
+	// in without it, to bring a backup back.
+	db    *sqlitestore.DB
+	fault error
 	// people is nil, and why in noPeople, where only their file does not open: the
 	// jobs run without it.
 	people   *sqlitestore.DB
@@ -60,7 +63,8 @@ type Store struct {
 
 // Open opens the store under dataDir. It makes a new one only where nothing of one is
 // left: a missing file beside others of it is sqlitestore.ErrMissing, and a backup or a key
-// without a store is sqlitestore.ErrLost. An error leaves the files as they were.
+// without a store is sqlitestore.ErrLost. An error leaves the files as they were. Where one
+// file alone does not open there is a Store all the same, and Fault or People says why.
 func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	sections, err := settings.NewSections()
 	if err != nil {
@@ -78,12 +82,14 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := set.DB(file)
-	if err != nil {
-		return nil, errors.Join(err, set.Close(ctx))
+	s := &Store{set: set, settings: sections, dir: dataDir}
+	if s.db, err = set.DB(file); err != nil {
+		s.fault = fault{err}
 	}
-	s := &Store{set: set, db: db, settings: sections, dir: dataDir}
 	s.people, s.noPeople = set.DB(accountsFile)
+	if s.fault != nil && s.noPeople != nil {
+		return nil, errors.Join(s.fault, set.Close(ctx))
+	}
 	return s, nil
 }
 
@@ -116,12 +122,29 @@ func (s *Store) Close() error {
 
 // Stopped is closed once nobody knows whether a save is on the disk. Every
 // call fails from then on, and only a new start helps.
-func (s *Store) Stopped() <-chan struct{} { return s.db.Stopped() }
+func (s *Store) Stopped() <-chan struct{} {
+	if s.db == nil {
+		return nil
+	}
+	return s.db.Stopped()
+}
+
+// Fault answers why the file of manade's own rows is not open, nil while it is. Every read
+// and save of them answers it.
+func (s *Store) Fault() error { return s.fault }
+
+// fault is ErrClosed too, since a call has an answer for that and not for each reason, such
+// as a file that manade may not read.
+type fault struct{ error }
+
+func (fault) Is(target error) bool { return target == ErrClosed }
+
+func (f fault) Unwrap() error { return f.error }
 
 // People answers the file of who may use manade, or why it is not open.
 func (s *Store) People() (*sqlitestore.DB, error) { return s.people, s.noPeople }
 
-// DB answers the file of manade's own rows, for the calls over its settings.
+// DB answers the file of manade's own rows, for the calls over its settings, nil with a Fault.
 func (s *Store) DB() *sqlitestore.DB { return s.db }
 
 // Sections answers the settings as the file holds them.
@@ -168,10 +191,16 @@ func (t tx) moved(list string) error {
 }
 
 func (s *Store) read(ctx context.Context, fn func(tx) error) error {
+	if s.fault != nil {
+		return s.fault
+	}
 	return s.db.Read(ctx, func(ctx context.Context, t *sqlitestore.Tx) error { return fn(tx{ctx: ctx, Tx: t}) })
 }
 
 func (s *Store) save(ctx context.Context, fn func(tx) error) error {
+	if s.fault != nil {
+		return s.fault
+	}
 	return s.db.Save(ctx, func(ctx context.Context, t *sqlitestore.Tx) error { return fn(tx{ctx: ctx, Tx: t}) })
 }
 

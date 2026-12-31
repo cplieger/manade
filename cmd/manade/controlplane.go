@@ -192,22 +192,92 @@ func servePool(ctx context.Context, r *cpRun) int {
 	case err != nil && ctx.Err() != nil: // a stop says nothing about the files
 		return 0
 	case err != nil:
-		return outage(ctx, r, folder, err)
+		wait := lifecycle.Part{Name: "outage", Run: func(ctx context.Context) error { <-ctx.Done(); return nil }}
+		return outage(ctx, r, folder, err, []lifecycle.Part{wait}, nil, nil)
 	}
 	saved.opened(ctx, st, r.log)
+	if st.Fault() != nil {
+		return serveWithoutStore(ctx, r, folder, st, saved)
+	}
 	return serveStore(ctx, r, st, saved)
 }
 
 // outage holds a control plane whose store cannot open, for err, until ctx
 // ends: /healthz names the reason, the log the error, and the files are left
-// as they were.
-func outage(ctx context.Context, r *cpRun, folder string, err error) int {
-	r.log.Error("store.files.open_failed", "detail", "nothing is served until the store is repaired or replaced and the control plane restarts",
-		"folder", folder, "error", err, "ops", r.ops.String(), "help", storecmd.Explain(appName, err))
+// as they were. parts are what goes on without the store, and where names their addresses
+// for the log.
+func outage(ctx context.Context, r *cpRun, folder string, err error, parts []lifecycle.Part, where []any, ends *open) int {
+	said := slices.Concat([]any{"detail", "no job starts until the store is repaired or replaced and the control plane restarts", "folder", folder, "error", err, "ops", r.ops.String(), "help", storecmd.Explain(appName, err)}, where)
+	r.log.Error("store.files.open_failed", said...)
 	r.health.outage(err)
-	<-ctx.Done()
-	r.health.beginDrain()
-	drainHook()
+	return r.run(ctx, parts, ends)
+}
+
+// serveWithoutStore runs what goes on where the file of manade's own rows alone does not
+// open: the API, which signs in and brings a backup back, and the commands on the server.
+func serveWithoutStore(ctx context.Context, r *cpRun, folder string, st *store.Store, saved *copies) int {
+	ends := &open{func(context.Context) error { return st.Close() }}
+	defer ends.giveUp(ctx, r.log)
+	if ctx.Err() != nil { // a stop says nothing about the files
+		return 0
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	saved.restartBy(stop, r.log)
+	keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
+	*ends = append(*ends, func(context.Context) error { closeKeys(keys, r.log); return nil })
+	saved.keys.Store(keys)
+	parts := []lifecycle.Part{watched(st)}
+	ports, err := openAPI(ctx, r, st, secretsOf(keys), saved, &api.Options{Started: time.Now()})
+	if err != nil { // the command on the server still helps, and /healthz names it
+		r.log.Error("api.service.failed", "error", err)
+		return outage(ctx, r, folder, st.Fault(), parts, nil, ends)
+	}
+	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
+	where := ports.where()
+	if ports.ports != nil {
+		parts = append(parts, lifecycle.Part{Name: "api", Run: ports.run})
+	}
+	if aln := r.admin(); aln != nil {
+		*ends = append(*ends, func(context.Context) error { _ = aln.Close(); return nil }) // httpserver.Run has closed it already
+		parts = append(parts, r.commands(ports, aln))
+		where = append(where, "admin_socket", r.cfg.AdminSocket)
+	}
+	return outage(ctx, r, folder, st.Fault(), parts, where, ends)
+}
+
+// watched ends the control plane once one of the files of st has stopped.
+func watched(st *store.Store) lifecycle.Part {
+	return lifecycle.Part{Name: "store", Last: true, Run: func(ctx context.Context) error { return storeEnds(ctx, st) }}
+}
+
+// admin opens the socket of the commands on the server, nil where it does not open.
+func (r *cpRun) admin() net.Listener {
+	aln, err := listenAdmin(ownersock.Config{Path: r.cfg.AdminSocket, Logger: r.log})
+	if err != nil {
+		r.log.Error("controlplane.admin_socket.open_failed", "detail", "the commands of manade admin do not work before the next start, and with them the code for a first setup on this server; everything else does", "socket", r.cfg.AdminSocket, "error", err)
+		return nil
+	}
+	return aln
+}
+
+// commands answers the commands on the server over aln.
+func (r *cpRun) commands(ports *apiPorts, aln net.Listener) lifecycle.Part {
+	adm := httpserver.New(accessadmin.Handler(accessadmin.Config{Program: appName, Accounts: ports.accounts, Logger: r.log}))
+	adm.ConnContext = ownersock.ConnContext
+	return lifecycle.Part{Name: "admin_socket", Last: true, Optional: true, Run: func(ctx context.Context) error { return httpserver.Run(ctx, adm, aln) }}
+}
+
+// run runs parts until ctx ends, closes what ends names, and answers the code to end with.
+func (r *cpRun) run(ctx context.Context, parts []lifecycle.Part, ends *open) int {
+	err := lifecycle.Run(ctx, lifecycle.Config{
+		Logger: r.log, Parts: parts, Close: ends.take(), Within: stopWithin,
+		Drain: func() { r.health.beginDrain(); drainHook() },
+	})
+	if err != nil {
+		r.log.Error("controlplane.service.failed", "stage", lifecycle.Stage(err), "error", err)
+		return 1
+	}
 	return 0
 }
 
@@ -219,6 +289,9 @@ type open []func(context.Context) error
 
 // take hands it over to who closes it from now on.
 func (o *open) take() []func(context.Context) error {
+	if o == nil {
+		return nil
+	}
 	all := *o
 	*o = nil
 	return all
@@ -255,26 +328,21 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		r.log.Error("controlplane.accounts.failed", "detail", "manade could not work out whom it serves", "error", err)
 		return 1
 	}
-	hostsSocket, adminSocket := cmp.Or(r.cfg.HostsSocket, hostlink.SocketPath), r.cfg.AdminSocket
+	hostsSocket := cmp.Or(r.cfg.HostsSocket, hostlink.SocketPath)
 	ln, err := listenHosts(hostsSocket)
 	if err != nil {
 		r.log.Error("controlplane.hosts_socket.open_failed", "socket", hostsSocket, "error", err)
 		return 1
 	}
-	aln, err := listenAdmin(ownersock.Config{Path: adminSocket, Logger: r.log})
-	if err != nil {
-		r.log.Error("controlplane.admin_socket.open_failed", "detail", "the commands of manade admin do not work before the next start, and with them the code for a first setup on this server; everything else does", "socket", adminSocket, "error", err)
-	} else {
+	aln := r.admin()
+	if aln != nil {
 		// httpserver.Run closes it too; a second Close is harmless.
 		defer aln.Close()
 	}
 
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	saved.restart.Store(new(func() {
-		r.log.Info("controlplane.service.restarting", "detail", "somebody has asked to bring something back, which the next start tries")
-		stop()
-	}))
+	saved.restartBy(stop, r.log)
 	hosts, err := startHosts(ctx, r, st, secrets)
 	if err != nil {
 		r.log.Error("enrol.service.failed", "error", err)
@@ -299,8 +367,6 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	}
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
 	keeper := history.NewHousekeeper(st, ports.whileServing(source.config.Load), r.log)
-	adm := httpserver.New(accessadmin.Handler(accessadmin.Config{Program: appName, Accounts: ports.accounts, Logger: r.log}))
-	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.All, Housekeeping: keeper.Due})
 	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper, accounts: source})
 
@@ -309,7 +375,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	parts := []lifecycle.Part{
 		part("pool", reg.Run), part("status", watch.Run), part("accounts", source.run), part("housekeeping", keeper.Run),
 		part("backups", func(ctx context.Context) { saved.Nights(ctx, saved.calls.Night) }),
-		{Name: "store", Last: true, Run: func(ctx context.Context) error { return storeEnds(ctx, st) }},
+		watched(st),
 		{Name: "recorder", Last: true, Run: func(ctx context.Context) error { rec.Run(ctx); return nil }},
 		{Name: "hosts_listener", Last: true, Run: func(ctx context.Context) error { return srv.Serve(ctx, ln) }},
 	}
@@ -321,7 +387,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		}})
 	}
 	if aln != nil {
-		parts = append(parts, lifecycle.Part{Name: "admin_socket", Last: true, Optional: true, Run: func(ctx context.Context) error { return httpserver.Run(ctx, adm, aln) }})
+		parts = append(parts, r.commands(ports, aln))
 	}
 	if ports.ports != nil {
 		parts = append(parts, lifecycle.Part{Name: "api", Run: ports.run})
@@ -330,22 +396,14 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	defer source.follow(ctx)()
 	running := []any{"version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket}
 	if aln != nil {
-		running = append(running, "admin_socket", adminSocket)
+		running = append(running, "admin_socket", r.cfg.AdminSocket)
 	}
 	if r.tls != nil {
 		running = append(running, "hosts_listen", r.tls.Addr().String())
 	}
 	running = append(running, ports.where()...)
 	r.log.Info("controlplane.service.ready", running...)
-	err = lifecycle.Run(ctx, lifecycle.Config{
-		Logger: r.log, Parts: parts, Close: ends.take(), Within: stopWithin,
-		Drain: func() { r.health.beginDrain(); drainHook() },
-	})
-	if err != nil {
-		r.log.Error("controlplane.service.failed", "stage", lifecycle.Stage(err), "error", err)
-		return 1
-	}
-	return 0
+	return r.run(ctx, parts, ends)
 }
 
 // stopWithin is less than the 60 seconds that the start file gives a stop. A pool that

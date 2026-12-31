@@ -35,7 +35,7 @@ func state(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Response: reflect.TypeFor[health.Codes](),
 		},
 	}, []httpwire.Binding{
-		httpwire.Bind("status.get", func(ctx context.Context, _ plainCall) (wire.StatusView, error) { return statusNow(ctx, o) }),
+		bind(o, "status.get", func(ctx context.Context, _ plainCall) (wire.StatusView, error) { return statusNow(ctx, o) }),
 		httpwire.Bind("status.codes.all", func(context.Context, plainCall) (health.Codes, error) { return status.Codes, nil }),
 	}
 }

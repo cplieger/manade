@@ -73,7 +73,7 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		rows[i].Owners = []*httpwire.Owner{storewire.Owner()}
 	}
 	return rows, []httpwire.Binding{
-		httpwire.Bind("runs.list", func(ctx context.Context, c runsCall) (wire.Rows[wire.RunView], error) {
+		bind(o, "runs.list", func(ctx context.Context, c runsCall) (wire.Rows[wire.RunView], error) {
 			q := &store.RunsQuery{
 				Accounts: texts(c.Query.Account), Repositories: texts(c.Query.Repository), Profiles: texts(c.Query.Profile), Hosts: texts(c.Query.Host),
 				Results: texts(c.Query.Result), Pieces: c.Query.Q.Pieces(), From: c.Query.EndedFrom, To: c.Query.EndedTo,
@@ -82,7 +82,7 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 				return o.Store.Runs(ctx, q, from, backward, c.Limit+1, c.Query.Counts)
 			})
 		}),
-		httpwire.Bind("runs.get", func(ctx context.Context, c runCall) (wire.RunView, error) {
+		bind(o, "runs.get", func(ctx context.Context, c runCall) (wire.RunView, error) {
 			r, left, found, err := o.Store.Run(ctx, uint64(c.Params.ID)) //nolint:gosec // G115: at least 1
 			if err != nil || !found || r.EndedAt.IsZero() {
 				return wire.RunView{}, cmp.Or(err, error(errNoRun))
@@ -95,18 +95,18 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		}),
 		httpwire.BindProducer("runs.log", evidence(o, "log.txt", func(b *store.Blob) []byte { return []byte(b.Log) })),
 		httpwire.BindProducer("runs.diagnostics", evidence(o, "diagnostics.tar", func(b *store.Blob) []byte { return b.Diag })),
-		httpwire.Bind("runs.blocked", func(ctx context.Context, c runCall) (wire.BlockedNames, error) {
+		bind(o, "runs.blocked", func(ctx context.Context, c runCall) (wire.BlockedNames, error) {
 			left, found, err := o.Store.Evidence(ctx, uint64(c.Params.ID)) //nolint:gosec // G115: at least 1
 			if err != nil || !found || len(left.Blocked) == 0 {
 				return wire.BlockedNames{}, cmp.Or(err, error(errNoRun))
 			}
 			return wire.BlockedNames{Names: left.Blocked}, nil
 		}),
-		httpwire.Bind("runs.clear", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.ClearRuns, httpwire.None]) (wire.RunsCleared, error) {
+		bind(o, "runs.clear", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.ClearRuns, httpwire.None]) (wire.RunsCleared, error) {
 			n, err := o.Store.ClearRuns(ctx, actor(ctx), c.Body.Before)
 			return wire.RunsCleared{Runs: config.Amount(n)}, err
 		}),
-		httpwire.Bind("journal.list", func(ctx context.Context, c journalCall) (wire.Rows[wire.JournalLine], error) {
+		bind(o, "journal.list", func(ctx context.Context, c journalCall) (wire.Rows[wire.JournalLine], error) {
 			q := &store.JournalQuery{Actions: texts(c.Query.Action), Subjects: texts(c.Query.Subject), Kinds: texts(c.Query.By), Pieces: c.Query.Q.Pieces()}
 			return listed(c, "journal.list", (*store.JournalEntry).Place, journalLine, func(from *store.Place, backward bool) (store.Listed[store.JournalEntry], error) {
 				return o.Store.Journal(ctx, q, from, backward, c.Limit+1, c.Query.Counts)
