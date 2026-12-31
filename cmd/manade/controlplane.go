@@ -73,6 +73,8 @@ var (
 func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	level := logTo(stderr)
 	log := slog.Default()
+	hc := &cpHealth{}
+	defer sayStart(ctx, log, hc)()
 	cfg, err := config.LoadControlPlane()
 	if err != nil {
 		log.Error("controlplane.env.invalid", "error", err)
@@ -83,8 +85,6 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 		log.Error("controlplane.metrics.failed", "error", err)
 		return 1
 	}
-	hc := &cpHealth{}
-	defer sayStart(ctx, log, hc.booted)()
 	opsCtx, stopOps := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopOps()
 	ops, err := httpserver.ListenOps(opsCtx, httpserver.OpsConfig{
@@ -124,8 +124,9 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 var bootEvery = 150 * time.Second
 
 // sayStart writes that the control plane starts, before any wait, again while the start goes
-// on, and once the first look at the hosts has ended. The function it answers ends that.
-func sayStart(ctx context.Context, log *slog.Logger, booted func() bool) (stop func()) {
+// on, and once the first look at the hosts has ended. A store that cannot open is no start
+// any more, and says so itself. The function it answers ends that.
+func sayStart(ctx context.Context, log *slog.Logger, h interface{ booted() (yes, never bool) }) (stop func()) {
 	log.Info("controlplane.service.starting", "version", version)
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
@@ -141,8 +142,11 @@ func sayStart(ctx context.Context, log *slog.Logger, booted func() bool) (stop f
 			case <-tick.C:
 			}
 			since := int64(time.Since(began).Seconds())
+			booted, never := h.booted()
 			switch {
-			case booted():
+			case never:
+				return
+			case booted:
 				log.Info("controlplane.service.started", "version", version, "seconds", since)
 				return
 			case time.Since(said) >= bootEvery:

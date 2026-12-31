@@ -181,6 +181,9 @@ func TestARefusedKeyStopsOnlyItsOwnAccount(t *testing.T) {
 	if used := r.p.l.used()[0]; used != 2 {
 		t.Errorf("room is held for %d runners, want 2", used)
 	}
+	if said := r.logged("pool.runner.held"); said != "" {
+		t.Errorf("the log says %q of a runner whose scale set is there", said)
+	}
 	alice.set(func(g *fakeGitHub) { g.refuses = false })
 	r.pass()
 	r.pass()

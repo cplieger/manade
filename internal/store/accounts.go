@@ -160,7 +160,7 @@ func GiveConnections(ctx context.Context, t *sqlitestore.Tx) ([]map[string]any, 
 // Name and Kind. A new one waits for its text. One that is here keeps its text and takes the
 // name, but stays as it is where the file has one of the other kind. One that the file lacks
 // stays too, since no file brings a text back.
-func (s *Store) TakeConnections(ctx context.Context, st *sqlitestore.Tx, by *Actor, keys []Credential) error {
+func TakeConnections(ctx context.Context, st *sqlitestore.Tx, by *Actor, keys []Credential) error {
 	t := tx{ctx: ctx, Tx: st}
 	for i := range keys {
 		k := &keys[i]

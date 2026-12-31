@@ -157,6 +157,9 @@ func TestAnExitNoRecordHeldReachesTheRunHistory(t *testing.T) {
 		got[0].Usage == nil || *got[0].Usage != exitUsage {
 		t.Errorf("exits of %s = %+v, want one failed with code 137, its _diag tar and its usage", name, got)
 	}
+	if said := r.logged("pool.runner.ended"); !strings.Contains(said, "runner="+name) || !strings.Contains(said, "exit_code=137") || !strings.Contains(said, "image=sha256:of-small") || !strings.Contains(said, "tail=\"the last 200 lines of "+name) {
+		t.Errorf("the log says %q, want its end as that of any other", said)
+	}
 }
 
 // logged is the line of the log that has the event, "" for none.

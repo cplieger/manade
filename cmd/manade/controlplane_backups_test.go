@@ -234,8 +234,12 @@ func TestAPersonBringsABackupBack(t *testing.T) {
 	}
 	for wait := time.Now().Add(30 * time.Second); strings.Count(out.String(), "backup.made") < 2 && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
 	} // the first nightly one, which a start without any makes at once
-	made := read[backupapi.Attempt](t, ask(http.MethodPost, "/api/backups/make", nil), http.StatusAccepted)
-	for wait := time.Now().Add(30 * time.Second); made.Ended == nil && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+	var made backupapi.Attempt
+	for wait := time.Now().Add(30 * time.Second); made.Run == "" && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+		if made.Attempt == "" || made.Failed != "" { // the nightly one still reads the files after it has made them
+			made = read[backupapi.Attempt](t, ask(http.MethodPost, "/api/backups/make", nil), http.StatusAccepted)
+			continue
+		}
 		made = read[backupapi.Attempt](t, ask(http.MethodGet, "/api/backups/attempts/"+string(made.Attempt), nil), http.StatusOK)
 	}
 	if made.Run == "" {
