@@ -220,6 +220,9 @@ func TestTheLogNamesARunnerThatNothingHoldsOnce(t *testing.T) {
 	alice.set(func(g *fakeGitHub) { g.refuses, g.busy[1] = true, true })
 	r.restart()
 	r.pass()
+	if said := r.logged("pool.runner.held"); said != "" {
+		t.Fatalf("the log says %q before anybody knows", said)
+	}
 	next := cloneConfig(r.cfg)
 	next.Scopes = slices.DeleteFunc(next.Scopes, func(s config.Scope) bool { return s.Key == "alice/app" })
 	r.apply(next)

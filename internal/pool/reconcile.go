@@ -424,9 +424,9 @@ func (g *generation) planListed(i int, lr *hostapi.Runner, inst string, begin ui
 	case hostapi.StateFailed:
 		return &action{kind: actFail, b: b, r: r, lr: *lr}
 	case hostapi.StateRunning:
-		// Only later, which leaves out the time before the container started: a clock of
-		// the host that jumps ahead would end a job that has just begun.
-		if from := g.now().Add(-ranFor(lr)); lr.Ran > 0 && from.After(r.created) {
+		// Once, which leaves out the time before the container started: a clock of the
+		// host that jumps later would end a job too soon, or never.
+		if from := g.now().Add(-ranFor(lr)); !r.counted && lr.Ran > 0 && from.After(r.created) {
 			r.created = from
 		}
 		return g.judgeRunning(b, r, lr, spare[r])

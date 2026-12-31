@@ -397,9 +397,10 @@ func TestReadSeriesComeFromTheSnapshot(t *testing.T) {
 	})
 }
 
-// A kind of job that a machine can never run has no series there, or its image would be
-// late there for ever.
-func TestAKindThatAMachineCannotRunHasNoSeries(t *testing.T) {
+// A kind of job that a machine can never run has no image there that could be late. One
+// whose limit the machine cannot hold is not ready there, and one for another processor is
+// no matter of that machine.
+func TestAKindThatAMachineCannotRunHasNoLateImage(t *testing.T) {
 	for _, reason := range []hostapi.Reason{hostapi.ReasonOtherArchitecture, hostapi.ReasonDiskLimit, hostapi.ReasonSwapLimit} {
 		t.Run(string(reason), func(t *testing.T) {
 			snap := fixture()
@@ -414,7 +415,11 @@ func TestAKindThatAMachineCannotRunHasNoSeries(t *testing.T) {
 			}
 			fams := gather(t, newMetrics(t, &snap))
 			wantAbsent(t, fams, "manade_host_image_check_deadline_timestamp_seconds", "default", "large")
-			wantAbsent(t, fams, "manade_host_profile_ready", "default", "large")
+			if reason == hostapi.ReasonOtherArchitecture {
+				wantAbsent(t, fams, "manade_host_profile_ready", "default", "large")
+			} else {
+				wantValue(t, fams, 0, "manade_host_profile_ready", "default", "large")
+			}
 			wantValue(t, fams, 1, "manade_host_profile_ready", "default", "small")
 		})
 	}
