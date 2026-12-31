@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
 )
@@ -517,8 +518,8 @@ func TestAKeyAndWhatItReached(t *testing.T) {
 	if got, err := s.Credentials(t.Context()); err != nil || !slices.Equal(got, []Credential{key}) {
 		t.Errorf("keys %+v, %v\nwant %+v", got, err, key)
 	}
-	if holds, err := s.HoldsSealedValue(t.Context()); !holds || err != nil {
-		t.Errorf("HoldsSealedValue() with a key for GitHub = %v, %v; want true", holds, err)
+	if key, err := s.CheckKey(t.Context(), &sealed.Sealer{}); key.Sealed == 0 || err != nil {
+		t.Errorf("CheckKey with a key for GitHub = %+v, %v; want it counted", key, err)
 	}
 	if ok, err := s.ResealCredential(t.Context(), "key", 8, "other"); ok || err != nil {
 		t.Errorf("a text for another binding = %v, %v; want it refused", ok, err)
@@ -540,8 +541,8 @@ func TestAKeyAndWhatItReached(t *testing.T) {
 
 func TestWhatJoiningKeeps(t *testing.T) {
 	s := newStore(t)
-	if holds, err := s.HoldsSealedValue(t.Context()); holds || err != nil {
-		t.Errorf("an empty store holds a sealed value: %v, %v", holds, err)
+	if key, err := s.CheckKey(t.Context(), &sealed.Sealer{}); key.Sealed > 0 || err != nil {
+		t.Errorf("an empty store holds a sealed value: %+v, %v", key, err)
 	}
 	ca := CA{CreatedAt: at, SealedKey: "sealed", Cert: []byte("der")}
 	join := Join{Name: "nas", CreatedAt: at, ExpiresAt: at.Add(10 * time.Minute)}
@@ -578,8 +579,8 @@ func TestWhatJoiningKeeps(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if holds, err := s.HoldsSealedValue(t.Context()); !holds || err != nil {
-		t.Errorf("the pool CA's key is not seen: %v, %v", holds, err)
+	if key, err := s.CheckKey(t.Context(), &sealed.Sealer{}); key.Sealed == 0 || err != nil {
+		t.Errorf("the pool CA's key is not seen: %+v, %v", key, err)
 	}
 	join.UsedAt = at
 	if err := s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {

@@ -151,7 +151,7 @@ func (w *Watch) since(all []health.Condition) []health.Condition {
 
 // things are the ids of what the settings name and the keys reach, by what a code is about.
 func (f *Facts) things() map[string][]string {
-	set, out := f.Known.Settings.Settings, map[string][]string{subjectFile: slices.Collect(maps.Keys(f.Files))}
+	set, out := f.Known.Settings.Settings, map[string][]string{subjectFile: slices.Collect(maps.Keys(f.Files)), subjectSection: f.Known.Settings.Sections}
 	for name := range f.Reach {
 		out[codeDataReach.Subject] = append(out[codeDataReach.Subject], folderID(name))
 	}
@@ -378,9 +378,7 @@ func (cs *conditions) keys(o *store.Overview) map[string]ConditionCode {
 }
 
 func (cs *conditions) settings(o *store.Overview, stopped map[string][]config.Finding) {
-	if n := len(o.Settings.Lost); n > 0 {
-		cs.add(codeSettingsUnreadable, "", time.Time{}).SetNumber(factFields, float64(n))
-	}
+	*cs = append(*cs, o.Settings.Invalid...)
 	for name := range o.Settings.Settings.Hosts {
 		n := 0
 		for i := range o.Settings.Lost {

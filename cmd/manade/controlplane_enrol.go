@@ -22,9 +22,9 @@ import (
 const keyFileWait = 10 * time.Second
 
 // openKeys opens the key file at path, creating it at a first start, one
-// whose store holds no sealed value. Every other failure leaves the
-// control plane running with no key, sealed's missing-key state: a nil
-// KeyFile, whose Sealer answers sealed.ErrNoKey.
+// whose store holds no sealed value. Every other failure, and the key file of
+// another installation, leaves the control plane running with no key, sealed's
+// missing-key state: a nil KeyFile, whose Sealer answers sealed.ErrNoKey.
 func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logger) *sealed.KeyFile {
 	ctx, cancel := context.WithTimeout(ctx, keyFileWait)
 	defer cancel()
@@ -33,17 +33,22 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 		log.Error("store.key_file.refused", keyFileAttrs(err, "detail", "nothing sealed opens until the key file at KEY_PATH is fixed and the control plane restarts")...)
 		return nil
 	}
-	if kf.Sealer().KeyIDs().Current != "" {
-		return kf
-	}
-	holds, err := st.HoldsSealedValue(ctx)
+	key, err := st.CheckKey(ctx, kf.Sealer())
 	switch {
+	case err == nil && key.Foreign:
+		log.Error("store.key_file.foreign", "detail", "the key file at KEY_PATH is that of another installation, so nothing sealed opens and nothing new is sealed until the right one is back and the control plane restarts")
+		closeKeys(kf, log)
+		return nil
+	case kf.Sealer().KeyIDs().Current != "":
 	case err != nil:
 		log.Error("store.key_file.unchecked", "detail", "the store could not be read for sealed values, so no key file is made and nothing sealed opens until the control plane restarts")
-	case holds:
+	case key.Sealed > 0:
 		log.Error("store.key_file.missing", "detail", "the store has sealed values and there is no key file at KEY_PATH, so no new key is made and nothing sealed opens until the key file is restored and the control plane restarts")
 	default:
-		if err := kf.Create(ctx); err != nil {
+		if err = kf.Create(ctx); err == nil {
+			err = st.NewKey(ctx, kf.Sealer())
+		}
+		if err != nil {
 			log.Error("store.key_file.create_failed", keyFileAttrs(err, "detail", "nothing can be sealed until the control plane restarts")...)
 		} else {
 			log.Info("store.key_file.created", "detail", "it is at KEY_PATH; a backup holding it opens every sealed value, so encrypt it as you would an export")
