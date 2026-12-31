@@ -69,7 +69,7 @@ func (a *app) jobs(t *testing.T, query string) (out []string) {
 func TestTheJobsThatRunOrWait(t *testing.T) {
 	a := newApp(t)
 	a.atWork(t)
-	if got, want := a.jobs(t, ""), []string{"2 app/build running", "1 app/test running", "0 web/ queued starting 0", "3 app/lint queued waiting_for_slot 1", "0 app/deploy waiting scope_not_served other0"}; !slices.Equal(got, want) {
+	if got, want := a.jobs(t, ""), []string{"2 app/build running", "1 app/test running", "0 web/ queued starting 0", "3 app/lint queued waiting_for_slot 1", "0 app/deploy queued scope_not_served other0"}; !slices.Equal(got, want) {
 		t.Errorf("%q\nwant %q", got, want)
 	}
 	if got := a.jobs(t, "?state=running&host=default"); !slices.Equal(got, []string{"1 app/test running"}) {
