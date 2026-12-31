@@ -43,11 +43,11 @@ groups:
 
       - alert: ManadeProblem
         expr: |
-          last_over_time({service_name="manade"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` !~ `"code":"(backup_failed|queue_unread)"`
-            | json code="code", id="id", standing="standing" | unwrap standing [15m]) by (code, id) > 0
+          (last_over_time({service_name="manade"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` !~ `"code":"(backup_failed|queue_unread)"`
+            | json code="code", id="id", standing="standing" | unwrap standing [15m]) by (code, id)
           or
           last_over_time({service_name="manade"} |= `msg=condition.state.` |= `condition_level=problem` !~ `code=(backup_failed|queue_unread) `
-            | logfmt code, id, standing | unwrap standing [15m]) by (code, id) > 0
+            | logfmt code, id, standing | unwrap standing [15m]) by (code, id)) > 0
         for: 10m
         labels:
           severity: critical
@@ -60,11 +60,11 @@ groups:
 
       - alert: ManadeWarning
         expr: |
-          last_over_time({service_name="manade"} |= `"msg":"condition.state.` |~ `"condition_level":"warning"|"code":"backup_failed"` != `"code":"host_waits_for_jobs"`
-            | json code="code", id="id", standing="standing" | unwrap standing [15m]) by (code, id) > 0
+          (last_over_time({service_name="manade"} |= `"msg":"condition.state.` |~ `"condition_level":"warning"|"code":"backup_failed"` != `"code":"host_waits_for_jobs"`
+            | json code="code", id="id", standing="standing" | unwrap standing [15m]) by (code, id)
           or
           last_over_time({service_name="manade"} |= `msg=condition.state.` |~ `condition_level=warning|code=backup_failed ` != `code=host_waits_for_jobs `
-            | logfmt code, id, standing | unwrap standing [15m]) by (code, id) > 0
+            | logfmt code, id, standing | unwrap standing [15m]) by (code, id)) > 0
         for: 1h
         labels:
           severity: warning
@@ -77,11 +77,11 @@ groups:
 
       - alert: ManadePollStalled
         expr: |
-          last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json poll_age_seconds="poll_age_seconds"
-            | unwrap poll_age_seconds [10m]) by () > 300
+          (last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json poll_age_seconds="poll_age_seconds"
+            | unwrap poll_age_seconds [10m]) by ()
           or
           last_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt poll_age_seconds
-            | unwrap poll_age_seconds [10m]) by () > 300
+            | unwrap poll_age_seconds [10m]) by ()) > 300
         for: 5m
         labels:
           severity: critical
@@ -94,11 +94,11 @@ groups:
 
       - alert: ManadeQueueReadsStale
         expr: |
-          last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json queue_read_late_seconds="queue_read_late_seconds"
-            | unwrap queue_read_late_seconds [10m]) by () > 300
+          (last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json queue_read_late_seconds="queue_read_late_seconds"
+            | unwrap queue_read_late_seconds [10m]) by ()
           or
           last_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt queue_read_late_seconds
-            | unwrap queue_read_late_seconds [10m]) by () > 300
+            | unwrap queue_read_late_seconds [10m]) by ()) > 300
         for: 10m
         labels:
           severity: critical
@@ -111,11 +111,11 @@ groups:
 
       - alert: ManadeRunnerStartsFailing
         expr: |
-          last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json runner_starts_failing="runner_starts_failing"
-            | unwrap runner_starts_failing [10m]) by () > 0
+          (last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json runner_starts_failing="runner_starts_failing"
+            | unwrap runner_starts_failing [10m]) by ()
           or
           last_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt runner_starts_failing
-            | unwrap runner_starts_failing [10m]) by () > 0
+            | unwrap runner_starts_failing [10m]) by ()) > 0
         for: 0m
         labels:
           severity: critical
@@ -128,11 +128,11 @@ groups:
 
       - alert: ManadeAssignedNotStarted
         expr: |
-          last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json assigned_unstarted="assigned_unstarted"
-            | unwrap assigned_unstarted [10m]) by () > 0
+          (last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json assigned_unstarted="assigned_unstarted"
+            | unwrap assigned_unstarted [10m]) by ()
           or
           last_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt assigned_unstarted
-            | unwrap assigned_unstarted [10m]) by () > 0
+            | unwrap assigned_unstarted [10m]) by ()) > 0
         for: 10m
         labels:
           severity: critical
@@ -145,11 +145,11 @@ groups:
 
       - alert: ManadeQueueBackedUp
         expr: |
-          last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json head_wait_seconds="head_wait_seconds"
-            | unwrap head_wait_seconds [10m]) by () > 1800
+          (last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json head_wait_seconds="head_wait_seconds"
+            | unwrap head_wait_seconds [10m]) by ()
           or
           last_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt head_wait_seconds
-            | unwrap head_wait_seconds [10m]) by () > 1800
+            | unwrap head_wait_seconds [10m]) by ()) > 1800
         for: 0m
         labels:
           severity: warning
@@ -175,11 +175,11 @@ groups:
 
       - alert: ManadeReconcileStalled
         expr: |
-          last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json reconcile_late_seconds="reconcile_late_seconds"
-            | unwrap reconcile_late_seconds [10m]) by () > 0
+          (last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json reconcile_late_seconds="reconcile_late_seconds"
+            | unwrap reconcile_late_seconds [10m]) by ()
           or
           last_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt reconcile_late_seconds
-            | unwrap reconcile_late_seconds [10m]) by () > 0
+            | unwrap reconcile_late_seconds [10m]) by ()) > 0
         for: 2m
         labels:
           severity: warning
@@ -192,11 +192,11 @@ groups:
 
       - alert: ManadeHousekeepingStalled
         expr: |
-          last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json housekeeping_late_seconds="housekeeping_late_seconds"
-            | unwrap housekeeping_late_seconds [10m]) by () > 3600
+          (last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json housekeeping_late_seconds="housekeeping_late_seconds"
+            | unwrap housekeeping_late_seconds [10m]) by ()
           or
           last_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt housekeeping_late_seconds
-            | unwrap housekeeping_late_seconds [10m]) by () > 3600
+            | unwrap housekeeping_late_seconds [10m]) by ()) > 3600
         for: 5m
         labels:
           severity: warning
@@ -208,11 +208,11 @@ groups:
 
       - alert: ManadeImageStale
         expr: |
-          last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json image_check_late_seconds="image_check_late_seconds"
-            | unwrap image_check_late_seconds [10m]) by () > 172800
+          (last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json image_check_late_seconds="image_check_late_seconds"
+            | unwrap image_check_late_seconds [10m]) by ()
           or
           last_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt image_check_late_seconds
-            | unwrap image_check_late_seconds [10m]) by () > 172800
+            | unwrap image_check_late_seconds [10m]) by ()) > 172800
         for: 1h
         labels:
           severity: warning
