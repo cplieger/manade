@@ -141,7 +141,7 @@ func TestControlPlaneCreatesItsKeyFileAtKeyPath(t *testing.T) {
 
 // Without the key that sealed the pool CA's key (the key file deleted or
 // replaced by another key) the control plane binds the TLS host listener,
-// holds its accept loop, names KEY_PATH in its log and stays healthy, and
+// holds its accept loop and names KEY_PATH in its log, and
 // the key file and the pool CA's sealed row stay.
 func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "keys", "manade.key")
@@ -183,7 +183,6 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 			tc.lose(t, key)
 			before, _ := os.ReadFile(key)
 			out, stop = startControlPlane(t)
-			awaitHealthy(t, out)
 			for _, text := range []string{"KEY_PATH", tc.logs, "holds its accept loop"} {
 				if !strings.Contains(out.String(), text) {
 					t.Errorf("the log does not name %q:\n%s", text, out.String())

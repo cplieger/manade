@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -29,8 +28,8 @@ func TestLoadControlPlaneDefaults(t *testing.T) {
 	if cp.DataDir != "/data" {
 		t.Errorf("LoadControlPlane() = %+v, want /data at info", cp)
 	}
-	if cp.OpsAddr != ":29261" || len(cp.AllowedHosts) != 0 {
-		t.Errorf("OpsAddr, AllowedHosts = %q, %q; want :29261 and none", cp.OpsAddr, cp.AllowedHosts)
+	if cp.OpsAddr != ":29261" {
+		t.Errorf("OpsAddr = %q, want :29261", cp.OpsAddr)
 	}
 	if cp.HostsAddr != ":29262" || cp.KeyPath != "/data/keys/manade.key" {
 		t.Errorf("HostsAddr, KeyPath = %q, %q; want :29262 and /data/keys/manade.key", cp.HostsAddr, cp.KeyPath)
@@ -143,20 +142,6 @@ func TestLoadControlPlaneOpsAddr(t *testing.T) {
 				t.Errorf("OpsAddr = %q, want %q", cp.OpsAddr, want)
 			}
 		})
-	}
-}
-
-// Every entry keeps its place, blanks and unusable ones included: the host
-// check drops and reports an unusable one, never start.
-func TestLoadControlPlaneAllowedHosts(t *testing.T) {
-	clearControlPlaneEnv(t)
-	t.Setenv("ALLOWED_HOSTS", " manade , ,https://bad.lan,prometheus.lan")
-	cp, err := LoadControlPlane()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"manade", "", "https://bad.lan", "prometheus.lan"}; !slices.Equal(cp.AllowedHosts, want) {
-		t.Errorf("AllowedHosts = %q, want %q", cp.AllowedHosts, want)
 	}
 }
 

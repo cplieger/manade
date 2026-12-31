@@ -214,6 +214,9 @@ func TestTheOwnerBringsABackupBackOverADamagedStore(t *testing.T) {
 	again.Jar = person.Jar
 	hint := again.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
 	for row, call := range callsWithoutBody(t) {
+		if strings.HasPrefix(row, "signin.") { // the settings of the sign-in lie beside the accounts
+			continue
+		}
 		a := again.call(t, call.method, call.path, nil, "Account-Expect", hint, "If-Match", `"1"`)
 		if e, err := httpwire.DecodeEnvelope(a.body); err != nil || a.status != http.StatusServiceUnavailable || e.Code != "store_damaged" && row != "forge.delete" {
 			t.Errorf("%s answers %d %s, want that the store is damaged", row, a.status, a.body)

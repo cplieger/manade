@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/serving"
+	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -42,6 +43,13 @@ type Facts struct {
 	ListenerDown bool
 	// APIClosed says that nobody can sign in and no key works.
 	APIClosed bool
+	// KeyAway is the code of why nothing opens that is stored sealed, "" while the key file
+	// at KeyPath is the right one.
+	KeyAway, KeyPath string
+	// SignIn is what is wrong with the settings of the sign-in, and Unasked the codes that
+	// nobody could ask for now.
+	SignIn  []health.Condition
+	Unasked []string
 }
 
 // Watch answers the conditions. It is safe for concurrent use.
@@ -111,7 +119,7 @@ func (w *Watch) found(f *Facts) []health.Condition {
 	if !f.behind() { // else it may still be so, and whoever is told must not hear that it is over
 		w.judged = byPool(f)
 	}
-	var unasked []string
+	unasked := slices.Clone(f.Unasked)
 	for _, s := range f.Files {
 		unasked = append(unasked, s.Unasked...)
 	}
@@ -127,7 +135,7 @@ func (w *Watch) unread(f *Facts, err error) []health.Condition {
 		all.add(sqlitestore.CondDamaged, store.File, time.Time{})
 	}
 	asked := slices.Concat(httpserver.ConditionCodes(), backup.ConditionCodes()).Names()
-	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed))
+	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed), health.KeyFileMissing().Name, health.KeyFileForeign().Name)
 	return w.known.Fill(all, slices.DeleteFunc(Codes.Names(), func(code string) bool { return slices.Contains(asked, code) })...)
 }
 
@@ -151,7 +159,7 @@ func (w *Watch) since(all []health.Condition) []health.Condition {
 
 // things are the ids of what the settings name and the keys reach, by what a code is about.
 func (f *Facts) things() map[string][]string {
-	set, out := f.Known.Settings.Settings, map[string][]string{subjectFile: slices.Collect(maps.Keys(f.Files)), subjectSection: f.Known.Settings.Sections}
+	set, out := f.Known.Settings.Settings, map[string][]string{subjectFile: slices.Collect(maps.Keys(f.Files)), subjectSection: slices.Concat(f.Known.Settings.Sections, signin.Sections)}
 	for name := range f.Reach {
 		out[codeDataReach.Subject] = append(out[codeDataReach.Subject], folderID(name))
 	}
@@ -245,7 +253,10 @@ func derive(f *Facts) conditions {
 
 // beside answers what is wrong by what f knows without the store.
 func beside(f *Facts) conditions {
-	cs := conditions(slices.Concat(f.Ports, f.Backups.Conditions))
+	cs := conditions(slices.Concat(f.Ports, f.Backups.Conditions, f.SignIn))
+	if f.KeyAway != "" {
+		cs.add(ConditionCode(f.KeyAway), "", time.Time{}).SetText("path", health.Text(f.KeyPath))
+	}
 	if f.ListenerDown {
 		cs.add(codeHostListenerDown, "", time.Time{})
 	}

@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 	"github.com/cplieger/manade/internal/wire"
@@ -132,12 +133,16 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 			if err := errors.Join(st.Close(), os.Mkdir(share, 0o700), tc.put(dir, share)); err != nil {
 				t.Fatal(err)
 			}
-			if st, err = store.Open(t.Context(), dir, store.Options{Log: slog.New(slog.DiscardHandler)}); err != nil {
+			var saved *copies
+			o := store.Options{Log: slog.New(slog.DiscardHandler)}
+			if o.SignIn, err = signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, o.Log); err != nil {
+				t.Fatal(err)
+			}
+			if st, err = store.Open(t.Context(), dir, o); err != nil {
 				t.Fatal(err)
 			}
 			defer st.Close()
-			saved, err := newCopies(dir, &store.Options{Log: slog.New(slog.DiscardHandler)})
-			if err != nil {
+			if saved, err = newCopies(dir, &o); err != nil {
 				t.Fatal(err)
 			}
 			saved.opened(t.Context(), st, slog.New(slog.DiscardHandler))

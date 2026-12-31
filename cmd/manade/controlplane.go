@@ -14,10 +14,12 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/cplieger/access/accessadmin"
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/memlimit"
 	"github.com/cplieger/go/health/v2"
@@ -30,11 +32,11 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/history"
-	"github.com/cplieger/manade/internal/hostcheck"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -92,9 +94,10 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	}
 	opsCtx, stopOps := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopOps()
+	r := &cpRun{cfg: cfg, metrics: m, health: hc, log: log, level: level}
 	ops, err := httpserver.ListenOps(opsCtx, httpserver.OpsConfig{
 		Metrics: m.Handler(), Healthz: hc.handler(), Readyz: hc.readyz(), Logger: log,
-		Setting: "OPS_LISTEN_ADDR", Addr: cfg.OpsAddr, HostPolicy: hostcheck.New(cfg.AllowedHosts, log).Policy,
+		Setting: "OPS_LISTEN_ADDR", Addr: cfg.OpsAddr, HostPolicy: r.monitoring,
 	})
 	if err != nil {
 		log.Error("controlplane.ops_listener.open_failed", "error", err)
@@ -116,7 +119,8 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 		opsDone <- runOps(opsCtx, ops)
 		stopRun()
 	}()
-	code := servePool(runCtx, &cpRun{cfg: cfg, metrics: m, health: hc, ops: ops.Addr(), tls: tln, log: log, level: level})
+	r.ops, r.tls = ops.Addr(), tln
+	code := servePool(runCtx, r)
 	stopOps()
 	if err := <-opsDone; err != nil {
 		log.Error("controlplane.ops_listener.failed", "error", err)
@@ -174,14 +178,31 @@ type cpRun struct {
 	log *slog.Logger
 	// level is what log writes at least, info until the settings say.
 	level *slog.LevelVar
+	// ports are the API's, once they are open.
+	ports atomic.Pointer[httpserver.Ports]
+}
+
+// monitoring are the names by which a program may call the ops port, a setting of the
+// sign-in. A number and localhost need none.
+func (r *cpRun) monitoring() *httpserver.HostPolicy {
+	if p := r.ports.Load(); p != nil {
+		return p.OpsHosts()
+	}
+	return nil
 }
 
 // servePool holds the store's lock and runs the pool, its host listener,
 // its history and its housekeeping over the open store until ctx ends.
 func servePool(ctx context.Context, r *cpRun) int {
 	folder := filepath.Join(r.cfg.DataDir, store.Folder)
-	o := store.Options{Log: r.log, Build: version, KeyFile: r.cfg.KeyPath}
-	saved, err := newCopies(r.cfg.DataDir, &o)
+	var saved *copies
+	way, err := signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, r.log)
+	if err != nil {
+		r.log.Error("signin.setup.failed", "error", err)
+		return 1
+	}
+	o := store.Options{Log: r.log, Build: version, KeyFile: r.cfg.KeyPath, SignIn: way}
+	saved, err = newCopies(r.cfg.DataDir, &o)
 	if err != nil {
 		r.log.Error("backup.setup.failed", "error", err)
 		return 1
@@ -216,22 +237,24 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 	defer ends.giveUp(ctx, r.log)
 	var secrets *settings.Secrets
 	var parts []lifecycle.Part
+	var keys *keyFile
 	if st != nil {
 		*ends = append(*ends, func(context.Context) error { return st.Close() })
 		if ctx.Err() != nil { // a stop says nothing about the files
 			return 0
 		}
-		keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
-		*ends = append(*ends, func(context.Context) error { closeKeys(keys, r.log); return nil })
-		saved.keys.Store(keys)
-		secrets, parts = secretsOf(keys), append(parts, watched(st))
+		var err error
+		if keys, err = r.keys(ctx, st, saved, ends); err != nil {
+			return 1
+		}
+		secrets, parts = settings.NewSecrets(keys.sealer()), append(parts, watched(st))
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	saved.restartBy(stop, r.log)
 	var ports *apiPorts
 	watch := &status.Watch{Log: r.log, Read: func(context.Context) (*status.Facts, error) {
-		return &status.Facts{Ports: ports.conditions(), Backups: saved.State(time.Now()), APIClosed: !ports.serving()}, why
+		return ports.facts(ctx, st, keys, &status.Facts{Backups: saved.State(time.Now())}), why
 	}}
 	ports, err := openAPI(ctx, r, st, secrets, saved, &api.Options{Status: watch, Started: time.Now()})
 	if err != nil { // the command on the server still helps, and /healthz names it
@@ -246,10 +269,13 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 	if ports.ports != nil {
 		parts = append(parts, lifecycle.Part{Name: "api", Run: ports.run})
 	}
+	if ports.serving() {
+		parts = append(parts, lifecycle.Part{Name: "names", Run: st.SignIn().Follow})
+	}
 	said := []any{"detail", "no job starts until the store is repaired or replaced and the control plane restarts", "folder", folder, "error", why, "ops", r.ops.String(), "help", storecmd.Explain(appName, why)}
 	if aln := r.admin(); aln != nil {
 		*ends = append(*ends, func(context.Context) error { _ = aln.Close(); return nil }) // httpserver.Run has closed it already
-		parts, said = append(parts, r.commands(ports, aln)), append(said, "admin_socket", r.cfg.AdminSocket)
+		parts, said = append(parts, r.commands(st, keys, ports, aln)), append(said, "admin_socket", r.cfg.AdminSocket)
 	}
 	r.log.Error("store.files.open_failed", append(said, ports.where()...)...)
 	r.metrics.Ready(&obs.Sources{Conditions: watch.Now})
@@ -273,10 +299,29 @@ func (r *cpRun) admin() net.Listener {
 }
 
 // commands answers the commands on the server over aln.
-func (r *cpRun) commands(ports *apiPorts, aln net.Listener) lifecycle.Part {
-	adm := httpserver.New(accessadmin.Handler(accessadmin.Config{Program: appName, Accounts: ports.accounts, Logger: r.log}))
+func (r *cpRun) commands(st *store.Store, keys *keyFile, ports *apiPorts, aln net.Listener) lifecycle.Part {
+	c := accessadmin.Config{Program: appName, Accounts: ports.accounts, Logger: r.log}
+	if st != nil {
+		c.SetAddress = func(ctx context.Context, to string) (account.RulesImpact, error) {
+			return st.SignIn().SetAddress(ctx, ports.accounts(), to)
+		}
+		c.NewKey = func(ctx context.Context) (int, error) { return keys.newKey(ctx, st) }
+	}
+	adm := httpserver.New(accessadmin.Handler(c))
 	adm.ConnContext = ownersock.ConnContext
 	return lifecycle.Part{Name: "admin_socket", Last: true, Optional: true, Run: func(ctx context.Context) error { return httpserver.Run(ctx, adm, aln) }}
+}
+
+// keys opens the key file for st, and has ends close it.
+func (r *cpRun) keys(ctx context.Context, st *store.Store, saved *copies, ends *open) (*keyFile, error) {
+	keys, err := openKeys(ctx, r.cfg.KeyPath, st, r.log)
+	if err != nil {
+		return nil, err
+	}
+	*ends = append(*ends, func(context.Context) error { return keys.Close() })
+	saved.keys.Store(keys)
+	r.health.keyAway(keys.away)
+	return keys, nil
 }
 
 // run runs parts until ctx ends, closes what ends names, and answers the code to end with.
@@ -321,10 +366,11 @@ func (o *open) giveUp(ctx context.Context, log *slog.Logger) {
 func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) int {
 	ends := &open{func(context.Context) error { return st.Close() }}
 	defer ends.giveUp(ctx, r.log)
-	keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
-	*ends = append(*ends, func(context.Context) error { closeKeys(keys, r.log); return nil })
-	saved.keys.Store(keys)
-	secrets := secretsOf(keys)
+	keys, err := r.keys(ctx, st, saved, ends)
+	if err != nil {
+		return 1
+	}
+	secrets := settings.NewSecrets(keys.sealer())
 	source, err := newFeed(r, st, secrets)
 	if err != nil {
 		r.log.Error("controlplane.github.failed", "detail", "the way to GitHub could not be built", "error", err)
@@ -364,9 +410,9 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	})
 	var ports *apiPorts
 	watch := &status.Watch{Log: r.log, Read: func(ctx context.Context) (*status.Facts, error) {
-		return factsNow(ctx, st, &status.Facts{
-			Ports: ports.conditions(), Backups: saved.State(time.Now()), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving(), APIClosed: !ports.serving(),
-		})
+		return factsNow(ctx, st, ports.facts(ctx, st, keys, &status.Facts{
+			Backups: saved.State(time.Now()), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving(),
+		}))
 	}}
 	ports, err = openAPI(ctx, r, st, secrets, saved, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Started: time.Now()})
 	if err != nil {
@@ -395,10 +441,13 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		}})
 	}
 	if aln != nil {
-		parts = append(parts, r.commands(ports, aln))
+		parts = append(parts, r.commands(st, keys, ports, aln))
 	}
 	if ports.ports != nil {
 		parts = append(parts, lifecycle.Part{Name: "api", Run: ports.run})
+	}
+	if ports.serving() {
+		parts = append(parts, lifecycle.Part{Name: "names", Run: st.SignIn().Follow})
 	}
 	source.apply = reg.Apply
 	defer source.follow(ctx)()

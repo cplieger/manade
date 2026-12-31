@@ -138,7 +138,7 @@ func (a *app) start(t *testing.T) {
 		t.Fatal(err)
 	}
 	secrets := settings.NewSecrets(a.keys.Sealer())
-	if a.people, err = signin.Open(t.Context(), &signin.Options{DB: db, Secrets: secrets, Log: log}); err != nil {
+	if a.people, err = signin.Open(t.Context(), &signin.Options{DB: db, Settings: a.store.SignIn(), Secrets: secrets, Log: log}); err != nil {
 		t.Fatal(err)
 	}
 	if a.github == nil {

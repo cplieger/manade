@@ -6,9 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net/http"
 	"net/netip"
-	"strings"
 	"time"
 
 	"github.com/cplieger/access"
@@ -48,12 +46,12 @@ func Rights() []account.Right {
 
 // Options is what Open needs.
 type Options struct {
-	// DB is the file of the people, with Part beside access's own.
-	DB      *sqlitestore.DB
+	// DB is the file of the people, with Part and that of Settings beside access's own.
+	DB       *sqlitestore.DB
+	Settings *Settings
+	// Secrets hold no key while the key file is away. Who has an authenticator app needs a
+	// passkey then, and nobody sets one up.
 	Secrets *settings.Secrets
-	// Older reports that something older lies beside this manade, such as backups, which
-	// whoever sets it up could bring back. Nil is nothing.
-	Older func(context.Context) bool
 	// Log is nil for slog.Default().
 	Log *slog.Logger
 }
@@ -62,44 +60,51 @@ type Options struct {
 type Service struct {
 	*account.Service
 	limiter *ratelimit.Limiter
+	// unfollow ends that the service goes by the settings.
+	unfollow func()
 }
 
 // Open answers the people of o.DB. Close ends it.
-func Open(ctx context.Context, o *Options) (*Service, error) {
+func Open(ctx context.Context, o *Options) (_ *Service, err error) {
 	keys, err := keysOf(ctx, o.DB, o.Secrets)
 	if err != nil {
 		return nil, err
 	}
-	codes, err1 := access.NewSealer(keys.codes)
-	hasher, err2 := access.NewHasher(access.HasherConfig{})
+	s := &Service{}
+	o.Settings.db.Store(o.DB)
+	if s.unfollow, err = o.Settings.set.Open(ctx, o.DB); err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			s.unfollow()
+		}
+	}()
+	hasher, err1 := access.NewHasher(access.HasherConfig{})
 	people := accessdb.New(o.DB)
-	authn, err3 := access.New(account.AuthStore(people), access.Config{
-		Cookie: access.CookieConfig{Name: "manade_session"}, ActivityThrottle: time.Minute, Logger: o.Log,
+	authn, err2 := access.New(account.AuthStore(people), access.Config{
+		Cookie: access.CookieConfig{Name: "manade_session"}, TimeoutSource: o.Settings.set.Timeouts, ActivityThrottle: time.Minute, Logger: o.Log,
 	})
-	if e := errors.Join(err1, err2, err3); e != nil {
-		return nil, e
+	if err = errors.Join(err1, err2); err != nil {
+		return nil, err
 	}
 	// Close ends what these two started, and not the end of ctx.
 	ctx = context.WithoutCancel(ctx)
 	limits := ratelimit.DefaultConfig()
 	limits.Logger = o.Log
-	limiter, err := ratelimit.New(ctx, limits)
-	if err != nil {
+	if s.limiter, err = ratelimit.New(ctx, limits); err != nil {
 		return nil, err
 	}
-	rules := account.Rules{
-		SetupTokenRequired: codeNeeded(o.Older), KeyPrefix: "manade_",
-		RequireSecondFactor: true, MaxSessionsPerUser: 50, ForbiddenWords: []string{"manade"},
-	}
-	s, err := account.New(ctx, account.Config{
-		Store: people, Policy: account.SingleOwnerPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: limiter,
-		Rules: func(context.Context, account.Tx) (account.Rules, error) { return rules, nil }, TOTP: account.TOTPConfig{Sealer: codes, Issuer: "manade"},
+	s.Service, err = account.New(ctx, account.Config{
+		Store: people, Policy: account.SingleOwnerPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: s.limiter,
+		Rules: o.Settings.set.Rules, FirstOwner: o.Settings.set.FirstOwner(),
+		TOTP:   account.TOTPConfig{Sealer: keys.codes, Away: keys.codes == nil, Issuer: appName},
 		Rights: Rights(), FailureKey: keys.failures, Logger: o.Log,
 	})
 	if err != nil {
-		return nil, errors.Join(err, limiter.Shutdown(ctx))
+		return nil, errors.Join(err, s.limiter.Shutdown(ctx))
 	}
-	return &Service{Service: s, limiter: limiter}, nil
+	return s, nil
 }
 
 // codeNeeded reports that whoever sets manade up from c has to give the code a command
@@ -116,15 +121,6 @@ func codeNeeded(older func(context.Context) bool) func(context.Context, account.
 
 // Close ends what Open started.
 func (s *Service) Close(ctx context.Context) error {
+	s.unfollow()
 	return errors.Join(s.Shutdown(ctx), s.limiter.Shutdown(ctx))
-}
-
-// Audit writes down who was refused. A sign-in that waits for its second step is not.
-func Audit(log *slog.Logger) func(*http.Request, access.AuditEvent) {
-	return func(r *http.Request, e access.AuditEvent) {
-		if e.Success || strings.HasSuffix(e.Kind, ".pending") {
-			return
-		}
-		log.WarnContext(r.Context(), "signin.request.refused", "event", e.Kind, "reason", e.Reason, "client", e.IP, "user_id", e.UserID, "key_id", e.KeyID)
-	}
 }

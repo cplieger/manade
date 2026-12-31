@@ -10,6 +10,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
+	"github.com/cplieger/go/storewire/reachapi"
 )
 
 // The host channel's codes.
@@ -184,7 +185,7 @@ var own = map[errcode.Code]httpwire.Spec{
 var Catalog = build()
 
 func build() *httpwire.Catalog {
-	c, err := httpwire.NewCatalog(httpwire.PlainSpecs(sse.CodeSpecs()), accesswire.Specs(), accesswire.RouteSpecs(), rules(), own)
+	c, err := httpwire.NewCatalog(httpwire.PlainSpecs(sse.CodeSpecs()), accesswire.Specs(), accesswire.RouteSpecs(), reachapi.Specs(), rules(), own)
 	if err != nil {
 		panic(err)
 	}

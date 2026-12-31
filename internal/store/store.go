@@ -44,6 +44,17 @@ type Options struct {
 	// KeyFile is what a first start makes after the store, so without one it says that a
 	// store is lost.
 	KeyFile string
+	// SignIn are the settings of the sign-in, whose part the file of the people has. Nil is
+	// for new ones, which Store.SignIn answers.
+	SignIn *signin.Settings
+}
+
+// complete fills in what a caller has left out.
+func (o *Options) complete() (err error) {
+	if o.SignIn == nil {
+		o.SignIn, err = signin.NewSettings(nil, o.Log)
+	}
+	return err
 }
 
 // Store is the open database.
@@ -60,6 +71,7 @@ type Store struct {
 	people   *sqlitestore.DB
 	noPeople error
 	settings *settings.Sections
+	signIn   *signin.Settings
 }
 
 // Open opens the store under dataDir. It makes a new one only where nothing of one is
@@ -68,7 +80,7 @@ type Store struct {
 // file alone does not open there is a Store all the same, and Fault or People says why.
 func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	sections, err := settings.NewSections()
-	if err != nil {
+	if err = errors.Join(err, o.complete()); err != nil {
 		return nil, err
 	}
 	c := configOf(dataDir, &o, sections)
@@ -83,7 +95,7 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{set: set, settings: sections, dir: dataDir}
+	s := &Store{set: set, settings: sections, signIn: o.SignIn, dir: dataDir}
 	if s.db, err = set.DB(File); err != nil {
 		s.fault = fault{err}
 	}
@@ -105,7 +117,7 @@ func configOf(dataDir string, o *Options, sections *settings.Sections) sqlitesto
 	return sqlitestore.Config{
 		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: cmp.Or(o.Log, slog.Default()), Signs: signs(o.KeyFile),
 		Files: []sqlitestore.File{
-			{Name: accountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part}},
+			{Name: accountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part, o.SignIn.Part()}},
 			{Name: File, Parts: []sqlitestore.Part{sections.Part(), settingsapi.Part(), part}},
 		},
 	}
@@ -150,6 +162,9 @@ func (s *Store) DB() *sqlitestore.DB { return s.db }
 
 // Sections answers the settings as the file holds them.
 func (s *Store) Sections() *settings.Sections { return s.settings }
+
+// SignIn answers the settings of the sign-in.
+func (s *Store) SignIn() *signin.Settings { return s.signIn }
 
 // PeopleStopped is Stopped of the file of who may use manade.
 func (s *Store) PeopleStopped() <-chan struct{} {
