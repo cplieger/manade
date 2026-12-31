@@ -91,6 +91,26 @@ func (c *caller) remove(t *testing.T, path, tag string) {
 	}
 }
 
+// remembers looks up that each of hosts has been ready, and the checks of its last test.
+func (c *caller) remembers(t *testing.T, hosts ...string) {
+	t.Helper()
+	for _, name := range hosts {
+		at := "/api/hosts/" + name
+		if all := read[wire.Rows[wire.HostEvent]](t, c.call(t, http.MethodGet, at+"/events?kind=state", nil), http.StatusOK).Items; !slices.ContainsFunc(all, func(e wire.HostEvent) bool { return e.Is == "ready" }) {
+			t.Errorf("what happened to %s is %+v, want that it was ready", name, all)
+		}
+		tests := read[httpwire.List[wire.HostTest]](t, c.call(t, http.MethodGet, at+"/tests", nil), http.StatusOK).Items
+		if len(tests) == 0 || !tests[0].Passed {
+			t.Errorf("the tests of %s are %+v, want the last one passed", name, tests)
+			continue
+		}
+		one := read[wire.HostTestView](t, c.call(t, http.MethodGet, at+"/tests/"+strconv.FormatInt(int64(tests[0].ID), 10), nil), http.StatusOK)
+		if len(one.Made) == 0 || len(one.Made) != int(one.Checks) {
+			t.Errorf("the last test of %s has %d checks and names %d", name, one.Checks, len(one.Made))
+		}
+	}
+}
+
 func quoted(tag string) string { return `"` + tag + `"` }
 
 // Three real jobs of a private repository, a person's or an organization's, wait at GitHub, "closed" and "open" in the
@@ -180,6 +200,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 		t.Errorf("the job was kept from %q, want the package server it tried among them", names)
 	}
 	me.counts(t, "closed", "open")
+	me.remembers(t, "closed", "open")
 	if s := read[wire.StatusView](t, me.call(t, http.MethodGet, "/api/status", nil), http.StatusOK); len(s.Conditions.Conditions) > 0 {
 		t.Errorf("after the jobs %+v is wrong, want nothing", s.Conditions)
 	}
