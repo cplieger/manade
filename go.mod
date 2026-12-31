@@ -33,7 +33,7 @@ require (
 	github.com/cplieger/go/keyenc v1.4.0-dev.4 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.4 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.29 // indirect
-	github.com/cplieger/go/textfold v1.0.0-dev.1 // indirect
+	github.com/cplieger/go/textfold v1.0.0-dev.2 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
