@@ -287,8 +287,8 @@ func (s *Store) Probes(ctx context.Context, host string, from *Place, backward b
 	const probed = ` from probes where host = ?1`
 	err = s.read(ctx, func(t tx) error {
 		out, err = newest(t, scanProbe, (*Probe).Place, from, backward, limit, []any{host}, queries{
-			after:  `select id, ended_at, host, instance, proven, unproven, code, failure, checks, dropped` + probed + ` and (?2 is null or (ended_at, id) < (?2, ?3)) order by ended_at desc, id desc limit ?4`,
-			before: `select id, ended_at, host, instance, proven, unproven, code, failure, checks, dropped` + probed + ` and (ended_at, id) > (?2, ?3) order by ended_at, id limit ?4`,
+			after:  `select id, ended_at, host, instance, proven, unproven, code, failure, json_array_length(checks), dropped` + probed + ` and (?2 is null or (ended_at, id) < (?2, ?3)) order by ended_at desc, id desc limit ?4`,
+			before: `select id, ended_at, host, instance, proven, unproven, code, failure, json_array_length(checks), dropped` + probed + ` and (ended_at, id) > (?2, ?3) order by ended_at, id limit ?4`,
 			newer:  `select count(*)` + probed + ` and (ended_at, id) > (?2, ?3)`,
 			all:    `select count(*)` + probed,
 		})
@@ -299,12 +299,27 @@ func (s *Store) Probes(ctx context.Context, host string, from *Place, backward b
 
 func scanProbe(rows *sql.Rows) (p Probe, err error) {
 	var at sql.NullInt64
-	var checks string
-	if err := rows.Scan(&p.ID, &at, &p.Host, &p.Instance, &p.Proven, &p.Unproven, &p.Code, &p.Failure, &checks, &p.Dropped); err != nil {
-		return p, err
-	}
+	err = rows.Scan(&p.ID, &at, &p.Host, &p.Instance, &p.Proven, &p.Unproven, &p.Code, &p.Failure, &p.Made, &p.Dropped)
 	p.At = timeOf(at)
-	return p, json.Unmarshal([]byte(checks), &p.Checks)
+	return p, err
+}
+
+// Probe answers the probe id of host with its checks.
+func (s *Store) Probe(ctx context.Context, host string, id int64) (p Probe, found bool, err error) {
+	err = s.read(ctx, func(t tx) error {
+		p, found, err = sqlitestore.One(t.ctx, t, func(rows *sql.Rows) (p Probe, err error) {
+			var at sql.NullInt64
+			var checks string
+			err = rows.Scan(&p.ID, &at, &p.Host, &p.Instance, &p.Proven, &p.Unproven, &p.Code, &p.Failure, &checks, &p.Dropped)
+			if err == nil {
+				err = json.Unmarshal([]byte(checks), &p.Checks)
+			}
+			p.At, p.Made = timeOf(at), len(p.Checks)
+			return p, err
+		}, `select id, ended_at, host, instance, proven, unproven, code, failure, checks, dropped from probes where host = ? and id = ?`, host, id)
+		return err
+	})
+	return p, found, err
 }
 
 // queries read one list: what comes after a place, what before it, how many are newer

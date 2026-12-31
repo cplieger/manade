@@ -119,6 +119,7 @@ Version\: `1.0`
   - [`PUT /api/hosts/{name}` hosts.save](#put-apihostsname-hostssave) - Save a machine's settings
   - [`POST /api/hosts/{name}/test` hosts.test](#post-apihostsnametest-hoststest) - Test what a machine's jobs can reach
   - [`GET /api/hosts/{name}/tests` hosts.tests](#get-apihostsnametests-hoststests) - List a machine's tests
+  - [`GET /api/hosts/{name}/tests/{id}` hosts.tests.get](#get-apihostsnametestsid-hoststestsget) - Read a test of a machine
 - [Area `jobs`](#area-jobs)
   - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel) - End a job
   - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget) - Read a job that runs or waits
@@ -295,6 +296,7 @@ Version\: `1.0`
   - [Shape `HostState`](#shape-hoststate)
   - [Shape `HostTest`](#shape-hosttest)
   - [Shape `HostTestCheck`](#shape-hosttestcheck)
+  - [Shape `HostTestView`](#shape-hosttestview)
   - [Shape `HostView`](#shape-hostview)
   - [Shape `HostWait`](#shape-hostwait)
   - [Shape `HostWaitReason`](#shape-hostwaitreason)
@@ -5308,7 +5310,7 @@ Errors of hosts.test
 
 List a machine's tests
 
-Answers the tests of what a machine's jobs can reach, newest first, each with its checks. manade keeps them for 30 days.
+Answers the tests of what a machine's jobs can reach, newest first, and why one did not pass. hosts.tests.get has the checks of one. manade keeps them for 30 days.
 
 Access\: an API key with scope `view`
 
@@ -5342,6 +5344,45 @@ Errors of hosts.tests
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/hosts/{name}/tests/{id}` hosts.tests.get
+
+Read a test of a machine
+
+Answers one test with its checks\: what a job tried to reach, and what came of it.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.tests.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of hosts.tests.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`HostTestView`](#shape-hosttestview) |
+
+Errors of hosts.tests.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`host_test_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `jobs`
@@ -7720,6 +7761,7 @@ Every error code
 | `host_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give this host another name, or take away the host that has the name. |
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
 | `host_not_up` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Try again once the machine is connected and has its settings. |
+| `host_test_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the tests of the machine, and name one of them. They go after 30 days. |
 | `host_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Name one of the machines that there are, or add this one first. |
 | `http11_required` | 426 | yes | yes | | [the error envelope](#the-error-envelope) | Retry over HTTP/1.1 or HTTP/2. |
 | `idempotency_key_unsupported` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
@@ -9285,10 +9327,9 @@ Members of HostTest
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `checks` | array of [`HostTestCheck`](#shape-hosttestcheck) or null | yes | |
+| `checks` | integer | yes | `-2147483648` to `2147483647` |
 | `ended_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `id` | integer | yes | `1` to `9007199254740991` |
-| `left_out` | integer | yes | `-2147483648` to `2147483647` |
 | `passed` | boolean | yes | |
 | `reason` | string | no | |
 | `said` | string | no | |
@@ -9309,6 +9350,22 @@ Members of HostTestCheck
 | `reason` | string | yes | |
 | `required` | boolean | yes | |
 | `target` | string | yes | |
+
+### Shape `HostTestView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostTestView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `checks` | integer | yes | `-2147483648` to `2147483647` |
+| `ended_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `made` | array of [`HostTestCheck`](#shape-hosttestcheck) or null | yes | |
+| `passed` | boolean | yes | |
+| `reason` | string | no | |
+| `said` | string | no | |
 
 ### Shape `HostView`
 

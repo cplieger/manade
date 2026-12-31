@@ -107,15 +107,18 @@ func journalSettings(t tx, by *Actor, at string, after *settings.State, changed 
 	})
 }
 
-// follow takes the key and the join code of each host that is no more, gives each entry
-// that is new or changed a tag, and works out whom the pool serves.
+// follow takes the key, the join code and the past of each host that is no more, gives each
+// entry that is new or changed a tag, and works out whom the pool serves.
 func (s *Store) follow(t tx, after *config.Settings, changed []string) error {
 	for _, path := range changed {
 		name, _, _ := strings.Cut(strings.TrimPrefix(path, "hosts["), "]")
 		if _, stays := after.Hosts[name]; stays || !strings.HasPrefix(path, "hosts[") {
 			continue
 		}
-		if err := errors.Join(t.exec(`delete from hosts where name = ?`, name), t.exec(`delete from joins where host = ?`, name), t.exec(`delete from host_seen where host = ?`, name)); err != nil {
+		if err := errors.Join(
+			t.exec(`delete from hosts where name = ?`, name), t.exec(`delete from joins where host = ?`, name), t.exec(`delete from host_seen where host = ?`, name),
+			t.exec(`delete from host_events where host = ?`, name), t.exec(`delete from probes where host = ?`, name),
+		); err != nil {
 			return err
 		}
 	}

@@ -548,7 +548,7 @@ func (cs *conditions) places(snap *pool.Snapshot) {
 		if !sc.Serving && !sc.Pending && !slices.Contains([]string{pool.DetailPoolStopping, pool.DetailNotConnected, pool.DetailUnconfirmed, pool.DetailNameTaken}, sc.Detail) {
 			f := cs.add(codePlaceNotServed, placeID(sc.Scope), time.Time{})
 			f.SetText(factReason, health.Text(sc.Detail))
-			if sc.HeldBy != "" {
+			if sc.Detail == pool.DetailHeldByOtherPool && sc.HeldBy != "" {
 				f.SetText(factHeldBy, health.Text(sc.HeldBy))
 			}
 		}

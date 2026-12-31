@@ -227,13 +227,24 @@ type HostTest struct {
 	EndedAt time.Time `json:"ended_at"`
 	// Reason is the code of why it did not pass, one of the reasons of host_test_failed, and
 	// Said the same in words.
-	Reason string          `json:"reason,omitempty"`
-	Said   string          `json:"said,omitempty"`
-	Checks []HostTestCheck `json:"checks"`
-	ID     RunID           `json:"id"`
-	// LeftOut is how many checks more there were than are kept.
-	LeftOut int32 `json:"left_out"`
-	Passed  bool  `json:"passed"`
+	Reason string `json:"reason,omitempty"`
+	Said   string `json:"said,omitempty"`
+	ID     RunID  `json:"id"`
+	// Checks is how many there were.
+	Checks int32 `json:"checks"`
+	Passed bool  `json:"passed"`
+}
+
+// HostTestParams names a test of a machine in a path.
+type HostTestParams struct {
+	Name HostName `json:"name"`
+	ID   RunID    `json:"id"`
+}
+
+// HostTestView is a test with its checks, at most 256 of them.
+type HostTestView struct {
+	HostTest
+	Made []HostTestCheck `json:"made"`
 }
 
 // HostTestCheck is one check of a test. Reason says what happened instead where it did not

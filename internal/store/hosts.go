@@ -53,7 +53,8 @@ type HostEvent struct {
 
 // Probe is one completed proof of a host: At is when it ended, Code and
 // Failure the verdict's reason as a code and in words, empty when it passed,
-// and Dropped the checks past the ones kept.
+// and Dropped the checks past the ones kept. A list has Made, the number of its checks,
+// in place of them.
 type Probe struct {
 	At       time.Time
 	ID       int64
@@ -63,6 +64,7 @@ type Probe struct {
 	Code     string
 	Failure  string
 	Checks   []ProbeCheck
+	Made     int
 	Dropped  int
 	Proven   bool
 }

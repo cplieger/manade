@@ -51,7 +51,12 @@ func probes(t *testing.T, st *store.Store, host string) []store.Probe {
 		t.Fatal(err)
 	}
 	for i := range got.Rows {
-		got.Rows[i].ID = 0
+		p, _, err := st.Probe(t.Context(), host, got.Rows[i].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.ID, p.Made = 0, 0
+		got.Rows[i] = p
 	}
 	return got.Rows
 }

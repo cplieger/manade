@@ -67,8 +67,12 @@ func TestWhatAMachineDid(t *testing.T) {
 	if got, err := s.Probes(t.Context(), "nas", new(tests.Rows[0].Place()), false, 1); err != nil || got.Before != 1 || len(got.Rows) != 1 || got.Rows[0].ID != tests.Rows[1].ID {
 		t.Errorf("the page after the newest test is %+v, %v", got, err)
 	}
-	if tests.Rows[1].ID = 0; !reflect.DeepEqual(tests.Rows[1], probe) {
-		t.Errorf("a test is %+v, want %+v", tests.Rows[1], probe)
+	one, found, err := s.Probe(t.Context(), "nas", tests.Rows[1].ID)
+	if one.ID = 0; err != nil || !found || tests.Rows[1].Made != 1 || !reflect.DeepEqual(one.Checks, probe.Checks) || one.Instance != "i" || !one.Proven {
+		t.Errorf("a test is %+v, %v, %v; want %+v", one, found, err, probe)
+	}
+	if _, found, err := s.Probe(t.Context(), "nas2", tests.Rows[1].ID); found || err != nil {
+		t.Errorf("another machine has the test too: %v, %v", found, err)
 	}
 	history(t, s, func(h *HistoryTx) error {
 		if got, found, err := h.HostSeen("nas"); err != nil || !found || !reflect.DeepEqual(got, seen) {

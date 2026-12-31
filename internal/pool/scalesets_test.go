@@ -36,10 +36,10 @@ func TestAHeldScopeNamesItsHolder(t *testing.T) {
 	r.reg.Held(r.small().ss, true, "other-pool")
 	r.listed(app, "small", 1)
 	snap = r.reg.Snapshot()
-	if got := scopeStatus(t, &snap, app); got.Serving || got.Detail != detailHeldByOtherPool || got.HeldBy != "other-pool" {
+	if got := scopeStatus(t, &snap, app); got.Serving || got.Detail != DetailHeldByOtherPool || got.HeldBy != "other-pool" {
 		t.Errorf("scope %+v, want not served, held by other-pool", got)
 	}
-	if w := waitingRun(t, &snap, 1); w.Reason != jobScopeNotServed || w.Detail != detailHeldByOtherPool || w.HeldBy != "other-pool" {
+	if w := waitingRun(t, &snap, 1); w.Reason != jobScopeNotServed || w.Detail != DetailHeldByOtherPool || w.HeldBy != "other-pool" {
 		t.Errorf("job %+v, want scope_not_served (held_by_other_pool) naming other-pool", w)
 	}
 	r.reg.Held(r.small().ss, false, "")
