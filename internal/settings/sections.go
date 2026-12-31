@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
@@ -51,7 +52,7 @@ func NewSections() (*Sections, error) {
 		Backups:      backupapi.Section(),
 	}
 	var err error
-	s.All, err = settings.New("manade", nil, s.General, s.Pool, s.Hosts, s.Profiles, s.Repositories, s.Accounts, s.History, s.Installation, s.Log, s.Backups)
+	s.All, err = settings.New("manade", nil, httpwire.FieldsRefused, s.General, s.Pool, s.Hosts, s.Profiles, s.Repositories, s.Accounts, s.History, s.Installation, s.Log, s.Backups)
 	return s, err
 }
 
@@ -61,9 +62,13 @@ func (s *Sections) Part() sqlitestore.Part { return s.All.Part() }
 // State are the settings at one moment.
 type State struct {
 	Settings *config.Settings
-	// Lost is what this version could not read of them: a field of another type,
-	// which has its default now.
-	Lost []config.Finding
+	// Lost is what this version does not take of them: a field that it cannot read, which
+	// has its default now, or a value outside a limit that an update has moved. Invalid says
+	// so for each section.
+	Lost    []config.Finding
+	Invalid []health.Condition
+	// Sections are the names of all of them.
+	Sections []string
 	// Revision is 1 before the first save and grows with each.
 	Revision uint64
 	// Unconfirmed says that somebody has to confirm the settings, as after a restore, and
@@ -74,7 +79,7 @@ type State struct {
 
 // Read answers the settings of q.
 func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, error) {
-	st := &State{Settings: &config.Settings{}, Revision: 1}
+	st := &State{Settings: &config.Settings{}, Sections: s.All.Names(), Revision: 1}
 	for _, one := range []func() error{
 		func() error { return read(ctx, q, s.General, &st.Settings.General, st) },
 		func() error { return read(ctx, q, s.Pool, &st.Settings.Pool, st) },
@@ -97,6 +102,9 @@ func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, err
 	if len(newest) > 0 {
 		st.Revision += uint64(newest[0].ID) //nolint:gosec // G115: SQLite counts it from 1
 	}
+	if st.Invalid, err = s.All.Conditions(ctx, q); err != nil {
+		return nil, err
+	}
 	if st.Unconfirmed, err = settingsapi.Conditions(ctx, q); err != nil {
 		return nil, err
 	}
@@ -117,13 +125,13 @@ func (s *Sections) readHistory(ctx context.Context, q sqlitestore.Queryer, st *S
 }
 
 func read[T any](ctx context.Context, q sqlitestore.Queryer, sec *settings.Section[T], into *T, st *State) error {
-	got, err := sec.Get(ctx, q)
+	got, err := sec.Stored(ctx, q)
 	if err != nil {
 		return err
 	}
 	*into = got.Value
 	for _, f := range got.Invalid {
-		if f.Path == "body" && reflect.TypeFor[T]().Kind() == reflect.Map {
+		if f.Path == "body" && slices.Contains(got.Unread, f.Path) && reflect.TypeFor[T]().Kind() == reflect.Map {
 			*into = *new(T) // nobody chose the usual host or profile
 		}
 		st.Lost = append(st.Lost, config.Unread(settings.Join(sec.Name, f.Path), f.Code))
@@ -185,7 +193,7 @@ func put[T any](w *writing, sec *settings.Section[T], was, now *T) {
 	if w.err != nil || sec.Name != w.whole && reflect.DeepEqual(was, now) {
 		return
 	}
-	at, err := sec.Get(w.ctx, w.tx)
+	at, err := sec.Stored(w.ctx, w.tx)
 	if err == nil {
 		at, err = sec.Set(w.ctx, w.tx, w.who, settings.Input[T]{Tag: at.Tag, Value: *now})
 	}

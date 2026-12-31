@@ -37,7 +37,7 @@ func well() *Facts {
 	return &Facts{
 		Known: &store.Overview{
 			Pins: map[string]store.Pin{"nas": {}}, Joins: map[string]time.Time{},
-			Settings: &settings.State{Settings: set}, Credentials: []store.Credential{{Key: "home"}},
+			Settings: &settings.State{Settings: set, Sections: []string{"hosts", "profiles"}}, Credentials: []store.Credential{{Key: "home"}},
 			Accounts: []store.Account{{Credential: "home", ID: 5, Name: "alice"}},
 			Serves:   []serving.Row{{Profile: "small", Account: 5, Repository: 12}},
 		},
@@ -72,6 +72,11 @@ func TestWhatIsWrong(t *testing.T) {
 	off := func(f *Facts) {
 		h := host(f)
 		h.State, h.Status, h.Serving = pool.HostState(pool.HostDisconnected), nil, false
+	}
+	invalid := func(section string) []health.Condition {
+		c := health.Condition{Code: "settings_invalid", ID: section, Level: health.LevelProblem, Since: at}
+		c.Facts.SetNumber("fields_count", 1)
+		return []health.Condition{c}
 	}
 	const noneReady = " profile_not_ready:small:no_host_ready"
 	beside := func(f *Facts, reason hostapi.Reason) { // a second machine that has it for the kind
@@ -211,11 +216,11 @@ func TestWhatIsWrong(t *testing.T) {
 			host(f).Status.Link = hostapi.LinkStatus{CertificateNotAfter: at, RenewalFailure: &hostapi.LinkFailure{At: at}}
 		}, "host_certificate_not_renewed:nas:2026-12-29T04:00:00Z"},
 		"a machine's lost setting": {func(f *Facts) {
-			f.Known.Settings.Lost = []config.Finding{config.Unread("hosts[nas].network.dns", "unread")}
-		}, "host_stopped:nas:1 settings_unreadable::1"},
+			f.Known.Settings.Lost, f.Known.Settings.Invalid = []config.Finding{config.Unread("hosts[nas].network.dns", "unread")}, invalid("hosts")
+		}, "host_stopped:nas:1 settings_invalid:hosts:1"},
 		"a kind's lost setting": {func(f *Facts) {
-			f.Known.Settings.Lost = []config.Finding{config.Unread("profiles[small].image", "unread")}
-		}, "profile_stopped:small:1 settings_unreadable::1"},
+			f.Known.Settings.Lost, f.Known.Settings.Invalid = []config.Finding{config.Unread("profiles[small].image", "unread")}, invalid("profiles")
+		}, "profile_stopped:small:1 settings_invalid:profiles:1"},
 		"a kind whose image comes": {func(f *Facts) {
 			host(f).Status.Profiles = []hostapi.ProfileStatus{{Name: "small", Reason: hostapi.ReasonPulling}}
 		}, "profile_not_ready:small:pulling"},

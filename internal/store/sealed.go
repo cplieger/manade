@@ -3,26 +3,15 @@ package store
 import (
 	"context"
 
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/manade/internal/signin"
 )
 
-// HoldsSealedValue reports whether the store holds a value sealed under the
-// key file: the pool CA's key, a key for GitHub or that of the sign-in. A new key file may be made only beside a
-// store that holds none, since a new key leaves every sealed value
-// unreadable.
-func (s *Store) HoldsSealedValue(ctx context.Context) (holds bool, err error) {
-	err = s.read(ctx, func(t tx) error {
-		_, holds, err = sqlitestore.One(t.ctx, t, one, `select 1 from ca where coalesce(sealed_key, '') <> ''
-			union all select 1 from connections where coalesce(sealed_text, '') <> '' limit 1`)
-		return err
-	})
-	if err != nil || holds {
-		return holds, err
-	}
-	if s.people == nil {
-		return true, s.noPeople
-	}
-	key, err := signin.SealedKey(ctx, s.people)
-	return key != "", err
+// CheckKey says how the key of k fits what the store has sealed. A new key file may be made
+// only beside a store that holds nothing sealed, since a new key leaves all of it unreadable.
+func (s *Store) CheckKey(ctx context.Context, k *sealed.Sealer) (sqlitestore.Key, error) {
+	return s.set.CheckKey(ctx, k)
 }
+
+// NewKey notes the key of k as the store's own.
+func (s *Store) NewKey(ctx context.Context, k *sealed.Sealer) error { return s.set.NewKey(ctx, k) }
