@@ -15,3 +15,9 @@ func (s *Store) CheckKey(ctx context.Context, k *sealed.Sealer) (sqlitestore.Key
 
 // NewKey notes the key of k as the store's own.
 func (s *Store) NewKey(ctx context.Context, k *sealed.Sealer) error { return s.set.NewKey(ctx, k) }
+
+// GiveUpCA takes away the pool CA, whose key no longer opens. The next start makes another
+// one, and each machine on another computer needs a new join code.
+func (s *Store) GiveUpCA(ctx context.Context) error {
+	return s.save(ctx, func(t tx) error { return t.exec(`delete from ca`) })
+}

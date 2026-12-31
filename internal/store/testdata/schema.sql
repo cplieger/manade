@@ -25,7 +25,8 @@ CREATE TABLE connections(
 	problem text not null
 ) strict, without rowid;
 CREATE TABLE early_exits(
-	runner text not null primary key,
+	id integer primary key autoincrement,
+	runner text not null unique,
 	host text not null,
 	exited_at integer not null,
 	reason text not null,

@@ -24,6 +24,7 @@ func TestWhatASaveGivesAProfilesJobs(t *testing.T) {
 		"a range let go":      {func(h *Host, _ *Profile) { h.Egress.Block6 = nil }, []string{"hosts[h].network.egress"}},
 		"less network":        {func(h *Host, _ *Profile) { h.Egress = Egress{} }, nil},
 		"a capability":        {func(_ *Host, p *Profile) { p.Capabilities = []string{"KILL", "CHOWN"} }, []string{"profiles[p].container.capabilities"}},
+		"Docker's own":        {func(_ *Host, p *Profile) { p.Capabilities = []string{"docker-default"} }, []string{"profiles[p].container.capabilities"}},
 		"one capability less": {func(_ *Host, p *Profile) { p.Capabilities = nil }, nil},
 		"root":                {func(_ *Host, p *Profile) { p.AllowRoot = true }, []string{"profiles[p].container.allow_root"}},
 		"escalation":          {func(_ *Host, p *Profile) { p.AllowPrivilegeEscalation = true }, []string{"profiles[p].container.allow_privilege_escalation"}},

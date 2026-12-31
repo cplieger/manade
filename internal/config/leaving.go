@@ -95,7 +95,7 @@ type right struct {
 func (c *Container) rights(b *Container) []right {
 	return []right{
 		{"allow_privilege_escalation", c.AllowPrivilegeEscalation && !b.AllowPrivilegeEscalation},
-		{"capabilities", !subset(c.Capabilities, b.Capabilities)},
+		{"capabilities", !subset(c.Held(), b.Held())},
 		{"allow_root", c.AllowRoot && !b.AllowRoot},
 		{"docker_socket", c.DockerSocket && !b.DockerSocket},
 		{"privileged", c.Privileged && !b.Privileged},

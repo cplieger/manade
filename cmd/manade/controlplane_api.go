@@ -4,21 +4,24 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"time"
 
+	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/errcode"
-	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	dbsettings "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/sqlitestore/storecmd"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -48,7 +51,13 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 	p := &apiPorts{}
 	names, err := p.api(ctx, r, st, secrets, saved, on)
 	if err == nil {
-		p.ports, err = httpserver.OpenPorts(ctx, &httpserver.PortsConfig{Name: appName, DataDir: r.cfg.DataDir, Addrs: httpserver.PortAddrs{HTTPS: r.cfg.Addr, Plain: r.cfg.PlainAddr}, Logger: r.log})
+		c := &httpserver.PortsConfig{Name: appName, DataDir: r.cfg.DataDir, Addrs: httpserver.PortAddrs{HTTPS: r.cfg.Addr, Plain: r.cfg.PlainAddr}, Logger: r.log}
+		if st == nil {
+			p.ports, err = httpserver.OpenPorts(ctx, c)
+		} else {
+			p.ports, err = st.SignIn().Reach.OpenPorts(ctx, c)
+		}
+		r.ports.Store(p.ports)
 	}
 	if errors.Is(err, httpserver.ErrPortsCertificates) {
 		r.log.Error("api.certificates.open_failed", "detail", "nobody reaches the API until the certificates in DATA_DIR/tls are repaired and the control plane restarts; the jobs run on", "error", err)
@@ -60,7 +69,7 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 	p.site = httpserver.Site{
 		CredentialNames: func() httpserver.CredentialNames { return names }, Errors: httpwire.ListenerResponder(codes.Catalog),
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
-			text := "nobody can sign in, since the key of the accounts did not open at the start; the log of manade says why"
+			text := "nobody can sign in, since the accounts did not open at the start; the log of manade says why"
 			if p.why != nil {
 				text = "nobody can sign in, since the store does not open: " + storecmd.Explain(appName, p.why)
 			}
@@ -88,7 +97,7 @@ func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *
 	p.why = err
 	var people *signin.Service
 	if err == nil {
-		people, err = signin.Open(ctx, &signin.Options{DB: db, Secrets: secrets, Older: saved.calls.Found, Log: r.log})
+		people, err = signin.Open(ctx, &signin.Options{DB: db, Settings: st.SignIn(), Secrets: secrets, Log: r.log})
 	}
 	if err != nil {
 		r.log.Error("signin.accounts.open_failed", "detail", "nobody can sign in and no key works until this is repaired and the control plane restarts; the jobs run on", "error", err)
@@ -122,12 +131,36 @@ func (p *apiPorts) whileServing(load func() *config.Config) func() *config.Confi
 	}
 }
 
-// conditions are what is wrong with the ports, none where they do not open.
-func (p *apiPorts) conditions() []health.Condition {
-	if p.ports == nil {
-		return nil
+// facts adds to f how the ports, the sign-in and its key file are. st and keys are nil where
+// not even the accounts open.
+func (p *apiPorts) facts(ctx context.Context, st *store.Store, keys *keyFile, f *status.Facts) *status.Facts {
+	f.APIClosed = !p.serving()
+	if p.ports != nil {
+		f.Ports = p.ports.Conditions()
 	}
-	return p.ports.Conditions()
+	if keys != nil {
+		f.KeyAway, f.KeyPath = keys.away, keys.at
+	}
+	if p.people != nil {
+		var err error
+		if f.SignIn, err = st.SignIn().Conditions(ctx); err != nil {
+			f.Unasked = dbsettings.ConditionCodes().Names()
+		}
+	}
+	return f
+}
+
+// sayFirst logs how the first person gets in, while nobody has an account.
+func (p *apiPorts) sayFirst(ctx context.Context, st *store.Store, log *slog.Logger) {
+	if !p.serving() {
+		return
+	}
+	at := st.SignIn().Address(ctx)
+	if at == "" {
+		_, port, _ := net.SplitHostPort(p.ports.Addrs().HTTPS)
+		at = "https://<address of this machine>:" + port
+	}
+	accessadmin.LogSetup(ctx, log, p.people.Service, "docker exec "+appName+" /"+appName, at)
 }
 
 // where is the ports for the log.

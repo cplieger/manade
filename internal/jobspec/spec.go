@@ -176,7 +176,7 @@ func (h *Host) limits(p *config.Profile) *docker.HostConfig {
 		Runtime:     "runc", // the host image ships no other
 		Privileged:  p.Privileged,
 		CapDrop:     []string{"ALL"},
-		CapAdd:      slices.Clone(p.Capabilities),
+		CapAdd:      p.Held(),
 		NetworkMode: h.plat.Network,
 		LogConfig:   docker.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "10m", "max-file": "3"}},
 	}

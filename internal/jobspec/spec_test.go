@@ -53,6 +53,21 @@ func profile() *config.Profile {
 	}
 }
 
+// The word for Docker's own capabilities is this program's: Docker takes their names.
+func TestDockersOwnCapabilitiesGoByName(t *testing.T) {
+	h, _ := testHost(t, false, Platform{})
+	p := profile()
+	p.Capabilities = []string{"docker-default", "NET_ADMIN", "CHOWN"}
+	req, err := h.Runner(p, runner())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"AUDIT_WRITE", "CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "MKNOD", "NET_ADMIN", "NET_BIND_SERVICE", "NET_RAW", "SETFCAP", "SETGID", "SETPCAP", "SETUID", "SYS_CHROOT"}
+	if got := req.HostConfig.CapAdd; !slices.Equal(got, want) {
+		t.Errorf("Docker is asked for %q, want %q", got, want)
+	}
+}
+
 func runner() *Runner {
 	return &Runner{
 		Scope: "acme/app", Name: "manade-small-0123456789ab", ImageID: "sha256:abc", ID: 42,

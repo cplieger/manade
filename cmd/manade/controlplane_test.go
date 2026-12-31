@@ -21,6 +21,8 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/reachapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -343,55 +345,43 @@ func TestControlPlaneLogsNoCredential(t *testing.T) {
 	})
 }
 
-// With ALLOWED_HOSTS empty the ops listener still refuses a rebinding name
-// and admits an IP literal another machine would send.
-func TestControlPlaneOpsHostCheckWithNoAllowedHosts(t *testing.T) {
-	t.Setenv("DATA_DIR", t.TempDir())
-	t.Setenv("ALLOWED_HOSTS", "")
+// A program that watches manade calls the ops port by a name, which the owner saves. The
+// name counts at once and after a restart.
+func TestTheNamesThatMonitoringUses(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
 	useSocket(t)
 	out, stop := startControlPlane(t)
 	awaitHealthy(t, out)
-	if code, body := opsGet(t, out, http.MethodGet, "/metrics", "attacker.example"); code != http.StatusForbidden || !strings.Contains(body, "host_not_allowed") {
-		t.Errorf("Host attacker.example = %d %s, want 403 host_not_allowed", code, body)
+	person := makeOwner(t, out, dir)
+	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
+	asks := func(out *syncBuffer, want int) {
+		t.Helper()
+		if code, body := opsGet(t, out, http.MethodGet, "/healthz", "scrape.lan:29261"); code != want {
+			t.Errorf("by the name = %d %s, want %d", code, body, want)
+		}
 	}
-	if code, body := opsGet(t, out, http.MethodGet, "/healthz", "192.168.1.77:7465"); code != http.StatusOK {
-		t.Errorf("Host 192.168.1.77:7465 = %d %s, want 200", code, body)
-	}
+	asks(out, http.StatusForbidden)
+	const path = "/api/signin/reach"
+	now := read[settingsapi.View[reachapi.Reach]](t, person.call(t, http.MethodGet, path, nil), http.StatusOK)
+	now.Value.MonitoringNames = reachapi.Names{"scrape.lan"}
+	read[any](t, person.call(t, http.MethodPut, path, map[string]any{"value": now.Value}, "If-Match", `"`+now.Tag+`"`, "Account-Expect", hint), http.StatusOK)
+	asks(out, http.StatusOK)
 	if c := stop(); c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
 	}
-}
-
-// An ALLOWED_HOSTS entry no Host can match is dropped and the control plane
-// starts: the ops listener answers the other entries and refuses the
-// dropped one's host.
-func TestControlPlaneDropsAnUnusableAllowedHost(t *testing.T) {
-	t.Setenv("DATA_DIR", t.TempDir())
-	t.Setenv("ALLOWED_HOSTS", "http://dropped.lan,scrape.lan")
-	useSocket(t)
-	out, stop := startControlPlane(t)
+	out, stop = startControlPlane(t)
 	awaitHealthy(t, out)
-	if code, body := opsGet(t, out, http.MethodGet, "/healthz", "scrape.lan"); code != http.StatusOK {
-		t.Errorf("Host scrape.lan = %d %s, want 200", code, body)
-	}
-	if code, body := opsGet(t, out, http.MethodGet, "/healthz", "dropped.lan"); code != http.StatusForbidden || !strings.Contains(body, "host_not_allowed") {
-		t.Errorf("Host dropped.lan = %d %s, want 403 host_not_allowed", code, body)
-	}
-	if !strings.Contains(out.String(), "positions=[0]") {
-		t.Errorf("the log names no dropped position 0:\n%s", out.String())
-	}
-	if c := stop(); c != 0 {
-		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
-	}
+	asks(out, http.StatusOK)
+	stop()
 }
 
 // The ops listener answers /healthz, /readyz and /metrics alone, with no
-// sign-in, to the machine itself, an IP literal and an ALLOWED_HOSTS name,
-// and refuses a page that rebinds a name of its own to the address.
+// sign-in, to the machine itself and an IP literal, and refuses a page that
+// rebinds a name of its own to the address.
 // /readyz answers 200 once the host listeners accept.
 func TestControlPlaneOpsListener(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
-	t.Setenv("ALLOWED_HOSTS", "scrape.lan")
 	useSocket(t)
 	out, stop := startControlPlane(t)
 	awaitHealthy(t, out)
@@ -408,7 +398,6 @@ func TestControlPlaneOpsListener(t *testing.T) {
 		name, method, path, host, code string
 		want                           int
 	}{
-		{"anAllowedName", http.MethodGet, "/healthz", "scrape.lan:7465", "", http.StatusOK},
 		{"localhostFromTheMachine", http.MethodGet, "/metrics", "localhost", "", http.StatusOK},
 		{"anIPLiteral", http.MethodGet, "/metrics", "[2001:db8::7]:7465", "", http.StatusOK},
 		{"head", http.MethodHead, "/healthz", "", "", http.StatusOK},

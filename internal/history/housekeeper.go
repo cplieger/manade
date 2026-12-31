@@ -17,6 +17,9 @@ import (
 const (
 	keepEvery = time.Hour
 	exitsFor  = 24 * time.Hour
+	// brokenRunners is how many runners that broke before they had a job stay of each
+	// machine: one that breaks again and again leaves up to 8 MiB each time.
+	brokenRunners = 20
 	// queuedFor is as long as GitHub lets a job wait before it ends it.
 	queuedFor      = 24 * time.Hour
 	hostsFor       = 30 * 24 * time.Hour
@@ -97,7 +100,7 @@ func (k *Housekeeper) keep(ctx context.Context, cfg *config.Config, now time.Tim
 		held[i] = cfg.Hosts[i].Name
 	}
 	return k.st.Retain(ctx, &store.Retention{
-		Runs: before(now, cfg.History.Runs), Evidence: before(now, cfg.History.Evidence), Exits: now.Add(-exitsFor), Never: now.Add(-queuedFor),
+		Runs: before(now, cfg.History.Runs), Evidence: before(now, cfg.History.Evidence), Broken: brokenRunners, Exits: now.Add(-exitsFor), Never: now.Add(-queuedFor),
 		Hosts: now.Add(-hostsFor), Joins: now.Add(-joinsFor), Journal: before(now, cfg.History.Journal), JournalRows: journalMaxRows, Held: held,
 	})
 }

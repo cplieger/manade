@@ -74,6 +74,7 @@ func TestRulesOfAContainer(t *testing.T) {
 		}, ""},
 		"sudo without its rights": {open(func(p *Profile) { p.AllowPrivilegeEscalation = true }), c + ".allow_privilege_escalation: needs_setuid"},
 		"sudo with half of them":  {open(func(p *Profile) { p.AllowPrivilegeEscalation, p.Capabilities = true, []string{"SETUID"} }), c + ".allow_privilege_escalation: needs_setuid"},
+		"sudo with Docker's own":  {open(func(p *Profile) { p.AllowPrivilegeEscalation, p.Capabilities = true, []string{"docker-default"} }), ""},
 		"sudo with both":          {open(func(p *Profile) { p.AllowPrivilegeEscalation, p.Capabilities = true, []string{"SETGID", "SETUID"} }), ""},
 		"sudo, privileged":        {open(func(p *Profile) { p.AllowPrivilegeEscalation, p.Privileged = true, true }), ""},
 		"the docker image":        {open(func(p *Profile) { p.Image, p.AllowPrivilegeEscalation, p.Privileged = "docker", true, true }), ""},
@@ -95,6 +96,7 @@ func TestOnAHostWithJobRules(t *testing.T) {
 		"the socket":        {func(_ *Host, p *Profile) { p.DockerSocket = true }, c + ".docker_socket: needs_open_host"},
 		"SYS_ADMIN":         {func(_ *Host, p *Profile) { p.Capabilities = []string{"NET_ADMIN", "SYS_ADMIN"} }, c + ".capabilities: needs_open_host"},
 		"NET_BROADCAST":     {func(_ *Host, p *Profile) { p.Capabilities = []string{"NET_BROADCAST"} }, c + ".capabilities: needs_open_host"},
+		"Docker's own":      {func(_ *Host, p *Profile) { p.Capabilities = []string{"docker-default", "NET_ADMIN"} }, ""},
 		"NET_ADMIN and RAW": {func(_ *Host, p *Profile) { p.Capabilities = []string{"NET_ADMIN", "NET_RAW"} }, ""},
 		"the docker image": {func(_ *Host, p *Profile) {
 			p.Image, p.AllowPrivilegeEscalation, p.Privileged = "docker", true, true

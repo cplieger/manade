@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 	"github.com/cplieger/manade/internal/wire"
@@ -132,12 +133,16 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 			if err := errors.Join(st.Close(), os.Mkdir(share, 0o700), tc.put(dir, share)); err != nil {
 				t.Fatal(err)
 			}
-			if st, err = store.Open(t.Context(), dir, store.Options{Log: slog.New(slog.DiscardHandler)}); err != nil {
+			var saved *copies
+			o := store.Options{Log: slog.New(slog.DiscardHandler)}
+			if o.SignIn, err = signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, o.Log); err != nil {
+				t.Fatal(err)
+			}
+			if st, err = store.Open(t.Context(), dir, o); err != nil {
 				t.Fatal(err)
 			}
 			defer st.Close()
-			saved, err := newCopies(dir, &store.Options{Log: slog.New(slog.DiscardHandler)})
-			if err != nil {
+			if saved, err = newCopies(dir, &o); err != nil {
 				t.Fatal(err)
 			}
 			saved.opened(t.Context(), st, slog.New(slog.DiscardHandler))
@@ -219,14 +224,21 @@ func TestAPersonBringsABackupBack(t *testing.T) {
 	}
 	for wait := time.Now().Add(30 * time.Second); strings.Count(out.String(), "backup.made") < 2 && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
 	} // the first nightly one, which a start without any makes at once
-	var made backupapi.Attempt
-	for wait := time.Now().Add(30 * time.Second); made.Run == "" && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
-		if made.Attempt == "" || made.Failed != "" { // the nightly one still reads the files after it has made them
-			made = read[backupapi.Attempt](t, ask(http.MethodPost, "/api/backups/make", nil), http.StatusAccepted)
-			continue
+	// backUp asks for a backup, once no other one runs, and waits until it has ended.
+	backUp := func() (made backupapi.Attempt) {
+		t.Helper()
+		wait := time.Now().Add(30 * time.Second)
+		a := ask(http.MethodPost, "/api/backups/make", nil)
+		for ; a.status == http.StatusConflict && time.Now().Before(wait); a = ask(http.MethodPost, "/api/backups/make", nil) {
+			time.Sleep(50 * time.Millisecond)
 		}
-		made = read[backupapi.Attempt](t, ask(http.MethodGet, "/api/backups/attempts/"+string(made.Attempt), nil), http.StatusOK)
+		made = read[backupapi.Attempt](t, a, http.StatusAccepted)
+		for ; made.Ended == nil && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+			made = read[backupapi.Attempt](t, ask(http.MethodGet, "/api/backups/attempts/"+string(made.Attempt), nil), http.StatusOK)
+		}
+		return made
 	}
+	made := backUp()
 	if made.Run == "" {
 		t.Fatalf("the backup is not made: %+v; log:\n%s", made, out)
 	}
@@ -261,10 +273,7 @@ func TestAPersonBringsABackupBack(t *testing.T) {
 		t.Errorf("the last change is %+v, want what was asked at %v, done", c, asked.Asked)
 	}
 	// How many stay belongs to the installation, and no backup changes it.
-	made = read[backupapi.Attempt](t, ask(http.MethodPost, "/api/backups/make", nil), http.StatusAccepted)
-	for wait := time.Now().Add(30 * time.Second); made.Ended == nil && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
-		made = read[backupapi.Attempt](t, ask(http.MethodGet, "/api/backups/attempts/"+string(made.Attempt), nil), http.StatusOK)
-	}
+	made = backUp()
 	if made.Failed != backupapi.TroubleNotKept {
 		t.Errorf("a backup by hand is %+v, want none, as it was set before", made)
 	}

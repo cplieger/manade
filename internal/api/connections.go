@@ -66,10 +66,13 @@ func connector(o *Options) (*httpwire.Adapter, error) {
 	}
 	return forgewire.Adapter(c, forgewire.Rows[wire.Connection]{
 		Access: scoped(access.RightConnections), Change: scoped(access.RightConnections),
-		Caller: caller,
+		Caller: caller, DraftCodes: []errcode.Code{codes.KeyFileMissing},
 		Draft: func(_ context.Context, key string, c *wire.Connection) (*forgewire.Draft, error) {
 			if o.GitHub == nil {
 				return nil, errNoStore
+			}
+			if err := sealable(o); err != nil {
+				return nil, err
 			}
 			if !health.ValidID(key) { // status.get names it by this
 				return nil, fmt.Errorf("%w: a key for GitHub is named by at most 128 small letters, digits, dots, colons, dashes and underscores", forgewire.ErrDraftInvalid)
@@ -88,6 +91,14 @@ func connector(o *Options) (*httpwire.Adapter, error) {
 			return o.GitHub.RemoveConnection(ctx, actor(ctx), r)
 		},
 	})
+}
+
+// sealable refuses to take a key for GitHub that nothing could seal.
+func sealable(o *Options) error {
+	if o.Secrets.Sealer().KeyIDs().Current == "" {
+		return &httpwire.Error{Code: codes.KeyFileMissing, Message: "the right key file is not there, so no key for GitHub can be kept"}
+	}
+	return nil
 }
 
 // errNoStore answers a call of forgewire's while the store is not open.

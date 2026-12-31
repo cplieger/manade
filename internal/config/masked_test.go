@@ -23,7 +23,7 @@ func TestNoSecretInClear(t *testing.T) {
 	}
 	var fields []maskedtest.Field
 	for _, f := range [][]maskedtest.Field{
-		field(reflect.TypeFor[ControlPlane](), "DataDir", "Addr", "PlainAddr", "OpsAddr", "HostsAddr", "HostsSocket", "AdminSocket", "KeyPath", "AllowedHosts"),
+		field(reflect.TypeFor[ControlPlane](), "DataDir", "Addr", "PlainAddr", "OpsAddr", "HostsAddr", "HostsSocket", "AdminSocket", "KeyPath"),
 		field(reflect.TypeFor[Self](), "Name", "AddressEcho", "JoinTokenFile", "JoinTokenProblem"),
 		field(reflect.TypeFor[ControlPlaneAddr](), "Addr", "Socket"),
 		field(reflect.TypeFor[RegistryAuth](), "File"),

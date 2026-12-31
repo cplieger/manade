@@ -81,10 +81,12 @@ func saveTokenAt(t *testing.T, dataDir, keyPath, text string, change func(*confi
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := openKeys(t.Context(), keyPath, st, slog.New(slog.DiscardHandler))
-	saveToken(t, st, secretsOf(keys), "key", text)
-	closeKeys(keys, slog.New(slog.DiscardHandler))
-	if err := st.Close(); err != nil {
+	keys, err := openKeys(t.Context(), keyPath, st, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveToken(t, st, settings.NewSecrets(keys.sealer()), "key", text)
+	if err := errors.Join(keys.Close(), st.Close()); err != nil {
 		t.Fatal(err)
 	}
 	settingsAt(t, dataDir, change)

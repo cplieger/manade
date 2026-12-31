@@ -53,9 +53,11 @@ func TestRetention(t *testing.T) {
 	failed(1, now.Add(-8*day))
 	failed(2, now.Add(-3*day))
 	failed(3, now.Add(-time.Hour))
-	rec.Exited(t.Context(), exitOf("stray-old", pool.ExitFailed, 1, now.Add(-25*time.Hour)))
-	rec.Exited(t.Context(), exitOf("stray-new", pool.ExitFailed, 1, now.Add(-23*time.Hour)))
+	rec.Exited(t.Context(), exitOf("stray-old", pool.ExitCompleted, 0, now.Add(-25*time.Hour)))
+	rec.Exited(t.Context(), exitOf("stray-new", pool.ExitCompleted, 0, now.Add(-23*time.Hour)))
+	rec.Exited(t.Context(), exitOf("broken", pool.ExitFailed, 1, now.Add(-25*time.Hour)))
 	cfg := settings(7*day, 2*day)
+	cfg.Hosts = []config.Host{{Name: "nas"}}
 	if err := housekeeper(st, &cfg).keep(t.Context(), cfg, now); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +77,7 @@ func TestRetention(t *testing.T) {
 	})
 	t.Run("exits", func(t *testing.T) {
 		if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
-			for name, want := range map[string]bool{"stray-old": false, "stray-new": true} {
+			for name, want := range map[string]bool{"stray-old": false, "stray-new": true, "broken": true} {
 				if _, found, err := h.Exit(name); err != nil || found != want {
 					t.Errorf("exit of %s kept = %v (%v), want %v", name, found, err, want)
 				}

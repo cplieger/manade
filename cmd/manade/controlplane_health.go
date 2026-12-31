@@ -34,6 +34,16 @@ type cpHealth struct {
 	// it has not failed.
 	failed   atomic.Pointer[string]
 	draining atomic.Bool
+	// key is the code of why nothing sealed opens, "" while the key file is the right one.
+	key atomic.Pointer[string]
+}
+
+// keyAway holds what code says is wrong with the key file, "" for nothing.
+func (h *cpHealth) keyAway(code string) { h.key.Store(&code) }
+
+// keyIs passes unless the key file has the condition code.
+func (h *cpHealth) keyIs(code string) health.Signal {
+	return health.SignalFunc(func() bool { k := h.key.Load(); return k == nil || *k != code })
 }
 
 // ready hands the checks their parts.
@@ -138,6 +148,8 @@ func (h *cpHealth) checks() []health.Check {
 			return p != nil && p.pool().Booted
 		}), Reason: "the control plane is starting: its store has not opened or its first pool generation has not booted"},
 		{Signal: health.SignalFunc(func() bool { return !h.draining.Load() }), Reason: "the control plane is shutting down"},
+		{Signal: h.keyIs(health.KeyFileMissing().Name), Reason: "the key file is missing, so nothing opens that is stored sealed"},
+		{Signal: h.keyIs(health.KeyFileForeign().Name), Reason: "the key file is that of another installation, so nothing opens that is stored sealed"},
 		{Signal: set(func(p *cpParts) bool { return p.store.Healthy() }), Reason: "nothing can be saved: the disk has refused every save for 2 minutes, or the store is no longer in its place"},
 		{Signal: set(func(p *cpParts) bool { return p.hosts.Healthy() }), Reason: "the hosts listener has stopped accepting connections"},
 		{Signal: booted(func(ph pool.Health) bool { return ph.Passing }), Reason: "the pool's pass loop has stalled"},
