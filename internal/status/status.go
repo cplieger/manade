@@ -47,8 +47,10 @@ type Watch struct {
 	Read func(context.Context) (*Facts, error)
 	// began holds when each condition that does not know it itself was first there.
 	began map[key]time.Time
-	// judged is what was wrong by the pool when it last worked by the newest settings.
+	// judged is what was wrong by the pool when it last worked by the newest settings, and
+	// last all that was wrong at the last look.
 	judged conditions
+	last   []health.Condition
 	// wrong and things are the answer of All when the store could last be read.
 	wrong  []health.Condition
 	things map[string][]string
@@ -107,6 +109,11 @@ func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 		w.judged = byPool(f)
 	}
 	all := append(derive(f), w.judged...)
+	for _, c := range w.last { // what nobody could ask about this time is not over
+		if slices.Contains(f.Files[c.ID].Unasked, c.Code) && !slices.ContainsFunc(all, func(now health.Condition) bool { return now.Code == c.Code && now.ID == c.ID }) {
+			all = append(all, c)
+		}
+	}
 	slices.SortFunc(all, func(a, b health.Condition) int {
 		return cmp.Or(strings.Compare(a.Code, b.Code), strings.Compare(a.ID, b.ID))
 	})
@@ -121,7 +128,7 @@ func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 		}
 		c.Since = c.Since.UTC().Truncate(time.Second)
 	}
-	w.began = began
+	w.began, w.last = began, all
 	return all, f, nil
 }
 
@@ -212,9 +219,11 @@ func derive(f *Facts) conditions {
 	if f.Known.Settings.Held {
 		cs.add(codeJobsHeld, "", time.Time{})
 	}
-	cs.files(f.Files)
+	for _, s := range f.Files {
+		cs = append(cs, s.Conditions...)
+	}
 	cs.folders(f.Reach)
-	cs.backups(&f.Backups)
+	cs = append(cs, f.Backups.Conditions...)
 	if f.ListenerDown {
 		cs.add(codeHostListenerDown, "", time.Time{})
 	}
@@ -222,21 +231,6 @@ func derive(f *Facts) conditions {
 		cs.add(codeAPIClosed, "", time.Time{})
 	}
 	return cs
-}
-
-// backups adds what is wrong with them, and when the last good ones were made.
-func (cs *conditions) backups(b *backup.State) {
-	good := make([]time.Time, 0, len(b.Files))
-	for _, f := range b.Files {
-		good = append(good, f.LastGood)
-	}
-	slices.SortFunc(good, time.Time.Compare)
-	for _, code := range b.Conditions {
-		c := cs.add(ConditionCode(code), "", time.Time{})
-		if len(good) > 0 && !good[0].IsZero() {
-			c.SetInstant(factGoodAt, good[0])
-		}
-	}
 }
 
 // folders adds those that every user of the server can get at, or where nobody can tell. A
@@ -603,25 +597,4 @@ func PlaceOf(scope string) string {
 		return "repository:" + repository
 	}
 	return "organization:" + account
-}
-
-func (cs *conditions) files(files map[string]sqlitestore.State) {
-	for name, s := range files {
-		for _, c := range s.Conditions() {
-			var since time.Time
-			if ConditionCode(c) == codeStoreDamaged {
-				since = s.DamagedSince
-			}
-			facts := cs.add(ConditionCode(c), name, since)
-			switch ConditionCode(c) {
-			case codeStoreFull, codeStoreNearFull:
-				facts.SetNumber(factInUse, float64(s.Bytes-s.FreeBytes))
-				facts.SetNumber(factMax, float64(s.MaxBytes))
-			case codeStoreDiskLow:
-				facts.SetNumber(factFree, float64(s.DiskBytes))
-			case codeStoreLogLong:
-				facts.SetNumber(factLog, float64(s.LogBytes))
-			}
-		}
-	}
 }

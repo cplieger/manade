@@ -117,6 +117,7 @@ func TestTheTablesAndWhatABackupHolds(t *testing.T) {
 		return errors.Join(
 			t.exec(`insert into settings_secrets(section, name, binding, text, at) values('hosts', 'none', 1, 'sealed', 1)`),
 			t.exec(`insert into settingsapi_waits(effect, since) values('deletes', 1)`), // as before somebody has confirmed the settings
+			t.exec(`insert into settingsapi_shorter(section, saved_at) values('history', 1)`),
 		)
 	}); err != nil {
 		t.Fatal(err)
@@ -173,29 +174,34 @@ func TestAStoreIsMadeOnceAndHeldByOne(t *testing.T) {
 // as long as anything of it or a backup is there.
 func TestALostStoreIsNoFirstStart(t *testing.T) {
 	dir := t.TempDir()
-	lost := func(when string) {
+	lost := func(when string, o Options, want error) {
 		t.Helper()
-		if _, err := Open(t.Context(), dir, Options{}); !errors.Is(err, sqlitestore.ErrMissing) {
-			t.Errorf("%s: Open = %v, want ErrMissing", when, err)
+		if _, err := Open(t.Context(), dir, o); !errors.Is(err, want) {
+			t.Errorf("%s: Open = %v, want %v", when, err, want)
 		}
 	}
 	mustClose(t, open(t, dir))
 	if err := os.Remove(filepath.Join(dir, Folder, file+".db")); err != nil {
 		t.Fatal(err)
 	}
-	lost("the file alone gone")
+	lost("the file alone gone", Options{}, sqlitestore.ErrMissing)
 	if err := errors.Join(os.RemoveAll(filepath.Join(dir, Folder)), os.Mkdir(filepath.Join(dir, backups), 0o700), os.WriteFile(filepath.Join(dir, backups, "manade-1.db"), nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	lost("a backup there")
+	lost("a backup there", Options{}, sqlitestore.ErrLost)
 	// A person has chosen another folder for them, so none is here.
 	if err := os.Rename(filepath.Join(dir, backups, "manade-1.db"), filepath.Join(dir, backups, "elsewhere")); err != nil {
 		t.Fatal(err)
 	}
-	lost("the backups in another folder")
+	lost("the backups in another folder", Options{}, sqlitestore.ErrLost)
 	if err := errors.Join(os.Remove(filepath.Join(dir, backups, "elsewhere")), os.Mkdir(filepath.Join(dir, backups, "lost+found"), 0o700)); err != nil {
 		t.Fatal(err)
 	}
+	key := filepath.Join(dir, "manade.key")
+	if err := os.WriteFile(key, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lost("its key alone there", Options{KeyFile: key}, sqlitestore.ErrLost)
 	mustClose(t, open(t, dir))
 }
 
