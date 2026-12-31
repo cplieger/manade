@@ -82,7 +82,7 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 	var routes http.Handler = a
 	if a == nil {
 		routes = http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
-			codes.Catalog.WriteError(w, q, &httpwire.Error{Code: codeAccountsUnavailable})
+			codes.Catalog.WriteError(w, q, &httpwire.Error{Code: codeAccountsUnavailable, Message: "nobody can sign in, since the accounts or their key did not open at the start; the log of manade says which"})
 		})
 	} else {
 		p.calls, gates.Errors = a, httpwire.ListenerResponder(codes.Catalog, a.API)

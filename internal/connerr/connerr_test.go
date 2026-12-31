@@ -57,9 +57,9 @@ func TestWrapNamesNoAddress(t *testing.T) {
 		want string
 	}{
 		"a refused dial":               {err: refused, want: "dialing: Nothing answers at the server's address and port."},
-		"a missing socket":             {err: missing, want: "dialing: The request failed: no such file or directory."},
+		"a missing socket":             {err: missing, want: "dialing: The socket is not there."},
 		"no way to the machine":        {err: &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.EHOSTUNREACH)}, want: "dialing: The server's machine cannot be reached over the network."},
-		"a socket of somebody else":    {err: &net.OpError{Op: "dial", Net: "unix", Err: os.NewSyscallError("connect", syscall.EACCES)}, want: "dialing: This machine does not allow the connection. A security rule for the app can be the reason."},
+		"a socket of somebody else":    {err: &net.OpError{Op: "dial", Net: "unix", Err: os.NewSyscallError("connect", syscall.EACCES)}, want: "dialing: The app may not open the socket: its owner or group is another."},
 		"no file handle left":          {err: &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("socket", syscall.EMFILE)}, want: "dialing: This machine has no room for one more connection."},
 		"a call's URL":                 {err: overURL, want: "dialing: Nothing answers at the server's address and port."},
 		"a certificate name":           {err: named, want: "dialing: The server's certificate is for another name."},

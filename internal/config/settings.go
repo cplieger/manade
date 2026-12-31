@@ -4,7 +4,6 @@
 package config
 
 import (
-	"errors"
 	"log/slog"
 	"maps"
 	"math"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/slogx"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // Settings are every setting, one member per section: what a person saves with
@@ -26,37 +26,15 @@ type Settings struct {
 	Repositories map[string]Repository `json:"repositories"`
 	// Accounts are the people and organizations at GitHub of whom manade serves every
 	// private repository, those to come too, each by its AccountKey.
-	Accounts     map[string]Repository `json:"accounts"`
-	General      General               `json:"general"`
-	Pool         Pool                  `json:"pool"`
-	Installation Installation          `json:"installation"`
-	History      History               `json:"history"`
-	Log          Log                   `json:"log"`
+	Accounts map[string]Repository `json:"accounts"`
+	// General has the time zone in which a day begins at midnight, for the statistics, and
+	// in which the hour of the nightly backup is.
+	General      settingsapi.GeneralSettings `json:"general"`
+	Pool         Pool                        `json:"pool"`
+	Installation Installation                `json:"installation"`
+	History      History                     `json:"history"`
+	Log          Log                         `json:"log"`
 }
-
-// General is what every part of manade goes by.
-type General struct {
-	// TimeZone is where a day begins at midnight, for the statistics, and where the hour
-	// of the nightly backup is.
-	TimeZone TimeZone `json:"time_zone"`
-}
-
-// TimeZone is a time zone by its IANA name, such as Europe/Paris.
-type TimeZone string
-
-// Bytes bounds a TimeZone.
-func (TimeZone) Bytes() (least, most int) { return 1, 64 }
-
-// Location answers z. The machine's own zone, "Local", is none: nobody sees from here
-// which one that is.
-func (z TimeZone) Location() (*time.Location, error) {
-	if z == "" || z == "Local" {
-		return nil, errNoZone
-	}
-	return time.LoadLocation(string(z))
-}
-
-var errNoZone = errors.New("config: no name of a time zone")
 
 // Log is how much the control plane writes; each host has a level of its own in its
 // environment.
@@ -346,7 +324,6 @@ func NewProfile() Profile {
 func Defaults() *Settings {
 	const name = "default"
 	return &Settings{
-		General:  General{TimeZone: "UTC"},
 		Pool:     Pool{Name: "manade", RunnerVariable: "MANADE_RUNNER", HeadReserve: MillisOf(2 * time.Minute), ImageRefresh: MillisOf(time.Hour)},
 		History:  History{Runs: 90, Evidence: 7, Journal: 400},
 		Log:      Log{Level: logInfo},

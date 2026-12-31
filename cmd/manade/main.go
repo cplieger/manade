@@ -33,7 +33,8 @@ import (
 	"github.com/cplieger/manade/internal/r5/pool"
 )
 
-// version is set at build time with -ldflags "-X main.version=<tag>".
+// version is set at build time with -ldflags "-X main.version=<tag>", and by an image that
+// gets its number after it was built and tested with BUILD_VERSION, which main reads.
 var version = "dev"
 
 // stableRe matches a stable release tag. Only such a build runs the shipped
@@ -44,7 +45,10 @@ var stableRe = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 // dockerTimeout bounds the boot's version, info and socket checks.
 const dockerTimeout = 30 * time.Second
 
-func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
+func main() {
+	version = cmp.Or(strings.TrimSpace(os.Getenv("BUILD_VERSION")), version)
+	os.Exit(run(os.Args[1:], os.Stderr))
+}
 
 // The commands. verbHealth is the container healthcheck of each role.
 const (

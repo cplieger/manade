@@ -333,6 +333,17 @@ func TestASaveThatIsNotDurableIsTriedAgain(t *testing.T) {
 	}
 }
 
+// refusedUnsaved waits for a boot in the background that was refused and could not save that.
+// The refusal shows before the save is tried, so a test that lets saves work again waits for
+// both.
+func refusedUnsaved(t *testing.T, s *supervisor) {
+	t.Helper()
+	waitFor(t, "the boot's refusal, not saved", func() bool {
+		st := s.sectionStatus()
+		return st.State == hostapi.SectionWaiting && st.Refused != nil && st.SaveFailures > 0
+	})
+}
+
 // notDurableSaves makes each save put its state at its path with its
 // directory sync failed, until the test ends or it calls the restore
 // answered.
@@ -372,10 +383,7 @@ func TestARestartOwedIsTakenOnceOverSavesThatAreNotDurable(t *testing.T) {
 		n, err := s.boot(ctx)
 		done <- booted{n, err}
 	}()
-	waitFor(t, "the boot's refusal", func() bool {
-		st := s.sectionStatus()
-		return st.State == hostapi.SectionWaiting && st.Refused != nil
-	})
+	refusedUnsaved(t, s)
 	restore()
 	notDurableSaves(t)
 	for range 3 {
@@ -428,10 +436,7 @@ func TestARestartOwedIsTakenOnceItsStateIsSaved(t *testing.T) {
 					n, err := s.boot(ctx)
 					done <- booted{n, err}
 				}()
-				waitFor(t, "the boot's refusal", func() bool {
-					st := s.sectionStatus()
-					return st.State == hostapi.SectionWaiting && st.Refused != nil
-				})
+				refusedUnsaved(t, s)
 				restore()
 				if then == "a corrected delivery" {
 					restoreBooted := failBootedSaves(t)

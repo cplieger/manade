@@ -458,21 +458,26 @@ func TestAFileWithMoreThanAMachineTakesIsRefused(t *testing.T) {
 // A file of settings can do nothing that whoever brings it could not do by hand.
 func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	a := newApp(t)
-	a.saved(t, written)
+	a.saved(t, func(s *config.Settings) { written(s); s.History.Runs = 120 })
 	out := a.serve(a.request(t, http.MethodGet, "/settings/export", ""))
 	if out.Code != http.StatusOK {
 		t.Fatalf("export answered %d %s", out.Code, out.Body)
 	}
 	file := out.Body.String()
 	paused := strings.Replace(file, `"accepting": true`, `"accepting": false`, 1)
-	if paused == file {
-		t.Fatalf("the file holds no machine that takes jobs: %s", file)
+	longer := paused // it deletes nothing of the history
+	paused = strings.Replace(paused, `"runs_days": 120`, `"runs_days": 60`, 1)
+	if longer == file || paused == longer {
+		t.Fatalf("the file holds no machine that takes jobs, or no history: %s", file)
 	}
 	for _, without := range []string{access.RightSettings, access.RightCommands, access.RightConnections, signin.RightRunners, signin.RightHistory, signin.RightJobs} {
 		key := a.newKey(t, "no "+without, slices.DeleteFunc(rightNames(), func(r string) bool { return r == without })...)
 		if w := a.serve(a.by(t, key, http.MethodPost, "/settings/import", paused)); w.Code != http.StatusForbidden {
 			t.Errorf("without %q the file was taken: %d %s", without, w.Code, w.Body)
 		}
+	}
+	if w := a.serve(a.by(t, a.newKey(t, "deletes nothing", slices.DeleteFunc(rightNames(), func(r string) bool { return r == signin.RightHistory })...), http.MethodPost, "/settings/import", longer)); w.Code != http.StatusOK {
+		t.Errorf("a file that deletes nothing asks for the right to delete: %d %s", w.Code, w.Body)
 	}
 	if w := a.serve(a.request(t, http.MethodPost, "/settings/import", paused)); w.Code != http.StatusOK {
 		t.Fatalf("with every right the file was refused: %d %s", w.Code, w.Body)
