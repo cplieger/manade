@@ -39,7 +39,7 @@ func ParseDial(text string) (t Target, name, ok bool) {
 		return Target{}, false, false
 	}
 	t.Port = port
-	for _, a := range strings.FieldsSeq(rest) {
+	for a := range strings.FieldsSeq(rest) {
 		if at, err := netip.ParseAddr(a); err == nil {
 			t.Addrs = append(t.Addrs, at)
 		}
