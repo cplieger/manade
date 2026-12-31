@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/actions/scaleset v0.5.0
-	github.com/cplieger/access v1.0.0-dev.96
+	github.com/cplieger/access v1.0.0-dev.100
 	github.com/cplieger/access/accessdb v1.0.0-dev.3
 	github.com/cplieger/access/accesswire v1.0.0-dev.8
 	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.15
