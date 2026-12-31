@@ -87,7 +87,7 @@ What stays as it is today:
 - the list of who did what, and the finished jobs
 - the sections `installation`, `log` and `backups` of the settings
 
-Running jobs go on. New ones wait until manade is back, usually less than a minute.
+Running jobs go on. New ones wait until you have [looked at the settings](#look-at-the-settings-afterwards).
 
 ### In the app
 
@@ -126,6 +126,17 @@ If you moved the backups to another folder later, the older ones are in the firs
 If a file of today is damaged, the command says that it cannot read it and stops. It names what you would lose, and the option to go on without that file.
 
 `docker compose run --rm manade store check` reads the files of today and says whether they are in order.
+
+### Look at the settings afterwards
+
+The backup can serve a repository that you have switched off since, or keep your history for fewer days than you want today. So after a restore manade starts no job, changes nothing at GitHub and deletes no finished job until you say that the settings are right. Meanwhile [`status.get`](api-reference.md#get-apistatus-statusget) has the code `settings_unconfirmed`.
+
+1. Look at the repositories that manade serves, and at the section `history`. Change what is wrong.
+2. Say that they are right. This takes no API key, and you have to have signed in within the last 10 minutes:
+
+   ```sh
+   person -X POST "$API/settings/confirm" -H "Account-Expect: $WHO"
+   ```
 
 ### Go back again
 
