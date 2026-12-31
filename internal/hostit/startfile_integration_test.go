@@ -74,17 +74,17 @@ func TestTheStartFile(t *testing.T) {
 				State struct {
 					Is, Detail string
 					Connected  bool
-				}
-				Capacity struct {
-					CPUs   int64 `json:"milli_cpus"`
-					Memory int64 `json:"memory_bytes"`
+					Capacity   struct {
+						CPUs   int64 `json:"milli_cpus"`
+						Memory int64 `json:"memory_bytes"`
+					}
 				}
 			}
 		}
 		for wait := time.Now().Add(2 * time.Minute); ; time.Sleep(2 * time.Second) {
 			call(http.MethodGet, "/api/hosts", nil, &hosts)
 			// with room for a job of the kind that is there at first
-			if len(hosts.Items) == 1 && hosts.Items[0].State.Connected && hosts.Items[0].Capacity.CPUs >= 2000 && hosts.Items[0].Capacity.Memory >= 4<<30 {
+			if len(hosts.Items) == 1 && hosts.Items[0].State.Connected && hosts.Items[0].State.Capacity.CPUs >= 2000 && hosts.Items[0].State.Capacity.Memory >= 4<<30 {
 				return
 			}
 			if time.Now().After(wait) {
