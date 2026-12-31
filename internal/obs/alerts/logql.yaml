@@ -41,6 +41,40 @@ groups:
             or each start fails. The log names the cause, such as a store that
             does not open.
 
+      - alert: ManadeProblem
+        expr: |
+          last_over_time({service_name="manade"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` !~ `"code":"(backup_failed|queue_unread)"`
+            | json code="code", id="id", standing="standing" | unwrap standing [15m]) by (code, id) > 0
+          or
+          last_over_time({service_name="manade"} |= `msg=condition.state.` |= `condition_level=problem` !~ `code=(backup_failed|queue_unread) `
+            | logfmt code, id, standing | unwrap standing [15m]) by (code, id) > 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "manade: {{ $labels.code }} {{ $labels.id }}"
+          description: >
+            Jobs run nowhere, or manade cannot repair something by itself,
+            until somebody acts. docs/monitoring.md says what the code means
+            and what to do, and GET /api/status or the log has the details.
+
+      - alert: ManadeWarning
+        expr: |
+          last_over_time({service_name="manade"} |= `"msg":"condition.state.` |~ `"condition_level":"warning"|"code":"backup_failed"` != `"code":"host_waits_for_jobs"`
+            | json code="code", id="id", standing="standing" | unwrap standing [15m]) by (code, id) > 0
+          or
+          last_over_time({service_name="manade"} |= `msg=condition.state.` |~ `condition_level=warning|code=backup_failed ` != `code=host_waits_for_jobs `
+            | logfmt code, id, standing | unwrap standing [15m]) by (code, id) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "manade: {{ $labels.code }} {{ $labels.id }}"
+          description: >
+            Something is not as it should be, and other jobs still run.
+            docs/monitoring.md says what the code means and what to do, and
+            GET /api/status has the details.
+
       - alert: ManadePollStalled
         expr: |
           last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json poll_age_seconds="poll_age_seconds"

@@ -3,6 +3,7 @@ package status
 import (
 	"cmp"
 	"context"
+	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
@@ -45,6 +46,8 @@ type Facts struct {
 type Watch struct {
 	// Read reads the facts.
 	Read func(context.Context) (*Facts, error)
+	// Log gets a line when a condition begins, changes and ends, nil for slog.Default().
+	Log *slog.Logger
 	// began holds when each condition that does not know it itself was first there.
 	began map[key]time.Time
 	// judged is what was wrong by the pool when it last worked by the newest settings, and
@@ -59,16 +62,29 @@ type Watch struct {
 
 type key struct{ code, id string }
 
+// unreadable is what is wrong where nobody can ask what is.
+var unreadable = health.Condition{Code: string(codeStoreUnreadable), Level: health.LevelProblem}
+
 // lookEvery is how often Run looks, and so how wrong the beginning of a condition can be.
 const lookEvery = 15 * time.Second
 
+// saidEvery is how often one that stands is written again. The LogQL rules read ranges of 15
+// minutes, so one line that is lost ends no alert.
+const saidEvery = 5 * time.Minute
+
 // Run looks again and again until ctx ends, so that a condition's beginning does not wait
-// for somebody to ask.
+// for somebody to ask, and writes what has changed into the log.
 func (w *Watch) Run(ctx context.Context) {
+	said, _ := health.NewConditionLog(Codes, health.ConditionLogOptions{Logger: w.Log, Detail: Detail, Repeat: saidEvery}) // it refuses only a Repeat below 0
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
 	for {
-		_, _ = w.Now(ctx) // a store that cannot be read says so where it is asked
+		switch all, _, err := w.look(ctx); {
+		case err == nil:
+			said.Record(all)
+		case ctx.Err() == nil: // what was wrong before is not over, since nobody could ask
+			said.Record([]health.Condition{unreadable}, Codes.Names()...)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -91,8 +107,9 @@ func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[s
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if err != nil {
-		unreadable := health.Condition{Code: string(codeStoreUnreadable), Level: health.LevelProblem, Since: time.Now().UTC().Truncate(time.Second)}
-		return append(slices.Clone(w.wrong), unreadable), w.things
+		now := unreadable
+		now.Since = time.Now().UTC().Truncate(time.Second)
+		return append(slices.Clone(w.wrong), now), w.things
 	}
 	w.wrong, w.things = all, f.things()
 	return w.wrong, w.things

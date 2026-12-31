@@ -287,7 +287,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: source.signal, Log: r.log,
 	})
 	var ports *apiPorts
-	watch := &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
+	watch := &status.Watch{Log: r.log, Read: func(ctx context.Context) (*status.Facts, error) {
 		return factsNow(ctx, st, &status.Facts{
 			Ports: ports.conditions(), Backups: saved.State(time.Now()), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving(), APIClosed: !ports.serving(),
 		})

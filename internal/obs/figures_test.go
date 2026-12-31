@@ -12,8 +12,10 @@ import (
 
 	"github.com/cplieger/go/apptest/alertrules"
 	"github.com/cplieger/go/core/slogx"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/status"
 )
 
 // startLines are what the start of the control plane writes, by cmd/manade.
@@ -30,6 +32,11 @@ func logged(t *testing.T, form slogx.Format) (lines []string) {
 		for _, msg := range startLines {
 			log.Info(msg)
 		}
+		said, err := health.NewConditionLog(status.Codes, health.ConditionLogOptions{Logger: log, Detail: status.Detail})
+		if err != nil {
+			t.Fatal(err)
+		}
+		said.Record([]health.Condition{{Code: "no_connection"}, {Code: "backup_failed"}, {Code: "runner_outdated", ID: "default"}})
 		snap := fixture()
 		m, err := New("v1.0.0-test", log)
 		if err != nil {
@@ -59,7 +66,7 @@ func TestTheRulesOverTheLogReadWhatIsWritten(t *testing.T) {
 		released[r.Alert] = ""
 	}
 	alertrules.CheckLogQL(t, "alerts", alertrules.LogQL{
-		Lines: append(logged(t, slogx.JSON), logged(t, slogx.Text)...), Released: released, Alternative: true,
+		Lines: append(logged(t, slogx.JSON), logged(t, slogx.Text)...), Codes: status.Codes, Released: released, Alternative: true,
 	})
 }
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/cplieger/go/apptest/alertrules"
 	"github.com/cplieger/go/core/slogx"
+	"github.com/cplieger/go/health/v2"
 )
 
 // lokiImage is the version whose answers the rules are held to.
@@ -25,6 +26,7 @@ const lokiImage = "docker.io/grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29
 // wrote is one line of the log, so long ago.
 type wrote struct {
 	figures map[string]int64 // for a record of figures, those that are not 0
+	fields  []any
 	msg     string
 	ago     time.Duration
 }
@@ -32,7 +34,7 @@ type wrote struct {
 func (w *wrote) in(form slogx.Format, now time.Time) alertrules.Entry {
 	var out bytes.Buffer
 	h, _ := slogx.NewHandler(slogx.Options{Output: &out, Format: form})
-	args := []any{}
+	args := w.fields
 	if w.msg == "controlplane.figures.measured" {
 		args = (&figures{}).after(&figures{})
 		for i := 0; i < len(args); i += 2 {
@@ -46,6 +48,11 @@ func (w *wrote) in(form slogx.Format, now time.Time) alertrules.Entry {
 // measured is a record of figures so long ago, all of them 0 but these.
 func measured(ago time.Duration, figures map[string]int64) wrote {
 	return wrote{msg: "controlplane.figures.measured", ago: ago, figures: figures}
+}
+
+// condition is a line about a condition so long ago, as health.ConditionLog writes it.
+func condition(ago time.Duration, code string, level health.Level, standing int) wrote {
+	return wrote{msg: "condition.state.stands", ago: ago, fields: []any{"code", code, "id", "", "condition_level", string(level), "standing", standing, "stood_seconds", 60}}
 }
 
 // Each rule over the log fires on a real Loki in the case it is for, and is silent in one
@@ -63,6 +70,14 @@ func TestEachRuleOverTheLogFires(t *testing.T) {
 		"ManadeAssignedNotStarted": {
 			[]wrote{measured(time.Minute, map[string]int64{"assigned_unstarted": 1})},
 			[]wrote{measured(4*time.Minute, map[string]int64{"completed_exits": 1}), measured(time.Minute, map[string]int64{"assigned_unstarted": 1})},
+		},
+		"ManadeProblem": {
+			[]wrote{condition(12*time.Minute, "no_connection", health.LevelProblem, 1)},
+			[]wrote{condition(12*time.Minute, "no_connection", health.LevelProblem, 1), condition(time.Minute, "no_connection", health.LevelProblem, 0), condition(time.Minute, "backup_failed", health.LevelProblem, 1)},
+		},
+		"ManadeWarning": {
+			[]wrote{condition(12*time.Minute, "backup_failed", health.LevelProblem, 1)},
+			[]wrote{condition(time.Minute, "no_connection", health.LevelProblem, 1), condition(time.Minute, "host_waits_for_jobs", health.LevelWarning, 1)},
 		},
 		"ManadeRunnerOOMKilled": {[]wrote{measured(50*time.Minute, map[string]int64{"oom_exits": 1}), measured(time.Minute, nil)}, well},
 	}
