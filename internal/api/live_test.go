@@ -141,10 +141,10 @@ func TestAListSaysThatItHasChanged(t *testing.T) {
 		t.Fatalf("clearing the history: %d %s", w.Code, w.Body)
 	}
 	l.expect("the finished jobs are cleared", "journal", "runs")
-	if err := l.store.PutCredential(t.Context(), &store.Credential{Key: "spare", Name: "Spare", Kind: store.CredentialToken, Binding: 9, Sealed: "sealed"}); err != nil {
-		t.Fatal(err)
+	if ok, err := l.store.SaveConnection(t.Context(), &store.Actor{}, &store.Credential{Key: "spare", Name: "Spare", Kind: store.CredentialToken, Binding: 9, Sealed: "sealed"}, 0); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
-	l.expect("a key is there", "connections", "status") // which said that there is none
+	l.expect("a key is there", "connections", "journal", "status") // which said that there is none
 	undo := storetest.FailReads(t, l.store.DB(), errors.New("test: the disk is gone"))
 	all := []string{"connections", "hosts", "jobs", "profiles", "repositories", "status"}
 	l.expect("nothing can be read", all...)
