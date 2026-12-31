@@ -100,7 +100,7 @@ A small job can start before a large one that finds no room. Without `head_reser
 | `evidence_of_all` | `false` | `true` keeps these logs of every job. Otherwise manade keeps them only if the runner ended badly or ran too long |
 | `journal_days` | `400` | How long manade keeps who did what. From 90 to 3650 days, and 20,000 lines at most |
 
-A shorter time deletes what is older, a day after the save. Until then you can set it back, and nothing is lost. To see how much would go before you save, send the same body to [`settings.history.check`](api-reference.md#post-apisettingshistorycheck-settingshistorycheck). It answers `save_deletes` for each such time, with the number of lines and how old the oldest is.
+A shorter time deletes what is older, a day after the save. Until then you can set it back, and nothing is lost. To see how much would go before you save, send the same body to [`settings.history.save.check`](api-reference.md#post-apisettingshistorycheck-settingshistorysavecheck). It answers `save_deletes` for each such time, with the number of lines and how old the oldest is.
 
 An API key needs the right `history` for such a save, and you need to have signed in within the last 10 minutes.
 
