@@ -171,4 +171,6 @@ manade "$API/hosts/default/events" | jq -r '.items[] | [.at, .kind, .is, .detail
 | `network_changed`, `network_restored` | It loaded other network rules, or the same ones once more |
 | `image_changed` | It has another image for a kind of job |
 
-[`hosts.tests`](api-reference.md#get-apihostsnametests-hoststests) lists its network tests with each check: what a job tried to reach, and what came of it. manade keeps both lists for 30 days.
+[`hosts.tests`](api-reference.md#get-apihostsnametests-hoststests) lists its network tests and says why one did not pass. [`hosts.tests.get`](api-reference.md#get-apihostsnametestsid-hoststestsget) has the checks of one: what a job tried to reach, and what came of it.
+
+manade keeps both lists for 30 days. If you take the machine away, they go with it.
