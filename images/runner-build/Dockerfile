@@ -1,5 +1,5 @@
 # check=error=true
-FROM ghcr.io/cplieger/manade-runner:base-dev
+FROM ghcr.io/escarcelle/manade-runner-base:dev
 USER root
 ARG PKG_REFRESH=static
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]

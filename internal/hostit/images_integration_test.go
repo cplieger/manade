@@ -14,11 +14,11 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// smokeProfile is one profile member running image's images/<image>/smoke.sh
+// smokeProfile is one profile member running image's images/runner-<image>/smoke.sh
 // in place of the runner.
 func smokeProfile(t *testing.T, image string) string {
 	t.Helper()
-	script, err := os.ReadFile(filepath.Join("..", "..", "images", image, "smoke.sh"))
+	script, err := os.ReadFile(filepath.Join("..", "..", "images", "runner-"+image, "smoke.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}

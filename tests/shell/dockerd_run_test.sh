@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# images/docker/manade-dockerd-run.sh, run whole as a profile's command runs
+# images/runner-docker/manade-dockerd-run.sh, run whole as a profile's command runs
 # it, against PATH stubs for sudo and docker. GitHub's run.sh is an absolute
 # path this host lacks, so each run uses a copy whose one mention of it names
 # a sentinel instead.
@@ -9,7 +9,7 @@ set -u
 
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname -- "$0")/lib.sh"
-ENTRYPOINT="${DOCKERD_RUN_SH:-$REPO_ROOT/images/docker/manade-dockerd-run.sh}"
+ENTRYPOINT="${DOCKERD_RUN_SH:-$REPO_ROOT/images/runner-docker/manade-dockerd-run.sh}"
 new_workdir >/dev/null
 
 load_function start_dockerd

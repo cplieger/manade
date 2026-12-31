@@ -18,12 +18,12 @@ import (
 	"github.com/cplieger/manade/internal/r5/docker"
 )
 
-// TestImages runs each shipped image's images/<name>/smoke.sh in a container
+// TestImages runs each shipped image's images/runner-<name>/smoke.sh in a container
 // created from the request Runner writes for a profile on that image, so its
 // user, entrypoint and security options are the pool's. It needs the -dev
 // tags in the daemon, which building images/ in order writes:
 //
-//	docker build -t ghcr.io/cplieger/manade-runner:base-dev -f images/base/Dockerfile .
+//	docker build -t ghcr.io/cplieger/manade-runner:base-dev -f images/runner-base/Dockerfile .
 //	(then build, browser and docker)
 //	go test -tags integration -run TestImages ./internal/r5/jobspec/
 func TestImages(t *testing.T) {
@@ -51,7 +51,7 @@ func TestImages(t *testing.T) {
 				t.Skip("the daemon has no sysbox-runc runtime")
 			}
 			img := shippedImage(t, c, tt.image)
-			script, err := os.ReadFile(filepath.Join("..", "..", "..", "images", tt.image, "smoke.sh"))
+			script, err := os.ReadFile(filepath.Join("..", "..", "..", "images", "runner-"+tt.image, "smoke.sh"))
 			if err != nil {
 				t.Fatal(err)
 			}

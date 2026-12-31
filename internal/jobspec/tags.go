@@ -2,45 +2,31 @@ package jobspec
 
 import (
 	"regexp"
-	"strconv"
 
 	"github.com/cplieger/manade/internal/config"
 )
 
-// RunnerRepo is the package the shipped runner images are published in.
-const RunnerRepo = "ghcr.io/cplieger/manade-runner"
+// The packages of the images manade ships, one for each: what a profile calls base is
+// published as RunnerImages + "base".
+const (
+	RunnerImages = "ghcr.io/escarcelle/manade-runner-"
+	HostImage    = "ghcr.io/escarcelle/manade-host"
+)
 
-// moduleMajor is the major of a build whose version is not a release tag: the
-// module path's, which has no /vN suffix.
-const moduleMajor = 1
-
-// releaseRe is a release tag, its major and its prerelease.
-var releaseRe = regexp.MustCompile(`^v(\d{1,6})\.\d{1,6}\.\d{1,6}(-[0-9A-Za-z.-]+)?$`)
-
-// channel answers the major and channel of a build of version: a release
-// tag's own major, stable only without a prerelease; any other version
-// (dev, ci) is moduleMajor on the dev channel.
-func channel(version string) (major int, dev bool) {
-	m := releaseRe.FindStringSubmatch(version)
-	if m == nil {
-		return moduleMajor, true
-	}
-	n, _ := strconv.Atoi(m[1]) // at most six digits
-	return n, m[2] != ""
-}
+// stableRe is a release without a prerelease, and its major.
+var stableRe = regexp.MustCompile(`^(v\d{1,6})\.\d{1,6}\.\d{1,6}$`)
 
 // ImageRef is the reference profile p's image is pulled by on a host built
-// at version: the one it names, or a shipped image's moving tag of the
-// host's major and channel, so a host never follows a job image of a
-// contract it cannot run.
+// at version: the one it names, or a shipped image's newest of the host's major,
+// so a host never follows a job image of a contract it cannot run. Every build that is
+// no stable release follows the newest test version.
 func ImageRef(p *config.Profile, version string) string {
 	if !p.Shipped() {
 		return p.Image
 	}
-	major, dev := channel(version)
-	tag := p.Image + "-v" + strconv.Itoa(major)
-	if dev {
-		tag += "-dev"
+	tag := "dev"
+	if m := stableRe.FindStringSubmatch(version); m != nil {
+		tag = m[1]
 	}
-	return RunnerRepo + ":" + tag
+	return RunnerImages + p.Image + ":" + tag
 }

@@ -1,5 +1,5 @@
 # check=error=true
-FROM ghcr.io/cplieger/manade-runner:build-dev
+FROM ghcr.io/escarcelle/manade-runner-build:dev
 USER root
 ARG PKG_REFRESH=static
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -13,6 +13,6 @@ RUN echo "OS package refresh: ${PKG_REFRESH}" \
     iptables \
     procps \
     && rm -rf /var/lib/apt/lists/*
-COPY --chmod=755 images/docker/manade-dockerd-run.sh /usr/local/bin/manade-dockerd-run
+COPY --chmod=755 images/runner-docker/manade-dockerd-run.sh /usr/local/bin/manade-dockerd-run
 LABEL manade.runner-image=docker manade.agent-diagnostics=/home/runner/_diag manade.agent-job-process=Runner.Worker
 USER runner

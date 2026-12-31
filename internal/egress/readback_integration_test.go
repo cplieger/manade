@@ -12,7 +12,7 @@ import (
 // Every rule set loads in the host image's nft, and its kernel lists it as
 // Compare reads it, which testdata/readback only recorded once.
 func TestCompareAcceptsALiveListing(t *testing.T) {
-	const image = "ghcr.io/cplieger/manade-runner:host-dev"
+	const image = "manade-host:test"
 	for _, sc := range scenarios() {
 		t.Run(sc.name, func(t *testing.T) {
 			rs := generate(t, sc.name)

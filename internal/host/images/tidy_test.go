@@ -15,7 +15,7 @@ import (
 
 func TestTidy(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		browserRef := jobspec.RunnerRepo + ":browser-v1-dev"
+		browserRef := jobspec.RunnerImages + "browser:dev"
 		hs := newHarness(t, internetHost(), profileOf("small", "base"), profileOf("browser", "browser"))
 		hs.d.serve(baseRef, shipped("sha256:a1", "base", digest(1)))
 		hs.d.serve(browserRef, shipped("sha256:w1", "browser", digest(9)))
@@ -146,7 +146,7 @@ func TestTidyKeepsANamedTag(t *testing.T) {
 
 func TestRecordSurvivesARestart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		browserRef := jobspec.RunnerRepo + ":browser-v1-dev"
+		browserRef := jobspec.RunnerImages + "browser:dev"
 		hs := newHarness(t, internetHost(), profileOf("browser", "browser"))
 		hs.d.serve(browserRef, shipped("sha256:w1", "browser", digest(9)))
 		hs.start()

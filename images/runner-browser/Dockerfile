@@ -1,5 +1,5 @@
 # check=error=true
-FROM ghcr.io/cplieger/manade-runner:build-dev
+FROM ghcr.io/escarcelle/manade-runner-build:dev
 USER root
 # renovate: datasource=node-version depName=node versioning=node
 ARG NODE_VERSION=26.15.1

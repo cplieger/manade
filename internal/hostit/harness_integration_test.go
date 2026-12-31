@@ -5,11 +5,12 @@
 // dials the hosts socket of a relay to the test, and the test calls its API
 // over that connection. It needs the docker CLI, a daemon that runs
 // privileged containers, and the images CI's docker job bakes (or a local
-// build of images/ in order, each runner image tagged <name>-dev, and the
-// root Dockerfile tagged as MANADE_APP_IMAGE names, default ci-smoke:latest):
+// build of them, each tagged manade-<folder>:test, and the root Dockerfile
+// tagged as MANADE_APP_IMAGE names, default ci-smoke:latest):
 //
-//	docker build -t ghcr.io/cplieger/manade-runner:base-dev -f images/base/Dockerfile .
-//	(then build, browser and host)
+//	docker buildx bake --load
+//	docker tag ghcr.io/escarcelle/manade-host:dev manade-host:test
+//	(and so on for runner-base, runner-build and runner-browser)
 //	docker build -t ci-smoke:latest .
 //	go test -tags integration ./internal/hostit/
 package hostit
@@ -39,8 +40,14 @@ import (
 	"github.com/cplieger/manade/internal/jobspec"
 )
 
-// baked is the tag CI's docker job and a local build give runner image name.
-func baked(name string) string { return jobspec.RunnerRepo + ":" + name + "-dev" }
+// baked is the name that the CI and a local build give image name for the tests: that of its
+// folder below images/, where a runner image is runner-<name>.
+func baked(name string) string {
+	if name != "host" {
+		name = "runner-" + name
+	}
+	return "manade-" + name + ":test"
+}
 
 // appImage is the control plane's image.
 func appImage() string { return cmp.Or(os.Getenv("MANADE_APP_IMAGE"), "ci-smoke:latest") }

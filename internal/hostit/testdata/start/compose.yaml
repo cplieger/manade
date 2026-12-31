@@ -28,7 +28,7 @@ services:
   # The machine that runs the jobs, with a Docker of its own inside. manade has no access to
   # the Docker of this computer, and neither has a job.
   manade-host:
-    image: ghcr.io/cplieger/manade-runner:host-dev
+    image: ghcr.io/escarcelle/manade-host:dev
     container_name: manade-host
     restart: unless-stopped
     privileged: true  # for the Docker inside

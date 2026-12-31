@@ -31,8 +31,8 @@ const testVersion = "v1.0.0-dev.12"
 
 // The references the shipped profiles resolve to at testVersion.
 const (
-	baseRef  = jobspec.RunnerRepo + ":base-v1-dev"
-	buildRef = jobspec.RunnerRepo + ":build-v1-dev"
+	baseRef  = jobspec.RunnerImages + "base:dev"
+	buildRef = jobspec.RunnerImages + "build:dev"
 )
 
 func digest(n int) string { return fmt.Sprintf("sha256:%064x", n) }
@@ -45,7 +45,7 @@ type remote struct {
 
 // shipped is a shipped image of name, its user runner (1001:1001).
 func shipped(id, name, repoDigest string) remote {
-	img := docker.Image{ID: id, RepoDigests: []string{jobspec.RunnerRepo + "@" + repoDigest}}
+	img := docker.Image{ID: id, RepoDigests: []string{jobspec.RunnerImages + name + "@" + repoDigest}}
 	img.Config.User = "runner"
 	img.Config.Labels = agentLabels()
 	img.Config.Labels[docker.LabelRunnerImage] = name
