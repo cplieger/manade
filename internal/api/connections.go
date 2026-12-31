@@ -113,7 +113,7 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "connections.take_over_all", Method: http.MethodPost, Path: "/connections/take-over-all", Access: scoped(access.RightConnections), Owners: owners, Status: http.StatusAccepted,
-			Summary: "Work with everything that is in the way", Description: "Does what connections.take_over does with each scale set and runner group that status.get names under name_taken now, as after an update from an older manade or with a new store. Take it only where all of them are yours. A runner group that is taken over can hold scale sets that are in the way next, so ask again while status.get names some.",
+			Summary: "Work with everything that is in the way", Description: "Does what connections.take_over does with each scale set and runner group that status.get names under name_taken now, as after an update from an older manade or with a new store. Take it only where all of them are yours. A runner group that is taken over can hold scale sets that are in the way next, and a call that fails has taken over what came before it, so ask again while status.get names some.",
 			Response: reflect.TypeFor[wire.TakenOver](),
 		},
 	}, []httpwire.Binding{

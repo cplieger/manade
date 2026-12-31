@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="eb451bd01ac05bf1">
+<meta name="document-digest" content="54f07c0ab213cb23">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -4801,7 +4801,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opConnectionsTakeOverAll"><code>POST /api/connections/take-over-all</code> connections.take_over_all</h3>
 <p>Work with everything that is in the way</p>
-<p>Does what connections.take_over does with each scale set and runner group that status.get names under name_taken now, as after an update from an older manade or with a new store. Take it only where all of them are yours. A runner group that is taken over can hold scale sets that are in the way next, so ask again while status.get names some.</p>
+<p>Does what connections.take_over does with each scale set and runner group that status.get names under name_taken now, as after an update from an older manade or with a new store. Take it only where all of them are yours. A runner group that is taken over can hold scale sets that are in the way next, and a call that fails has taken over what came before it, so ask again while status.get names some.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>

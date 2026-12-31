@@ -365,3 +365,30 @@ func TestNothingIsGivenWhileARepositoryLeaves(t *testing.T) {
 		t.Errorf("once it is gone: %q, want it saved", bad)
 	}
 }
+
+// The usual kind of job of a repository may be one for its whole account, and none for
+// another account, which the settings alone cannot tell.
+func TestTheUsualKindIsForTheRepositorysAccount(t *testing.T) {
+	s := newStore(t)
+	key := Credential{Key: "key", Name: "key", Kind: CredentialToken, Binding: 7, Sealed: "text"}
+	repos := []serving.Repository{{ID: 11, Account: 5, Name: "app", Private: true}}
+	if err := s.PutCredential(t.Context(), &key); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.SaveReading(t.Context(), &Account{Account: serving.Account{ID: 5, Name: "alice"}, Credential: "key", Binding: 7}, repos); !ok || err != nil {
+		t.Fatalf("the reading is not saved: %t, %v", ok, err)
+	}
+	for access, refused := range map[string]bool{config.WholeAccount(5): false, config.WholeAccount(6): true} {
+		err := s.Edit(t.Context(), "test", func(set *config.Settings) error {
+			p := set.Profiles["default"]
+			p.Access = []string{access}
+			set.Profiles["default"] = p
+			set.Repositories = map[string]config.Repository{config.RepositoryKey(11): {DefaultProfile: "default"}}
+			return nil
+		})
+		bad, _ := errors.AsType[errcode.FieldErrors](err)
+		if got := len(bad) == 1 && bad[0].Path == "repositories[github:11].default_profile" && bad[0].Code == "profile_refuses"; got != refused || err != nil && !refused {
+			t.Errorf("for %s: %v, want it refused: %t", access, err, refused)
+		}
+	}
+}

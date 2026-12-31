@@ -306,6 +306,14 @@ func (f *findings) served(section, key, name string, s *Settings, whom func(acce
 	}
 }
 
+// OfOthers is the finding that the usual profile name of repository id is for repositories
+// and accounts that it is none of. Check cannot see it where the profile names an account,
+// since whose a repository is stands nowhere in the settings.
+func OfOthers(id int64, name string) Finding {
+	at := RepositoryPath(RepositoryKey(id)) + ".default_profile"
+	return Finding{Path: at, Code: codeProfileRefuses, RestsOn: []string{at, ProfilePath(name) + ".access"}}
+}
+
 func (f *findings) pool(s *Settings) {
 	if !IsPoolName(s.Pool.Name) {
 		f.refuse("pool.name", errcode.FieldPattern)

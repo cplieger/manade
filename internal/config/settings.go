@@ -107,6 +107,9 @@ func WholeAccount(id int64) string { return accountPrefix + strconv.FormatInt(id
 
 const accountPrefix = "github-account:"
 
+// ForAccounts reports that p names an account in its Access.
+func (p *Profile) ForAccounts() bool { return slices.ContainsFunc(p.Access, accountRe.MatchString) }
+
 // Serving answers what holds for the repository of account, and false where manade does not
 // serve it. What somebody set for the repository itself comes before what they set for the
 // account.
