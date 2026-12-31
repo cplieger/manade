@@ -8,7 +8,7 @@ manade makes a backup every night, without any setup. The backups lie on the sam
 
 | Backup | When | How many stay |
 | --- | --- | --- |
-| Nightly | At 2 o'clock UTC, unless you change the time zone. If manade was off then, at its next start | 7 |
+| Nightly | At 2 o'clock by the clock of the container, unless you set a [time zone](configuration.md#general). If manade was off then, at its next start | 7 |
 | By hand | When you ask for one with [`backups.make`](api-reference.md#post-apibackupsmake-backupsmake) | 7 |
 | By an API key | When a program asks with the same call, at most once in 5 minutes | 3 |
 
@@ -44,11 +44,11 @@ At first the backups are in `DATA_DIR/backups`, in the volume of the data. If th
    ```
 
 3. Run `docker compose up -d`.
-4. Choose the folder by its name. The function `manade` comes from [Create an API key](setup-by-api.md#create-an-api-key):
+4. Choose the folder by its name. This takes no API key, so [sign in from a terminal](setup-by-api.md#sign-in-again) first:
 
    ```sh
-   manade "$API/backups/move" -d '{"folder": "manade"}'
-   manade "$API/backups/folders" | jq .
+   person "$API/backups/move" -H "Account-Expect: $WHO" -d '{"folder": "manade"}'
+   person "$API/backups/folders" | jq .
    ```
 
 The second command shows the folder under `chosen`. You can choose `/backups` itself with the name `.`, or a folder directly in it.

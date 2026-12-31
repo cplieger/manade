@@ -76,7 +76,7 @@ A time that ends in `_ms` is in milliseconds. One minute is `60000` and one hour
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `time_zone` | `UTC` | The time zone for the statistics by day and for the hour of the nightly backup, by its name, such as `Europe/Paris` |
+| `time_zone` | _(empty)_ | The time zone for the statistics by day and for the hour of the nightly backup, by its name, such as `Europe/Paris`. Empty means the clock of the container, which `TZ` in the start file sets. Without `TZ` that is UTC |
 
 ### Pool
 
@@ -98,7 +98,7 @@ A small job can start before a large one that finds no room. Without `head_reser
 | `evidence_of_all` | `false` | `true` keeps these logs of every job. Otherwise manade keeps them only if the runner ended badly or ran too long |
 | `journal_days` | `400` | How long manade keeps who did what. From 90 to 3650 days, and 20,000 lines at most |
 
-A shorter time deletes what is older. So an API key needs the right `history` for that save.
+A shorter time deletes what is older. So an API key needs the right `history` for that save, and you need to have signed in within the last 10 minutes.
 
 ### Log
 
@@ -123,7 +123,7 @@ You need it only for [a machine on another computer](machines.md#a-machine-on-an
 | `by_hand` | `7` | How many backups stay that you made yourself |
 | `by_key` | `3` | How many backups stay that an API key made |
 
-Each number goes from 0 to 1000, and 0 means that manade makes none of that kind. Only you can save a smaller number, with a fresh sign-in and no API key. [Backups](backups.md) shows how to choose the folder.
+Each number goes from 0 to 1000, and 0 means that manade makes none of that kind. Only you can save this section, [signed in](setup-by-api.md#sign-in-again) within the last 10 minutes. An API key cannot. [Backups](backups.md) shows how to choose the folder.
 
 ## Take the settings away as a file
 
@@ -147,7 +147,7 @@ manade "$API/settings/import" --data-binary @manade-settings.json | jq .
 
 manade takes all of the file or nothing. Each section in the file replaces the one that is there. A kind of job that is not in the file is then gone. If a value breaks a rule, the answer names it and nothing changes.
 
-An API key needs the rights `settings`, `history`, `connections`, `runners` and `commands` for this. If the file pauses a machine or lets it take jobs again, the key also needs `jobs`.
+An API key needs the rights `settings`, `connections`, `runners` and `commands` for this. If the file shortens a time of the history, the key also needs `history`. If it pauses a machine or lets it take jobs again, the key also needs `jobs`.
 
 The file can come from another installation. These things then need your attention:
 
