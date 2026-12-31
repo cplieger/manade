@@ -61,8 +61,9 @@ type ConnectionView struct {
 	Kind ConnectionKind `json:"kind"`
 	// Version changes with each new text. Removing the key takes it.
 	Version string `json:"version"`
-	// Problem is a code that says why the key serves nobody, left out for one
-	// that works.
+	// Problem is a code for what is wrong with the key, or for what kept the last look at
+	// what it reaches, left out for one that works. While only a look has failed its
+	// accounts are served on.
 	Problem string `json:"problem,omitempty"`
 	// Accounts are those it serves, and AlsoReaches those it reaches too, which
 	// another key serves.
@@ -78,7 +79,7 @@ type ConnectionAccount struct {
 	// ReadAt is when its repositories were last read whole, left out before that.
 	ReadAt time.Time `json:"read_at,omitzero"`
 	Name   string    `json:"name"`
-	// Problem is a code that says why it cannot be read now, left out where it can.
+	// Problem is a code that says why it could not be read last, left out where it could.
 	Problem string `json:"problem,omitempty"`
 	// Missing are the rights that the App lacks there, as GitHub writes them, such as
 	// administration:write, left out where it has all and for a token. Without

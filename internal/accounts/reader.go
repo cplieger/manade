@@ -18,25 +18,6 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
-// The problems of a key or an account that are manade's own; any other is
-// forgeapi's code for the refusal.
-const (
-	// problemReconnect is a key with no text: it came out of a backup, or its
-	// key file is another.
-	problemReconnect = store.ProblemNoText
-	// problemSuspended is an installation somebody suspended at GitHub.
-	problemSuspended = "installation_suspended"
-	// ProblemNotInstalled is an account the App is no longer installed at, so its key
-	// reaches nothing there.
-	ProblemNotInstalled = "not_installed"
-	// problemNotReached is an account of which the token reaches no repository any more.
-	problemNotReached = "not_reached"
-	// problemNobody is a key that reaches no account.
-	problemNobody = "reaches_nobody"
-	// problemUnread is a reading that failed with no code.
-	problemUnread = "unread"
-)
-
 // listWait bounds one whole list, so that one slow answer does not hold the other
 // keys up for good.
 const listWait = 2 * time.Minute
@@ -447,19 +428,4 @@ func repositoriesOf(found []forgeapi.Repository) []serving.Repository {
 		out = append(out, serving.Repository{ID: r.ForgeID, Account: r.Owner.ForgeID, Name: name, Private: private, Archived: r.Archived})
 	}
 	return out
-}
-
-// NeedsReconnect reports whether err says that a key has no text to work with.
-func NeedsReconnect(err error) bool { return err != nil && ProblemOf(err) == problemReconnect }
-
-// ProblemOf is the code of a refusal.
-func ProblemOf(err error) string {
-	fe, ok := errors.AsType[*forgeapi.Error](err)
-	switch {
-	case errors.Is(err, creds.ErrRecordInvalid) || ok && fe.Code == forgeapi.CodeReconnectRequired:
-		return problemReconnect
-	case ok && fe.Code != "":
-		return fe.Code
-	}
-	return problemUnread
 }

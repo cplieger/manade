@@ -740,6 +740,8 @@
           "runner_outdated",
           "no_connection",
           "connection_unusable",
+          "connection_unused",
+          "connection_unread",
           "account_unreadable",
           "account_without_key",
           "queue_unread",

@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -319,11 +320,20 @@ func (cs *conditions) gitHub(o *store.Overview) {
 	if len(o.Credentials) == 0 {
 		cs.add(codeNoConnection, "", time.Time{})
 	}
-	unusable := map[string]bool{}
+	told := map[string]bool{} // the keys whose problem is that of their accounts too
+	key := func(code ConditionCode, key, problem string) {
+		told[key] = true
+		cs.add(code, key, time.Time{}).SetText(factReason, health.Text(problem))
+	}
 	for i := range o.Credentials {
-		if c := &o.Credentials[i]; c.Problem != "" {
-			unusable[c.Key] = true
-			cs.add(codeConnectionUnusable, c.Key, time.Time{}).SetText(factReason, health.Text(c.Problem))
+		switch c := &o.Credentials[i]; {
+		case c.Problem == "":
+		case accounts.Unused(c.Problem):
+			cs.add(codeConnectionUnused, c.Key, time.Time{}).SetText(factReason, health.Text(c.Problem))
+		case accounts.Unread(c.Problem):
+			key(codeConnectionUnread, c.Key, c.Problem)
+		default:
+			key(codeConnectionUnusable, c.Key, c.Problem)
 		}
 	}
 	for i := range o.Accounts {
@@ -332,7 +342,11 @@ func (cs *conditions) gitHub(o *store.Overview) {
 		if a.Credential == "" && len(o.Credentials) > 0 && slices.ContainsFunc(o.Serves, func(r serving.Row) bool { return r.Account == a.ID && r.Leaving.IsZero() }) {
 			cs.add(codeAccountNoKey, id, time.Time{})
 		}
-		if a.Problem != "" && !unusable[a.Credential] {
+		switch {
+		case a.Problem == "" || told[a.Credential]:
+		case accounts.Unread(a.Problem):
+			key(codeConnectionUnread, a.Credential, a.Problem)
+		default:
 			cs.add(codeAccountUnreadable, id, time.Time{}).SetText(factReason, health.Text(a.Problem))
 		}
 		if len(a.Missing) > 0 {
