@@ -35,7 +35,7 @@ func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Query: reflect.TypeFor[wire.JobStatsQuery](), Response: reflect.TypeFor[wire.Rows[wire.JobStats]](), Codes: unknown,
 		},
 	}, []httpwire.Binding{
-		httpwire.Bind("stats.days", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.DaysQuery, httpwire.None, httpwire.None]) (out wire.DayStats, err error) {
+		bind(o, "stats.days", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.DaysQuery, httpwire.None, httpwire.None]) (out wire.DayStats, err error) {
 			w, err := window(ctx, o, &c.Query.Counted)
 			if err != nil {
 				return out, err
@@ -48,7 +48,7 @@ func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			f, err := days.Frames()
 			return wire.DayStats{Jobs: f.Jobs, RunnerTime: f.RunnerTime, Waited: f.Waited, Ran: f.Ran}, err
 		}),
-		httpwire.Bind("stats.jobs", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.JobStatsQuery, httpwire.None, httpwire.None]) (none wire.Rows[wire.JobStats], err error) {
+		bind(o, "stats.jobs", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.JobStatsQuery, httpwire.None, httpwire.None]) (none wire.Rows[wire.JobStats], err error) {
 			w, err := window(ctx, o, &c.Query.Counted)
 			if err != nil {
 				return none, err

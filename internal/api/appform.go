@@ -57,10 +57,10 @@ func appForms(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Request: reflect.TypeFor[wire.FinishApp](), Response: reflect.TypeFor[wire.AppMade](), Codes: []errcode.Code{codes.AppFormEnded, codes.AppCodeRefused, codes.AppNotFetched, codes.AppKeyLost},
 		},
 	}, []httpwire.Binding{
-		httpwire.Bind("connections.start_app", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.NewApp, httpwire.None]) (wire.AppForm, error) {
+		bind(o, "connections.start_app", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.NewApp, httpwire.None]) (wire.AppForm, error) {
 			return startApp(ctx, forms, &c.Body)
 		}),
-		httpwire.Bind("connections.finish_app", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.FinishApp, httpwire.None]) (httpwire.Status[wire.AppMade], error) {
+		bind(o, "connections.finish_app", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.FinishApp, httpwire.None]) (httpwire.Status[wire.AppMade], error) {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), appWait)
 			defer cancel()
 			made, at, err := finishApp(ctx, o, forms, &c.Body)

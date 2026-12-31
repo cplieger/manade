@@ -62,7 +62,7 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		rows[i].Owners = entryOwners()
 	}
 	return rows, []httpwire.Binding{
-		httpwire.Bind("repositories.list", func(ctx context.Context, c repositoryListCall) (repositoryRows, error) {
+		bind(o, "repositories.list", func(ctx context.Context, c repositoryListCall) (repositoryRows, error) {
 			all, err := repositoryViews(ctx, o)
 			if err != nil {
 				return repositoryRows{}, err
@@ -79,16 +79,16 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			rows, err := offered(ctx, c, "repositories.list", all, (*repository).place, q.Offers, (*repository).offer, func(r *repository) wire.RepositoryView { return r.RepositoryView })
 			return repositoryRows{List: rows, Counted: counts}, err
 		}),
-		httpwire.Bind("repositories.get", func(ctx context.Context, c repositoryCall) (wire.RepositoryView, error) {
+		bind(o, "repositories.get", func(ctx context.Context, c repositoryCall) (wire.RepositoryView, error) {
 			return repositoryView(ctx, o, c.Params.ID)
 		}),
-		httpwire.Bind("repositories.save", func(ctx context.Context, c httpwire.Call[wire.RepositoryParams, httpwire.None, wire.SaveRepository, httpwire.None]) (wire.RepositoryView, error) {
+		bind(o, "repositories.save", func(ctx context.Context, c httpwire.Call[wire.RepositoryParams, httpwire.None, wire.SaveRepository, httpwire.None]) (wire.RepositoryView, error) {
 			return saveRepository(ctx, o, c.Params.ID, c.IfMatch, &c.Body.Value)
 		}),
-		httpwire.Bind("repositories.save_many", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.SaveManyQuery, wire.SaveRepositories, httpwire.None]) (wire.SavedRepositories, error) {
+		bind(o, "repositories.save_many", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.SaveManyQuery, wire.SaveRepositories, httpwire.None]) (wire.SavedRepositories, error) {
 			return saveRepositories(ctx, o, c.Body.Items, c.Query.Offers)
 		}),
-		httpwire.Bind("repositories.stop_now", func(ctx context.Context, c repositoryCall) (wire.RepositoryView, error) {
+		bind(o, "repositories.stop_now", func(ctx context.Context, c repositoryCall) (wire.RepositoryView, error) {
 			r, err := repositoryAt(ctx, o, c.Params.ID)
 			if err != nil {
 				return wire.RepositoryView{}, err

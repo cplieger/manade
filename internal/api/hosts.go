@@ -100,7 +100,7 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		rows[i].Owners = entryOwners()
 	}
 	return rows, []httpwire.Binding{
-		httpwire.Bind("hosts.list", func(ctx context.Context, c hostListCall) (httpwire.List[wire.HostView], error) {
+		bind(o, "hosts.list", func(ctx context.Context, c hostListCall) (httpwire.List[wire.HostView], error) {
 			all, err := hostViews(ctx, o)
 			if err != nil {
 				return httpwire.List[wire.HostView]{}, err
@@ -108,11 +108,11 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			all = slices.DeleteFunc(all, func(h host) bool { return !c.Query.Q.Finds(string(h.Name)) })
 			return offered(ctx, c, "hosts.list", all, (*host).place, c.Query.Offers, (*host).offer, func(h *host) wire.HostView { return h.HostView })
 		}),
-		httpwire.Bind("hosts.get", func(ctx context.Context, c hostCall) (wire.HostView, error) { return hostView(ctx, o, c.Params.Name) }),
-		httpwire.Bind("hosts.create", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.NewHost, httpwire.None]) (hostAnswer, error) {
+		bind(o, "hosts.get", func(ctx context.Context, c hostCall) (wire.HostView, error) { return hostView(ctx, o, c.Params.Name) }),
+		bind(o, "hosts.create", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.NewHost, httpwire.None]) (hostAnswer, error) {
 			return addHost(ctx, o, &c.Body)
 		}),
-		httpwire.Bind("hosts.save", func(ctx context.Context, c httpwire.Call[wire.HostParams, httpwire.None, wire.SaveHost, httpwire.None]) (wire.HostView, error) {
+		bind(o, "hosts.save", func(ctx context.Context, c httpwire.Call[wire.HostParams, httpwire.None, wire.SaveHost, httpwire.None]) (wire.HostView, error) {
 			name := string(c.Params.Name)
 			if err := saveEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name), Whole: true, Tag: c.IfMatch}, func(set *config.Settings) error {
 				h := set.Hosts[name]
@@ -124,22 +124,22 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			}
 			return hostView(ctx, o, c.Params.Name)
 		}),
-		httpwire.Bind("hosts.delete", func(ctx context.Context, c hostCall) (httpwire.None, error) {
+		bind(o, "hosts.delete", func(ctx context.Context, c hostCall) (httpwire.None, error) {
 			return httpwire.None{}, removeHost(ctx, o, string(c.Params.Name), c.IfMatch)
 		}),
-		httpwire.Bind("hosts.join", func(ctx context.Context, c hostCall) (wire.JoinCode, error) {
+		bind(o, "hosts.join", func(ctx context.Context, c hostCall) (wire.JoinCode, error) {
 			return joinCode(ctx, o, string(c.Params.Name))
 		}),
-		httpwire.Bind("hosts.cancel_join", func(ctx context.Context, c hostCall) (wire.HostView, error) {
+		bind(o, "hosts.cancel_join", func(ctx context.Context, c hostCall) (wire.HostView, error) {
 			if err := o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error { return tx.CancelJoins(actor(ctx), string(c.Params.Name)) }); err != nil {
 				return wire.HostView{}, err
 			}
 			return hostView(ctx, o, c.Params.Name)
 		}),
-		httpwire.Bind("hosts.test", testHost(o)),
-		httpwire.Bind("hosts.apply_now", applyNow(o)),
-		httpwire.Bind("hosts.pause", accepting(o, false)),
-		httpwire.Bind("hosts.resume", accepting(o, true)),
+		bind(o, "hosts.test", testHost(o)),
+		bind(o, "hosts.apply_now", applyNow(o)),
+		bind(o, "hosts.pause", accepting(o, false)),
+		bind(o, "hosts.resume", accepting(o, true)),
 	}
 }
 

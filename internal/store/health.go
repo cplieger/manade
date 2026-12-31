@@ -15,6 +15,9 @@ import (
 // Healthy reports false while nothing of manade's own rows can be saved: the disk has refused
 // every save for two minutes or longer, or the file is no longer in its place.
 func (s *Store) Healthy() bool {
+	if s.db == nil {
+		return false
+	}
 	st, _ := s.db.State(context.Background()) // what it counts is there whatever the file says
 	return !slices.ContainsFunc(st.Conditions, func(c health.Condition) bool {
 		return c.Code == sqlitestore.CondFailing || c.Code == sqlitestore.CondGone
