@@ -345,6 +345,45 @@ func TestControlPlaneLogsNoCredential(t *testing.T) {
 	})
 }
 
+// Everybody behind a reverse proxy has their own address, by the word of the proxy that the
+// owner has named: the wrong passwords of one hold up nobody else, and HTTPS up to the proxy
+// is HTTPS.
+func TestAProxyIsNoVisitor(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
+	useSocket(t)
+	out, stop := startControlPlane(t)
+	defer stop()
+	person := makeOwner(t, out, dir)
+	_, plain := ports(t, out, dir)
+	proxy := &net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 9)}}
+	plain.Transport = &http.Transport{DialContext: proxy.DialContext, DisableKeepAlives: true}
+	signIn := func(from, password string) reply {
+		return plain.call(t, http.MethodPost, "/api/auth/login/password", map[string]string{"username": "alice@home.example", "password": password},
+			"Account-Expect", "", "X-Forwarded-For", from, "X-Forwarded-Proto", "https")
+	}
+	if a := signIn("203.0.113.8", "a long enough passphrase"); a.status == http.StatusOK {
+		t.Errorf("before anybody has named the proxy its word counts: %d %s", a.status, a.body)
+	}
+	const path = "/api/signin/reach"
+	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
+	now := read[settingsapi.View[reachapi.Reach]](t, person.call(t, http.MethodGet, path, nil), http.StatusOK)
+	now.Value.TrustedProxies = reachapi.Proxies{"127.0.0.9"}
+	read[any](t, person.call(t, http.MethodPut, path, map[string]any{"value": now.Value}, "If-Match", `"`+now.Tag+`"`, "Account-Expect", hint), http.StatusOK)
+	wrong := http.StatusUnauthorized
+	for range 30 {
+		if wrong = signIn("203.0.113.7", "a wrong passphrase").status; wrong != http.StatusUnauthorized {
+			break
+		}
+	}
+	if wrong != http.StatusTooManyRequests {
+		t.Fatalf("30 wrong passwords in a row end with %d, want 429", wrong)
+	}
+	if a := signIn("203.0.113.8", "a long enough passphrase"); a.status != http.StatusOK {
+		t.Errorf("somebody else behind the proxy gets %d %s, want in", a.status, a.body)
+	}
+}
+
 // A program that watches manade calls the ops port by a name, which the owner saves. The
 // name counts at once and after a restart.
 func TestTheNamesThatMonitoringUses(t *testing.T) {
