@@ -20,6 +20,7 @@ type ProfileParams struct {
 
 // ProfilesQuery is a page of the kinds of job.
 type ProfilesQuery struct {
+	Q httpwire.Search `json:"q,omitempty"`
 	httpwire.Page
 	httpwire.AskOffers
 }

@@ -108,7 +108,7 @@ func TestTheJournalStaysAsLongAsTheSettingsSay(t *testing.T) {
 		if err := housekeeper(st, &cfg).keep(t.Context(), time.Now().Add(c.after)); err != nil {
 			t.Fatal(err)
 		}
-		if l, err := st.Journal(t.Context(), &store.JournalQuery{}, nil, false, 5); err != nil || l.Total != c.want {
+		if l, err := st.Journal(t.Context(), &store.JournalQuery{}, nil, false, 5, false); err != nil || l.Total != c.want {
 			t.Errorf("%d lines after %v, %v; want %d", l.Total, c.after, err, c.want)
 		}
 	}

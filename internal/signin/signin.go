@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/cplieger/access"
@@ -119,10 +120,10 @@ func (s *Service) Close(ctx context.Context) error {
 	return errors.Join(s.Shutdown(ctx), s.limiter.Shutdown(ctx))
 }
 
-// Audit writes down who was refused.
+// Audit writes down who was refused. A sign-in that waits for its second step is not.
 func Audit(log *slog.Logger) func(*http.Request, access.AuditEvent) {
 	return func(r *http.Request, e access.AuditEvent) {
-		if e.Success {
+		if e.Success || strings.HasSuffix(e.Kind, ".pending") {
 			return
 		}
 		log.WarnContext(r.Context(), "signin.request.refused", "event", e.Kind, "reason", e.Reason, "client", e.IP, "user_id", e.UserID, "key_id", e.KeyID)

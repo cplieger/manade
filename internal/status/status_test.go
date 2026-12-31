@@ -251,7 +251,17 @@ func TestWhatIsWrong(t *testing.T) {
 		"for a moment after a save": {func(f *Facts) { f.Known.Settings.Revision, f.Pool.Hosts[0].Profiles = 2, nil }, ""},
 		"no key":                    {func(f *Facts) { f.Known.Credentials, f.Known.Accounts = nil, nil }, "no_connection::"},
 		"a key that ended":          {func(f *Facts) { f.Known.Credentials[0].Problem, f.Known.Accounts[0].Problem = "refused", "refused" }, "connection_unusable:home:refused"},
-		"an account out of reach":   {func(f *Facts) { f.Known.Accounts[0].Problem = "not_reached" }, "account_unreadable:5:not_reached"},
+		"a key that serves nobody":  {func(f *Facts) { f.Known.Credentials[0].Problem = "accounts_have_a_key" }, "connection_unused:home:accounts_have_a_key"},
+		"GitHub did not answer":     {func(f *Facts) { f.Known.Credentials[0].Problem = "instance_unreachable" }, "connection_unread:home:instance_unreachable"},
+		"not for one account":       {func(f *Facts) { f.Known.Accounts[0].Problem = "rate_limited" }, "connection_unread:home:rate_limited"},
+		"one account not read and another suspended": {func(f *Facts) {
+			f.Known.Accounts[0].Problem = "rate_limited"
+			f.Known.Accounts = append(f.Known.Accounts, store.Account{ID: 6, Credential: "home", Problem: "installation_suspended"})
+		}, "account_unreadable:6:installation_suspended connection_unread:home:rate_limited"},
+		"no answer beside an account that is suspended": {func(f *Facts) {
+			f.Known.Credentials[0].Problem, f.Known.Accounts[0].Problem = "unread", "installation_suspended"
+		}, "account_unreadable:5:installation_suspended connection_unread:home:unread"},
+		"an account out of reach": {func(f *Facts) { f.Known.Accounts[0].Problem = "not_reached" }, "account_unreadable:5:not_reached"},
 		"rights that the App lacks": {func(f *Facts) {
 			f.Known.Accounts[0].Missing = []string{"administration:write", "actions_variables:write"}
 		}, "account_rights_missing:5:administration:write actions_variables:write"},

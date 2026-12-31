@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"time"
 
@@ -32,9 +34,9 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	const one = "/runs/{id}"
 	rows := []httpwire.Endpoint{
 		{
-			Name: "runs.list", Method: http.MethodGet, Path: "/runs", Access: scoped(access.RightView), List: true, Changes: []string{store.ListRuns},
-			Summary: "List the finished jobs", Description: "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, ended_from and ended_to narrow the list.",
-			Query: reflect.TypeFor[wire.RunsQuery](), Response: reflect.TypeFor[httpwire.List[wire.RunView]](),
+			Name: "runs.list", Method: http.MethodGet, Path: "/runs", Access: scoped(access.RightView), List: true, Searches: searchedJobs, Changes: []string{store.ListRuns},
+			Summary: "List the finished jobs", Description: "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what.",
+			Query: reflect.TypeFor[wire.RunsQuery](), Response: reflect.TypeFor[wire.Rows[wire.RunView]](),
 		},
 		{
 			Name: "runs.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView), Changes: []string{store.ListRuns},
@@ -62,22 +64,22 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Request: reflect.TypeFor[wire.ClearRuns](), Response: reflect.TypeFor[wire.RunsCleared](),
 		},
 		{
-			Name: "journal.list", Method: http.MethodGet, Path: "/journal", Access: scoped(access.RightView), List: true, Changes: []string{store.ListJournal},
+			Name: "journal.list", Method: http.MethodGet, Path: "/journal", Access: scoped(access.RightView), List: true, Searches: []string{"subject", "by"}, Changes: []string{store.ListJournal},
 			Summary: "List who did what", Description: "Answers the acts on manade, newest first: each save of the settings, each act on a machine or a key for GitHub, and what manade did by itself. The fact change of settings_saved is the id of the line in settings.changes that names the fields.",
-			Query: reflect.TypeFor[wire.JournalQuery](), Response: reflect.TypeFor[httpwire.List[wire.JournalLine]](),
+			Query: reflect.TypeFor[wire.JournalQuery](), Response: reflect.TypeFor[wire.Rows[wire.JournalLine]](),
 		},
 	}
 	for i := range rows {
 		rows[i].Owners = []*httpwire.Owner{storewire.Owner()}
 	}
 	return rows, []httpwire.Binding{
-		httpwire.Bind("runs.list", func(ctx context.Context, c runsCall) (httpwire.List[wire.RunView], error) {
+		httpwire.Bind("runs.list", func(ctx context.Context, c runsCall) (wire.Rows[wire.RunView], error) {
 			q := &store.RunsQuery{
-				Repository: string(c.Query.Repository), Profile: string(c.Query.Profile), Host: string(c.Query.Host), Result: string(c.Query.Result),
-				From: c.Query.EndedFrom, To: c.Query.EndedTo,
+				Accounts: texts(c.Query.Account), Repositories: texts(c.Query.Repository), Profiles: texts(c.Query.Profile), Hosts: texts(c.Query.Host),
+				Results: texts(c.Query.Result), Pieces: c.Query.Q.Pieces(), From: c.Query.EndedFrom, To: c.Query.EndedTo,
 			}
 			return listed(c, "runs.list", (*store.Run).Place, runView, func(from *store.Place, backward bool) (store.Listed[store.Run], error) {
-				return o.Store.Runs(ctx, q, from, backward, c.Limit+1)
+				return o.Store.Runs(ctx, q, from, backward, c.Limit+1, c.Query.Counts)
 			})
 		}),
 		httpwire.Bind("runs.get", func(ctx context.Context, c runCall) (wire.RunView, error) {
@@ -104,10 +106,10 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			n, err := o.Store.ClearRuns(ctx, actor(ctx), c.Body.Before)
 			return wire.RunsCleared{Runs: config.Amount(n)}, err
 		}),
-		httpwire.Bind("journal.list", func(ctx context.Context, c journalCall) (httpwire.List[wire.JournalLine], error) {
-			q := &store.JournalQuery{Action: string(c.Query.Action), Subject: string(c.Query.Subject)}
+		httpwire.Bind("journal.list", func(ctx context.Context, c journalCall) (wire.Rows[wire.JournalLine], error) {
+			q := &store.JournalQuery{Actions: texts(c.Query.Action), Subjects: texts(c.Query.Subject), Kinds: texts(c.Query.By), Pieces: c.Query.Q.Pieces()}
 			return listed(c, "journal.list", (*store.JournalEntry).Place, journalLine, func(from *store.Place, backward bool) (store.Listed[store.JournalEntry], error) {
-				return o.Store.Journal(ctx, q, from, backward, c.Limit+1)
+				return o.Store.Journal(ctx, q, from, backward, c.Limit+1, c.Query.Counts)
 			})
 		}),
 	}
@@ -139,7 +141,7 @@ func evidence(o *Options, name string, part func(*store.Blob) []byte) func(http.
 // listed is a page of a list that read reads newest first, one row more than the page
 // has. Its marker is the place of a row, so a row that comes or goes moves no other to
 // another page.
-func listed[T, V, P, Q, B, H any](c httpwire.Call[P, Q, B, H], row string, place func(*T) store.Place, view func(*T) V, read func(*store.Place, bool) (store.Listed[T], error)) (out httpwire.List[V], err error) {
+func listed[T, V, P, Q, B, H any](c httpwire.Call[P, Q, B, H], row string, place func(*T) store.Place, view func(*T) V, read func(*store.Place, bool) (store.Listed[T], error)) (out wire.Rows[V], err error) {
 	pos, backward, err := c.OpenCursor([]byte(row))
 	if err != nil {
 		return out, err
@@ -151,6 +153,9 @@ func listed[T, V, P, Q, B, H any](c httpwire.Call[P, Q, B, H], row string, place
 	got, err := onePage(read, from, backward, c.Limit)
 	if err != nil {
 		return out, err
+	}
+	for _, name := range slices.Sorted(maps.Keys(got.Counts)) {
+		out.Count(name, got.Counts[name])
 	}
 	rows := got.Rows
 	out.Items, out.Offset, out.Total = make([]V, len(rows)), got.Before, got.Total

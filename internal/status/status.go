@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -319,26 +320,47 @@ func (cs *conditions) gitHub(o *store.Overview) {
 	if len(o.Credentials) == 0 {
 		cs.add(codeNoConnection, "", time.Time{})
 	}
-	unusable := map[string]bool{}
-	for i := range o.Credentials {
-		if c := &o.Credentials[i]; c.Problem != "" {
-			unusable[c.Key] = true
-			cs.add(codeConnectionUnusable, c.Key, time.Time{}).SetText(factReason, health.Text(c.Problem))
-		}
-	}
+	said := cs.keys(o)
 	for i := range o.Accounts {
 		a := &o.Accounts[i]
 		id := strconv.FormatInt(a.ID, 10)
 		if a.Credential == "" && len(o.Credentials) > 0 && slices.ContainsFunc(o.Serves, func(r serving.Row) bool { return r.Account == a.ID && r.Leaving.IsZero() }) {
 			cs.add(codeAccountNoKey, id, time.Time{})
 		}
-		if a.Problem != "" && !unusable[a.Credential] {
+		if a.Problem != "" && !accounts.Unread(a.Problem) && said[a.Credential] != codeConnectionUnusable {
 			cs.add(codeAccountUnreadable, id, time.Time{}).SetText(factReason, health.Text(a.Problem))
 		}
 		if len(a.Missing) > 0 {
 			cs.add(codeAccountRightsMissing, id, time.Time{}).SetText(factRights, health.Text(strings.Join(a.Missing, " ")))
 		}
 	}
+}
+
+// keys adds what is wrong with each key, and answers what it said of which. An account that
+// could not be read is told once for its key, with whatever number of them.
+func (cs *conditions) keys(o *store.Overview) map[string]ConditionCode {
+	said := map[string]ConditionCode{}
+	say := func(key string, code ConditionCode, problem string) {
+		said[key] = code
+		cs.add(code, key, time.Time{}).SetText(factReason, health.Text(problem))
+	}
+	for i := range o.Credentials {
+		switch c := &o.Credentials[i]; {
+		case c.Problem == "":
+		case accounts.Unused(c.Problem):
+			say(c.Key, codeConnectionUnused, c.Problem)
+		case accounts.Unread(c.Problem):
+			say(c.Key, codeConnectionUnread, c.Problem)
+		default:
+			say(c.Key, codeConnectionUnusable, c.Problem)
+		}
+	}
+	for i := range o.Accounts {
+		if a := &o.Accounts[i]; a.Credential != "" && said[a.Credential] == "" && accounts.Unread(a.Problem) {
+			say(a.Credential, codeConnectionUnread, a.Problem)
+		}
+	}
+	return said
 }
 
 func (cs *conditions) settings(o *store.Overview, stopped map[string][]config.Finding) {

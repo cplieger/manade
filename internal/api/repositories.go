@@ -25,6 +25,7 @@ import (
 type (
 	repositoryCall     = httpwire.Call[wire.RepositoryParams, httpwire.None, httpwire.None, httpwire.None]
 	repositoryListCall = httpwire.Call[httpwire.None, wire.RepositoriesQuery, httpwire.None, httpwire.None]
+	repositoryRows     = wire.Rows[wire.RepositoryView]
 )
 
 func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
@@ -32,9 +33,9 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	const one = "/repositories/{id}"
 	rows := []httpwire.Endpoint{
 		{
-			Name: "repositories.list", Method: http.MethodGet, Path: "/repositories", Access: scoped(access.RightView), List: true, Changes: []string{listRepositories},
+			Name: "repositories.list", Method: http.MethodGet, Path: "/repositories", Access: scoped(access.RightView), List: true, Searches: []string{fieldName}, Changes: []string{listRepositories},
 			Summary: "List the repositories", Description: "Answers each repository by name: every one that a key for GitHub reaches, and those that are served or still leaving though none reaches them any more. Each says whether manade runs its jobs, with which kinds of job, and what stands in the way.",
-			Query: reflect.TypeFor[wire.RepositoriesQuery](), Response: reflect.TypeFor[httpwire.List[wire.RepositoryView]](),
+			Query: reflect.TypeFor[wire.RepositoriesQuery](), Response: reflect.TypeFor[repositoryRows](),
 		},
 		{
 			Name: "repositories.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView), Changes: []string{listRepositories},
@@ -47,6 +48,11 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Request: reflect.TypeFor[wire.SaveRepository](), Response: view, Codes: saves(codes.RepositoryNotFound),
 		},
 		{
+			Name: "repositories.save_many", Method: http.MethodPost, Path: "/repositories/save-many", Access: scoped(access.RightSettings), MaxBody: 256 << 10,
+			Summary: "Save several repositories", Description: "Does what repositories.save does with each of them, all together or not at all, and answers them as they are then, in the order they were sent. Where somebody has saved one of them since it was read, nothing is saved, and the refusal names the tag of each of those with the code row_stale. Its fields begin with the place of the row, from 0, such as items\\[3\\].value.default_profile for the fourth.",
+			Query: reflect.TypeFor[wire.SaveManyQuery](), Request: reflect.TypeFor[wire.SaveRepositories](), Response: reflect.TypeFor[wire.SavedRepositories](), Codes: saves(httpwire.CodeStaleVersion, codeRowStale),
+		},
+		{
 			Name: "repositories.stop_now", Method: http.MethodPost, Path: one + "/stop-now", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
 			Summary: "End the last jobs of a repository", Description: "Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them failed. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.",
 			Params: params, Response: view, Codes: []errcode.Code{codes.RepositoryNotFound, codes.PoolBehind},
@@ -56,18 +62,31 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		rows[i].Owners = entryOwners()
 	}
 	return rows, []httpwire.Binding{
-		httpwire.Bind("repositories.list", func(ctx context.Context, c repositoryListCall) (httpwire.List[wire.RepositoryView], error) {
+		httpwire.Bind("repositories.list", func(ctx context.Context, c repositoryListCall) (repositoryRows, error) {
 			all, err := repositoryViews(ctx, o)
 			if err != nil {
-				return httpwire.List[wire.RepositoryView]{}, err
+				return repositoryRows{}, err
 			}
-			return offered(ctx, c, "repositories.list", all, (*repository).place, c.Query.Offers, (*repository).offer, func(r *repository) wire.RepositoryView { return r.RepositoryView })
+			q := &c.Query
+			served := make([]string, len(q.Served))
+			for i, yes := range q.Served {
+				served[i] = strconv.FormatBool(yes)
+			}
+			all, counts := narrowed(all, func(r *repository) bool { return q.Q.Finds(r.Name) }, []filter[repository]{
+				{name: byAccount, want: texts(q.Account), of: func(r *repository) string { return r.Account }},
+				{name: "served", want: served, of: func(r *repository) string { return strconv.FormatBool(r.Value.Served || r.ByAccount) }},
+			}, q.Counts)
+			rows, err := offered(ctx, c, "repositories.list", all, (*repository).place, q.Offers, (*repository).offer, func(r *repository) wire.RepositoryView { return r.RepositoryView })
+			return repositoryRows{List: rows, Counted: counts}, err
 		}),
 		httpwire.Bind("repositories.get", func(ctx context.Context, c repositoryCall) (wire.RepositoryView, error) {
 			return repositoryView(ctx, o, c.Params.ID)
 		}),
 		httpwire.Bind("repositories.save", func(ctx context.Context, c httpwire.Call[wire.RepositoryParams, httpwire.None, wire.SaveRepository, httpwire.None]) (wire.RepositoryView, error) {
 			return saveRepository(ctx, o, c.Params.ID, c.IfMatch, &c.Body.Value)
+		}),
+		httpwire.Bind("repositories.save_many", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.SaveManyQuery, wire.SaveRepositories, httpwire.None]) (wire.SavedRepositories, error) {
+			return saveRepositories(ctx, o, c.Body.Items, c.Query.Offers)
 		}),
 		httpwire.Bind("repositories.stop_now", func(ctx context.Context, c repositoryCall) (wire.RepositoryView, error) {
 			r, err := repositoryAt(ctx, o, c.Params.ID)
@@ -85,25 +104,89 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 func saveRepository(ctx context.Context, o *Options, id wire.GitHubID, tag string, v *wire.RepositorySettings) (wire.RepositoryView, error) {
 	key := config.RepositoryKey(int64(id))
 	err := saveEntry(ctx, o, &store.EntryEdit{Entry: repositoryEntry(key), Whole: true, Tag: tag}, func(set *config.Settings) error {
-		if !v.Served {
-			delete(set.Repositories, key)
-			return nil
-		}
-		if set.Repositories == nil {
-			set.Repositories = map[string]config.Repository{}
-		}
-		set.Repositories[key] = config.Repository{DefaultProfile: v.DefaultProfile, WriteVariable: v.WriteVariable}
+		setRepository(set, key, v)
 		return nil
 	})
 	if err != nil && (v.Served || !isMissing(err)) {
 		return wire.RepositoryView{}, err
 	}
 	r, err := repositoryView(ctx, o, id)
-	if isMissing(err) && !v.Served { // no key reaches it, so nothing of it is left
-		r := repository{ID: id, Running: true, State: wire.RepositoryState{Profiles: []string{}, Leaving: []wire.Leaving{}}}
-		return r.RepositoryView, r.offer(ctx)
+	if isMissing(err) && !v.Served {
+		left := nothingLeft(id)
+		err = left.offer(ctx)
+		return left.RepositoryView, err
 	}
 	return r, err
+}
+
+func setRepository(set *config.Settings, key string, v *wire.RepositorySettings) {
+	if !v.Served {
+		delete(set.Repositories, key)
+		return
+	}
+	if set.Repositories == nil {
+		set.Repositories = map[string]config.Repository{}
+	}
+	set.Repositories[key] = config.Repository{DefaultProfile: v.DefaultProfile, WriteVariable: v.WriteVariable}
+}
+
+// nothingLeft is a repository that no key reaches and that is served no more.
+func nothingLeft(id wire.GitHubID) *repository {
+	return &repository{ID: id, Running: true, State: wire.RepositoryState{Profiles: []string{}, Leaving: []wire.Leaving{}}}
+}
+
+// entriesOf are the entries of items, and the place of each. No repository may stand there
+// twice.
+func entriesOf(items []wire.RepositoryItem) (rows []store.EntryTag, at map[store.Entry]int, err error) {
+	at = map[store.Entry]int{}
+	var twice []errcode.Field
+	for i := range items {
+		entry := repositoryEntry(config.RepositoryKey(int64(items[i].ID)))
+		if _, there := at[entry]; there {
+			twice = append(twice, errcode.Field{Path: fmt.Sprintf("items[%d].id", i), Code: errcode.FieldDuplicate})
+		}
+		rows, at[entry] = append(rows, store.EntryTag{Entry: entry, Tag: items[i].Tag}), i
+	}
+	if len(twice) > 0 {
+		return nil, nil, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "a repository stands there twice", Fields: twice}
+	}
+	return rows, at, nil
+}
+
+// saveRepositories is repositories.save_many.
+func saveRepositories(ctx context.Context, o *Options, items []wire.RepositoryItem, offers bool) (out wire.SavedRepositories, err error) {
+	rows, at, err := entriesOf(items)
+	if err != nil {
+		return out, err
+	}
+	err = o.Store.EditEntries(ctx, actor(ctx), rows, func(set *config.Settings) error {
+		for i := range items {
+			setRepository(set, config.RepositoryKey(int64(items[i].ID)), &items[i].Value)
+		}
+		return nil
+	})
+	if err != nil {
+		return out, refusedRows(err, at)
+	}
+	o.Pool.Running(ctx)
+	all, err := repositoryViews(ctx, o)
+	if err != nil {
+		return out, err
+	}
+	out.Items = make([]wire.RepositoryView, len(items))
+	for i := range items {
+		r := nothingLeft(items[i].ID)
+		if k := slices.IndexFunc(all, func(r repository) bool { return r.ID == items[i].ID }); k >= 0 {
+			r = &all[k]
+		}
+		if offers {
+			if err := r.offer(ctx); err != nil {
+				return out, err
+			}
+		}
+		out.Items[i] = r.RepositoryView
+	}
+	return out, nil
 }
 
 func isMissing(err error) bool {
@@ -169,7 +252,7 @@ func repositoryViews(ctx context.Context, o *Options) ([]repository, error) {
 			State: wire.RepositoryState{Profiles: []string{}, Leaving: []wire.Leaving{}},
 		}
 		if r := reached[id]; r != nil {
-			v.Reached, v.Private = true, r.Private
+			v.Reached, v.Private, v.Account, v.AccountID = true, r.Private, accountIn(v.Name), wire.GitHubID(r.Account)
 			if _, all := known.Settings.Settings.Accounts[config.AccountKey(r.Account)]; all && r.Private && !r.Archived {
 				v.ByAccount = true
 			}

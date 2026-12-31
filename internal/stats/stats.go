@@ -187,6 +187,17 @@ func spread(all []int64) Spread {
 // branch it ran on.
 type JobKey struct{ Repository, Workflow, Job, Profile string }
 
+// KeyOf is the job of r.
+func KeyOf(r *store.Run) JobKey {
+	file := r.WorkflowRef
+	if i := strings.Index(file, "@refs/"); i >= 0 { // a file's name can have the sign too, and so can a branch
+		file = file[:i]
+	} else if i = strings.LastIndex(file, "@"); i >= 0 { // called at a commit
+		file = file[:i]
+	}
+	return JobKey{r.Repository, file, r.Job, r.Profile}
+}
+
 // Job is how the runs of one job went.
 type Job struct {
 	JobKey
@@ -208,8 +219,7 @@ type Jobs map[JobKey]*Job
 
 // Add counts r. outOfMemory is how the history writes that a runner had too little.
 func (j Jobs) Add(r *store.Run, outOfMemory string) {
-	file, _, _ := strings.Cut(r.WorkflowRef, "@")
-	k := JobKey{r.Repository, file, r.Job, r.Profile}
+	k := KeyOf(r)
 	one := j[k]
 	if one == nil {
 		one = &Job{JobKey: k}

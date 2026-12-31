@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/access"
@@ -49,6 +52,22 @@ func TestWhatTheSignInAsksFor(t *testing.T) {
 	in, err := s.SetupWithPassword(t.Context(), home, account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("a long enough passphrase")})
 	if err != nil || in.Pending == nil || in.Pending.Next != account.NextEnrol {
 		t.Errorf("the setup answers %+v, %v; want a second factor asked for", in, err)
+	}
+}
+
+// Who was refused stands in the log, and who has only the second step before them does not.
+func TestWhoIsRefusedStandsInTheLog(t *testing.T) {
+	var out strings.Builder
+	audit := signin.Audit(slog.New(slog.NewTextHandler(&out, nil)))
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody)
+	audit(r, access.AuditEvent{Kind: "login.success", Success: true})
+	audit(r, access.AuditEvent{Kind: "setup.pending"})
+	if out.Len() > 0 {
+		t.Errorf("nobody was refused, and the log has %s", out.String())
+	}
+	audit(r, access.AuditEvent{Kind: "login.failure", Reason: "invalid_credentials", IP: "192.168.177.20"})
+	if s := out.String(); strings.Count(s, "\n") != 1 || !strings.Contains(s, "level=WARN msg=signin.request.refused event=login.failure reason=invalid_credentials client=192.168.177.20") {
+		t.Errorf("a wrong password left %q", s)
 	}
 }
 

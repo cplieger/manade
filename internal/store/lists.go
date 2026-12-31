@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/textfold"
 )
 
 // Place is a place in a list that is read newest first. Two rows of one moment are told
@@ -23,34 +25,163 @@ type Place struct {
 type Listed[T any] struct {
 	Rows          []T
 	Before, Total int64
+	// Counts are, where somebody asked, the rows behind each value of each filter, with that
+	// filter left out.
+	Counts map[string]map[string]int64
 }
 
-// RunsQuery is which finished runs somebody asks for. An empty field asks for all, and the
-// result "unknown" for those that GitHub gave none.
+// words is what a search looks through in a row with these fields: each folded, on a line
+// of its own.
+func words(fields ...string) string {
+	folded := make([]string, len(fields))
+	for i, f := range fields {
+		folded[i] = textfold.Fold(f)
+	}
+	return strings.Join(folded, "\n")
+}
+
+// anyOf is the argument of a filter, null where it narrows nothing.
+func anyOf(values []string) any {
+	if len(values) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(values)
+	if err != nil {
+		panic(err) // texts always marshal
+	}
+	return string(b)
+}
+
+// RunsQuery is which finished runs somebody asks for: those with one value of each filter
+// and all pieces of a search in their words. An empty filter asks for all, and the result
+// "unknown" for those that GitHub gave none. An account is the part of a repository's name
+// before the slash.
 type RunsQuery struct {
-	Repository, Profile, Host, Result string
-	// From and To are the times that a run has ended between, zero for no end.
+	Accounts, Repositories, Profiles, Hosts, Results, Pieces []string
+	// From and To are the times that a run has ended between, both included, zero for no
+	// end.
 	From, To time.Time
+}
+
+// wanted is what q asks of each of runFilters.
+func (q *RunsQuery) wanted() Wanted {
+	return Wanted{q.Accounts, q.Repositories, q.Profiles, q.Hosts, q.Results}
+}
+
+func (q *RunsQuery) args() []any {
+	return append(q.wanted().args(), ms(q.From), ms(q.To), anyOf(q.Pieces))
+}
+
+// runFilters are the filters of the runs in the order of their arguments, each with what
+// it asks of a run.
+var runFilters = []filter{
+	{"account", `substr(repository, 1, instr(repository, '/') - 1)`},
+	column("repository"), column("profile"), column("host"),
+	{"result", `coalesce(nullif(result, ''), 'unknown')`},
+}
+
+// Wanted is what somebody asks of each filter of a list, by the filter's place. An empty
+// one asks for all.
+type Wanted [][]string
+
+func (w Wanted) args() []any {
+	out := make([]any, len(w))
+	for i, values := range w {
+		out[i] = anyOf(values)
+	}
+	return out
+}
+
+// Take reports whether somebody asks for a row with these values, and behind which filters
+// it counts: all of them where it is asked for, and else the one that alone refuses it.
+func (w Wanted) Take(values []string) (in bool, behind []int) {
+	for i, v := range values {
+		if len(w[i]) == 0 || slices.Contains(w[i], v) {
+			continue
+		}
+		if behind != nil {
+			return false, nil
+		}
+		behind = []int{i}
+	}
+	if behind != nil {
+		return false, behind
+	}
+	for i := range values {
+		behind = append(behind, i)
+	}
+	return true, behind
+}
+
+// filter is one of a list by its name, and the text of a row that has to be among what
+// somebody asks for.
+type filter struct{ name, of string }
+
+// column is a filter with the name of a column.
+func column(name string) filter { return filter{name, name} }
+
+// where is the part of a query for filters, whose arguments come first.
+func where(filters []filter) string {
+	var b strings.Builder
+	for i, f := range filters {
+		n := strconv.Itoa(i + 1)
+		b.WriteString(` and (?` + n + ` is null or ` + f.of + ` in (select value from json_each(?` + n + `)))`)
+	}
+	return b.String()
+}
+
+// counted answers the rows of a list behind each value of each filter: how many there would
+// be with that one alone in place of the filter's own. It reads the list once, with no
+// filter, so that a long history is not searched again for each.
+func counted(t tx, from string, filters []filter, want Wanted, args []any) (map[string]map[string]int64, error) {
+	args = slices.Clone(args)
+	out, columns := map[string]map[string]int64{}, make([]string, len(filters))
+	for i, f := range filters {
+		args[i], columns[i], out[f.name] = nil, f.of, map[string]int64{}
+	}
+	by := strings.Join(columns, `, `)
+	_, err := sqlitestore.All(t.ctx, t, func(r *sql.Rows) (_ struct{}, err error) {
+		var n int64
+		values, into := make([]string, len(filters)), []any{&n}
+		for i := range values {
+			into = append(into, &values[i])
+		}
+		if err := r.Scan(into...); err != nil {
+			return struct{}{}, err
+		}
+		_, behind := want.Take(values)
+		for _, i := range behind {
+			if values[i] != "" {
+				out[filters[i].name][values[i]] += n
+			}
+		}
+		return struct{}{}, nil
+	}, `select count(*), `+by+from+` group by `+by, args...)
+	return out, err
 }
 
 // Place is r's place in the list of finished runs.
 func (r *Run) Place() Place { return Place{At: r.EndedAt, ID: int64(r.ID)} } //nolint:gosec // G115: the store counts them from 1
 
-// finished is what a RunsQuery asks for, its six arguments first.
-const finished = ` from runs where ended_at is not null and (?1 = '' or repository = ?1) and (?2 = '' or profile = ?2) and (?3 = '' or host = ?3)
-	and (?4 = '' or coalesce(nullif(result, ''), 'unknown') = ?4) and (?5 is null or ended_at >= ?5) and (?6 is null or ended_at < ?6)`
+// finished is what a RunsQuery asks for, its eight arguments first.
+var finished = ` from runs where ended_at is not null` + where(runFilters) + ` and (?6 is null or ended_at >= ?6) and (?7 is null or ended_at <= ?7)
+	and not exists (select 1 from json_each(?8) where instr(words, value) = 0)`
 
 // Runs answers the page of at most limit finished runs that comes after from in the
-// list, or before it with backward. Nil is the start of the list.
-func (s *Store) Runs(ctx context.Context, q *RunsQuery, from *Place, backward bool, limit int) (out Listed[Run], err error) {
-	args := []any{q.Repository, q.Profile, q.Host, q.Result, ms(q.From), ms(q.To)}
+// list, or before it with backward. Nil is the start of the list. With count it counts the
+// rows behind the filters too.
+func (s *Store) Runs(ctx context.Context, q *RunsQuery, from *Place, backward bool, limit int, count bool) (out Listed[Run], err error) {
+	args := q.args()
 	err = s.read(ctx, func(t tx) error {
 		out, err = newest(t, scanRun, (*Run).Place, from, backward, limit, args, queries{
-			after:  `select ` + runColumns + finished + ` and (?7 is null or (coalesce(ended_at, seen_at), id) < (?7, ?8)) order by coalesce(ended_at, seen_at) desc, id desc limit ?9`,
-			before: `select ` + runColumns + finished + ` and (coalesce(ended_at, seen_at), id) > (?7, ?8) order by coalesce(ended_at, seen_at), id limit ?9`,
-			newer:  `select count(*)` + finished + ` and (coalesce(ended_at, seen_at), id) > (?7, ?8)`,
+			after:  `select ` + runColumns + finished + ` and (?9 is null or (coalesce(ended_at, seen_at), id) < (?9, ?10)) order by coalesce(ended_at, seen_at) desc, id desc limit ?11`,
+			before: `select ` + runColumns + finished + ` and (coalesce(ended_at, seen_at), id) > (?9, ?10) order by coalesce(ended_at, seen_at), id limit ?11`,
+			newer:  `select count(*)` + finished + ` and (coalesce(ended_at, seen_at), id) > (?9, ?10)`,
 			all:    `select count(*)` + finished,
 		})
+		if err == nil && count {
+			out.Counts, err = counted(t, finished, runFilters, q.wanted(), args)
+		}
 		return err
 	})
 	return out, err
@@ -67,27 +198,37 @@ func (s *Store) OpenRuns(ctx context.Context) (out []Run, err error) {
 	return out, err
 }
 
-// JournalQuery is which lines of the journal somebody asks for. An empty field asks for
-// all.
-type JournalQuery struct{ Action, Subject string }
+// JournalQuery is which lines of the journal somebody asks for, as RunsQuery.
+type JournalQuery struct{ Actions, Subjects, Kinds, Pieces []string }
+
+// wanted is what q asks of each of journalFilters.
+func (q *JournalQuery) wanted() Wanted { return Wanted{q.Actions, q.Subjects, q.Kinds} }
+
+func (q *JournalQuery) args() []any { return append(q.wanted().args(), anyOf(q.Pieces)) }
+
+// journalFilters are those of the journal, as runFilters.
+var journalFilters = []filter{column("action"), column("subject"), {"by", "actor_kind"}}
 
 // Place is e's in the journal.
 func (e *JournalEntry) Place() Place { return Place{At: e.At, ID: e.ID} }
 
-const (
-	journalColumns = `id, done_at, actor_kind, actor_id, actor_name, action, subject, outcome, facts`
-	journaled      = ` from journal where (?1 = '' or action = ?1) and (?2 = '' or subject = ?2)`
-)
+const journalColumns = `id, done_at, actor_kind, actor_id, actor_name, action, subject, outcome, facts`
+
+var journaled = ` from journal where true` + where(journalFilters) + ` and not exists (select 1 from json_each(?4) where instr(words, value) = 0)`
 
 // Journal answers the page of the journal as Runs does.
-func (s *Store) Journal(ctx context.Context, q *JournalQuery, from *Place, backward bool, limit int) (out Listed[JournalEntry], err error) {
+func (s *Store) Journal(ctx context.Context, q *JournalQuery, from *Place, backward bool, limit int, count bool) (out Listed[JournalEntry], err error) {
+	args := q.args()
 	err = s.read(ctx, func(t tx) error {
-		out, err = newest(t, scanJournal, (*JournalEntry).Place, from, backward, limit, []any{q.Action, q.Subject}, queries{
-			after:  `select ` + journalColumns + journaled + ` and (?3 is null or (done_at, id) < (?3, ?4)) order by done_at desc, id desc limit ?5`,
-			before: `select ` + journalColumns + journaled + ` and (done_at, id) > (?3, ?4) order by done_at, id limit ?5`,
-			newer:  `select count(*)` + journaled + ` and (done_at, id) > (?3, ?4)`,
+		out, err = newest(t, scanJournal, (*JournalEntry).Place, from, backward, limit, args, queries{
+			after:  `select ` + journalColumns + journaled + ` and (?5 is null or (done_at, id) < (?5, ?6)) order by done_at desc, id desc limit ?7`,
+			before: `select ` + journalColumns + journaled + ` and (done_at, id) > (?5, ?6) order by done_at, id limit ?7`,
+			newer:  `select count(*)` + journaled + ` and (done_at, id) > (?5, ?6)`,
 			all:    `select count(*)` + journaled,
 		})
+		if err == nil && count {
+			out.Counts, err = counted(t, journaled, journalFilters, q.wanted(), args)
+		}
 		return err
 	})
 	return out, err
@@ -223,13 +364,13 @@ func (s *Store) clearSome(ctx context.Context, c *clearing) (more bool, err erro
 }
 
 // eachRun has the bound once more as the index runs_age has it.
-const eachRun = `select ` + runColumns + finished + ` and coalesce(ended_at, seen_at) >= coalesce(?5, 0)`
+var eachRun = `select ` + runColumns + finished + ` and coalesce(ended_at, seen_at) >= coalesce(?6, 0)`
 
 // EachRun calls fn with each finished run that q asks for, in no order. The run is fn's
 // until it returns.
 func (s *Store) EachRun(ctx context.Context, q *RunsQuery, fn func(*Run)) error {
 	return s.read(ctx, func(t tx) error {
-		rows, err := t.QueryContext(t.ctx, eachRun, q.Repository, q.Profile, q.Host, q.Result, ms(q.From), ms(q.To))
+		rows, err := t.QueryContext(t.ctx, eachRun, q.args()...)
 		if err != nil {
 			return err
 		}

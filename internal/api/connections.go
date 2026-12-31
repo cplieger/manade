@@ -87,7 +87,7 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	unknown := []errcode.Code{httpwire.CodeNotFound}
 	return []httpwire.Endpoint{
 		{
-			Name: "connections.list", Method: http.MethodGet, Path: "/connections", Access: scoped(access.RightView), Owners: owners, List: true, Changes: []string{listConnections},
+			Name: "connections.list", Method: http.MethodGet, Path: "/connections", Access: scoped(access.RightView), Owners: owners, List: true, Searches: []string{fieldName, fieldAccounts}, Changes: []string{listConnections},
 			Summary: "List the keys for GitHub", Description: "Answers each key by name, never its text: what is wrong with it, the accounts it serves, and those it reaches too.",
 			Query: reflect.TypeFor[wire.ConnectionsQuery](), Response: reflect.TypeFor[httpwire.List[wire.ConnectionView]](),
 		},
@@ -128,6 +128,9 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err != nil {
 				return httpwire.List[wire.ConnectionView]{}, err
 			}
+			all = slices.DeleteFunc(all, func(v wire.ConnectionView) bool {
+				return !c.Query.Q.Finds(append([]string{v.Name}, reachedBy(&v)...)...)
+			})
 			return page(c, "connections.list", all, func(v *wire.ConnectionView) string { return v.Name + "\x00" + string(v.Key) })
 		}),
 		httpwire.Bind("connections.get", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, httpwire.None, httpwire.None]) (wire.ConnectionView, error) {
@@ -197,6 +200,17 @@ func takeIt(ctx context.Context, o *Options, sc *pool.ScopeStatus, n *pool.Taken
 	return o.Pool.TakeOver(sc.Scope, n, func(id int, group int64) error {
 		return o.Store.TakeOver(ctx, actor(ctx), &store.ScaleSet{EnsuredAt: time.Now(), Scope: sc.Scope, Profile: n.Profile, ID: id, Group: group}, sc.Name)
 	})
+}
+
+// reachedBy are the accounts that a key serves or reaches, by name.
+func reachedBy(v *wire.ConnectionView) (names []string) {
+	for i := range v.Accounts {
+		names = append(names, v.Accounts[i].Name)
+	}
+	for i := range v.AlsoReaches {
+		names = append(names, v.AlsoReaches[i].Name)
+	}
+	return names
 }
 
 func viewOf(ctx context.Context, o *Options, key wire.ConnectionKey) (wire.ConnectionView, error) {

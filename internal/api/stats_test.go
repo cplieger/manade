@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -140,6 +142,26 @@ func TestTheRunsOfEachJob(t *testing.T) {
 	next := want[httpwire.List[wire.JobStats]](t, a.serve(a.request(t, http.MethodGet, "/stats/jobs?limit=1&cursor="+one.NextCursor, "")), http.StatusOK)
 	if one.Total != 4 || len(next.Items) != 1 || next.Items[0].Job != "test" {
 		t.Errorf("the second page %+v", next)
+	}
+	for query, tc := range map[string]struct {
+		jobs   []string
+		counts string
+	}{
+		"q=BUILD":              {[]string{"build"}, ``},
+		"q=nobody":             {nil, ``},
+		"host=nas":             {[]string{"test", "lint"}, ``},
+		"host=nas&counts=true": {[]string{"test", "lint"}, `"counts":{"account":{"alice":2},"host":{"nas":2,"pi":1},"profile":{"default":2},"repository":{"alice/app":2}}`},
+		"q=alice+t&profile=gone&profile=default&counts=true": {[]string{"test", "lint"}, `"counts":{"account":{"alice":2},"host":{"nas":2},"profile":{"default":2},"repository":{"alice/app":2}}`},
+	} {
+		w := a.serve(a.request(t, http.MethodGet, "/stats/jobs?"+query, ""))
+		body := w.Body.String()
+		var jobs []string
+		for _, j := range want[wire.Rows[wire.JobStats]](t, w, http.StatusOK).Items {
+			jobs = append(jobs, j.Job)
+		}
+		if !slices.Equal(jobs, tc.jobs) || !strings.Contains(body, tc.counts) || strings.Contains(body, `"counts"`) != (tc.counts != "") {
+			t.Errorf("%s: %q, want %q with %s: %s", query, jobs, tc.jobs, tc.counts, body)
+		}
 	}
 	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
 		{Row: "stats.days", Request: a.request(t, http.MethodGet, "/stats/days?by=host", "")},

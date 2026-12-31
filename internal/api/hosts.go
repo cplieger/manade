@@ -41,7 +41,7 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	const one = "/hosts/{name}"
 	rows := []httpwire.Endpoint{
 		{
-			Name: "hosts.list", Method: http.MethodGet, Path: "/hosts", Access: scoped(access.RightView), List: true, Changes: []string{listHosts},
+			Name: "hosts.list", Method: http.MethodGet, Path: "/hosts", Access: scoped(access.RightView), List: true, Searches: []string{fieldName}, Changes: []string{listHosts},
 			Summary: "List the machines", Description: "Answers each machine by name: its settings, whether it takes jobs and why not, and what its jobs have of it.",
 			Query: reflect.TypeFor[wire.HostsQuery](), Response: reflect.TypeFor[httpwire.List[wire.HostView]](),
 		},
@@ -105,6 +105,7 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err != nil {
 				return httpwire.List[wire.HostView]{}, err
 			}
+			all = slices.DeleteFunc(all, func(h host) bool { return !c.Query.Q.Finds(string(h.Name)) })
 			return offered(ctx, c, "hosts.list", all, (*host).place, c.Query.Offers, (*host).offer, func(h *host) wire.HostView { return h.HostView })
 		}),
 		httpwire.Bind("hosts.get", func(ctx context.Context, c hostCall) (wire.HostView, error) { return hostView(ctx, o, c.Params.Name) }),

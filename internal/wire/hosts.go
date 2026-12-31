@@ -21,6 +21,7 @@ type HostParams struct {
 
 // HostsQuery is a page of the machines.
 type HostsQuery struct {
+	Q httpwire.Search `json:"q,omitempty"`
 	httpwire.Page
 	httpwire.AskOffers
 }

@@ -425,3 +425,35 @@ func TestAllThatIsInTheWayIsTakenOver(t *testing.T) {
 		t.Errorf("the journal %q, want a line for each", got)
 	}
 }
+
+// The jobs that run or wait are searched and narrowed too, and the short lists by name.
+func TestTheJobsThatSomebodyLooksFor(t *testing.T) {
+	a := newApp(t)
+	a.pool.now.Repos = []pool.RepoStatus{{Repo: "repo/5/12", Name: "alice/app"}, {Repo: "repo/6/13", Name: "acme/api"}}
+	for repo, name := range map[string]string{"repo/5/12": "lint", "repo/6/13": "build"} {
+		a.pool.now.Waiting = append(a.pool.now.Waiting, pool.Waiting{Scope: repo, Profile: "default", Repo: repo, Name: name, RunID: 1, Created: ended, Reason: "too_large"})
+	}
+	for query, names := range map[string]string{"": "build lint ", "?q=LINT": "lint ", "?q=acme+build": "build ", "?account=acme&account=alice": "build lint ", "?account=alice": "lint ", "?state=running": "", "?state=waiting&state=running&profile=default": "build lint "} {
+		l := want[httpwire.List[wire.JobView]](t, a.serve(a.request(t, http.MethodGet, "/jobs"+query, "")), http.StatusOK)
+		all := []string{}
+		for i := range l.Items {
+			all = append(all, l.Items[i].Job)
+		}
+		slices.Sort(all)
+		got := ""
+		for _, n := range all {
+			got += n + " "
+		}
+		if got != names {
+			t.Errorf("%s: %q, want %q", query, got, names)
+		}
+	}
+	if s := a.serve(a.request(t, http.MethodGet, "/jobs?counts=true&account=acme", "")).Body.String(); !strings.Contains(s, `"account":{"acme":1,"alice":1}`) || !strings.Contains(s, `"state":{"waiting":1}`) || strings.Contains(s, `"":`) {
+		t.Errorf("the numbers behind the filters: %s", s)
+	}
+	for path, total := range map[string]string{"/hosts?q=DEF": `"total":1`, "/hosts?q=nobody": `"total":0`, "/profiles?q=default+base": `"total":1`, "/profiles?q=x": `"total":0`, "/accounts?q=x": `"total":0`, "/connections?q=x": `"total":0`, "/stats/jobs?q=x": `"total":0`, "/journal?q=x&by=person&action=a&action=b": `"total":0`} {
+		if w := a.serve(a.request(t, http.MethodGet, path, "")); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), total) {
+			t.Errorf("%s: %d %s, want %s", path, w.Code, w.Body, total)
+		}
+	}
+}

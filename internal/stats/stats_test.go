@@ -178,6 +178,19 @@ func TestTheRunsOfAJobAreCountedTogether(t *testing.T) {
 	}
 }
 
+// A workflow is its file, however it was called and whatever signs its name or a branch has.
+func TestTheFileOfAWorkflow(t *testing.T) {
+	const file = "o/r/.github/workflows/ci@linux.yaml"
+	for _, called := range []string{file + "@refs/heads/dev", file + "@refs/heads/me@home", file + "@0123456789abcdef0123456789abcdef01234567"} {
+		if got := KeyOf(&store.Run{WorkflowRef: called}).Workflow; got != file {
+			t.Errorf("%s is of %q", called, got)
+		}
+	}
+	if got := KeyOf(&store.Run{}).Workflow; got != "" {
+		t.Errorf("a job that GitHub names no workflow for is of %q", got)
+	}
+}
+
 // What the days hold together is what there was, whatever tells the jobs apart.
 func TestNoJobIsLostAmongTheRest(t *testing.T) {
 	w := NewWindow(time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC), time.UTC, 7)
