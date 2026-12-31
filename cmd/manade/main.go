@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/docker"
@@ -99,7 +100,7 @@ func run(args []string, stderr io.Writer) int {
 func serve(stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	level := logTo(stderr)
+	level := logAs(stderr, slogx.Text)
 	if err := start(ctx, slog.Default(), level); err != nil {
 		slog.Error("manade stopped on a failure", "error", err)
 		return 1

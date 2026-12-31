@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/wire"
 )
@@ -54,11 +55,8 @@ func statusNow(ctx context.Context, o *Options) (wire.StatusView, error) {
 	}
 	snap := o.Pool.Snapshot()
 	v := wire.StatusView{
-		StartedAt: o.Started, Version: o.Version, Conditions: now, Running: snap.Revision == set.Revision,
+		StartedAt: o.Started, Version: o.Version, TimeZone: settingsapi.ZoneName(zone), Conditions: now, Running: snap.Revision == set.Revision,
 		Jobs: wire.JobCounts{Running: count(len(snap.Busy)), Queued: count(len(snap.Waiting))},
-	}
-	if name := zone.String(); name != "Local" { // the container has a clock without a name
-		v.TimeZone = name
 	}
 	o.seen.look(listStatus, v)
 	return v, nil
