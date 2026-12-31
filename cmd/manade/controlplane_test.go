@@ -268,31 +268,22 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	t.Run("an admin socket in a directory others can open", func(t *testing.T) {
-		dir := t.TempDir()
-		t.Setenv("DATA_DIR", dir)
-		t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
-		useSocket(t)
-		open := filepath.Join(t.TempDir(), "admin")
-		if err := os.Mkdir(open, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chmod(open, 0o707); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("ADMIN_SOCKET", filepath.Join(open, "admin.sock"))
-		var out bytes.Buffer
-		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "controlplane.admin_socket.open_failed") {
-			t.Errorf("serveControlPlane = %d, want 1 naming the admin socket; log:\n%s", code, out.String())
-		}
-		st, err := openStoreAt(dir)
-		if err != nil {
-			t.Fatalf("the store stayed held after the refused start: %v", err)
-		}
-		if err := st.Close(); err != nil {
-			t.Fatal(err)
-		}
-	})
+}
+
+// Without its admin socket manade does all but the commands on the server, and says so.
+func TestNoAdminSocketStopsNothingElse(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, out, stop := startProgram(t, t.TempDir(), "ADMIN_SOCKET="+filepath.Join(file, "admin.sock"))
+	waitFor(t, "the start to end", out, "controlplane.service.started")
+	if err := stop(); err != nil {
+		t.Errorf("control-plane = %v, want exit 0", err)
+	}
+	if !strings.Contains(out.String(), "level=ERROR msg=controlplane.admin_socket.open_failed") {
+		t.Errorf("the log does not say that the commands do not work:\n%s", out.String())
+	}
 }
 
 // No start's log shows a key for GitHub or the proxy's password, of a start that

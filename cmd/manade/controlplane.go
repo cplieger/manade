@@ -245,11 +245,11 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	}
 	aln, err := listenAdmin(ownersock.Config{Path: adminSocket, Logger: r.log})
 	if err != nil {
-		r.log.Error("controlplane.admin_socket.open_failed", "socket", adminSocket, "error", err)
-		return 1
+		r.log.Error("controlplane.admin_socket.open_failed", "detail", "the commands of manade admin do not work before the next start; everything else does", "socket", adminSocket, "error", err)
+	} else {
+		// httpserver.Run closes it too; a second Close is harmless.
+		defer aln.Close()
 	}
-	// httpserver.Run closes it too; a second Close is harmless.
-	defer aln.Close()
 
 	// The pool's shutdown removes idle runners over the host links and
 	// records their exits, so the host listeners and the recorder stop only
@@ -303,7 +303,9 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 			return err
 		})
 	}
-	run.start("admin socket", func() error { return httpserver.Run(after, adm, aln) })
+	if aln != nil {
+		run.start("admin socket", func() error { return httpserver.Run(after, adm, aln) })
+	}
 	run.start("API", func() error { return ports.run(poolCtx) })
 	run.start("store", func() error {
 		select {
