@@ -70,7 +70,7 @@ func settingsSet(o *Options) settingsapi.Set {
 
 // starts is what the repositories and accounts do that are ticked: their jobs run.
 func starts() []settingsapi.SectionEffect {
-	return []settingsapi.SectionEffect{{Effect: settingsapi.Starts}}
+	return []settingsapi.SectionEffect{{Effect: settingsapi.Starts, Fields: []string{"default_profile", "write_variable"}}}
 }
 
 // Begin comes before the pool and the backups at each start: it has the settings of st

@@ -286,7 +286,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		return 1
 	}
 	defer ports.end(ctx, r.log)
-	keeper := history.NewHousekeeper(st, source.config.Load, r.log)
+	keeper := history.NewHousekeeper(st, ports.whileServing(source.config.Load), r.log)
 	adm := httpserver.New(accessadmin.Handler(accessadmin.Config{Program: "manade", Accounts: ports.accounts, Logger: r.log}))
 	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.All, Housekeeping: keeper.Due})

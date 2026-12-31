@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/codes"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/store"
@@ -141,6 +142,17 @@ func (p *apiPorts) accounts() *account.Service {
 
 // serving reports that people and programs can use the API.
 func (p *apiPorts) serving() bool { return p.people != nil && p.https.Server != nil }
+
+// whileServing answers what load does, and nil while nobody can sign in, who could look at
+// what goes.
+func (p *apiPorts) whileServing(load func() *config.Config) func() *config.Config {
+	return func() *config.Config {
+		if !p.serving() {
+			return nil
+		}
+		return load()
+	}
+}
 
 // facts are those of the certificates, nil where there are none.
 func (p *apiPorts) facts() *httpserver.CertFacts {

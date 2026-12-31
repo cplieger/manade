@@ -101,6 +101,9 @@ func (c *copies) opened(ctx context.Context, st *store.Store, log *slog.Logger) 
 	if err := api.Begin(ctx, st, c.calls); err != nil {
 		log.Error("settings.confirmation.failed", "detail", "nobody can say whether somebody has confirmed the settings", "error", err)
 	}
+	if set, err := st.Settings(ctx); err == nil && len(set.Waits) > 0 {
+		log.Warn("settings.confirmation.awaited", "detail", "status.get says what waits until somebody has looked at the settings and called settings.confirm", "waits", set.Waits)
+	}
 	if err := c.calls.Apply(ctx); err != nil {
 		log.Error("backup.settings.read_failed", "detail", "the usual number of backups stays", "error", err)
 	}

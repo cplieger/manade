@@ -308,7 +308,6 @@ func TestGoingBackBringsNobodyBack(t *testing.T) {
 		"the jobs":                  {"1 ended ended", "2 running ended", "3 next runs"},
 		"what a failed job printed": {"1 what it printed"},
 		"how the machines were":     {"pi"},
-		"whether it is confirmed":   {"yes"},
 		"the last act":              {"store_went_back"},
 		"the acts":                  {"connection_removed"},
 	})
@@ -359,7 +358,7 @@ func TestGoingBackWithoutToday(t *testing.T) {
 		"what machines sign in by": {"default default-1", "nas nas-1"}, "the certificate's key": {"yesterday"},
 		"the keys for GitHub": {"gone leaked 1 leaked", "home as before 1 old"}, "the names at GitHub": {"11 app"},
 		"the scale sets": {"repo/11 3"}, "the variables": {"repo/11 default"}, "whom it serves": {"11 serves"},
-		"the jobs": {"1 ended ended"}, "what a failed job printed": {"1 what it printed"}, "whether it is confirmed": {"yes"}, "the last act": {"store_went_back"},
+		"the jobs": {"1 ended ended"}, "what a failed job printed": {"1 what it printed"}, "the last act": {"store_went_back"},
 	})
 	if n := count(t, s, "joins") + count(t, s, "entries"); n != 0 {
 		t.Errorf("%d join codes and tags are left, want none", n)
