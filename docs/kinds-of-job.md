@@ -136,7 +136,7 @@ manade refuses a save that breaks one of these rules, and names the field:
 - `writable_above`: one kind could write to a folder that holds a folder of another kind.
 - `image_needs`: the image `docker` needs `privileged` and `allow_privilege_escalation`.
 
-These capabilities do not need an open machine: `AUDIT_WRITE`, `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`, `KILL`, `MKNOD`, `NET_ADMIN`, `NET_BIND_SERVICE`, `NET_RAW`, `SETFCAP`, `SETGID`, `SETPCAP`, `SETUID` and `SYS_CHROOT`.
+These capabilities do not need an open machine: `AUDIT_WRITE`, `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`, `KILL`, `MKNOD`, `NET_ADMIN`, `NET_BIND_SERVICE`, `NET_RAW`, `SETFCAP`, `SETGID`, `SETPCAP`, `SETUID` and `SYS_CHROOT`. All of them but `NET_ADMIN` are what Docker gives a container by itself. Write `docker-default` for these 14.
 
 An API key needs the right `commands` to give a kind of job `privileged`, `docker_socket`, a folder of the machine or any other capability.
 

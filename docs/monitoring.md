@@ -134,7 +134,7 @@ For the other alerts:
 - `ManadeDown`: start the container, or name your scrape job `manade`.
 - `ManadeBootStalled`: read manade's log. The line `store.files.open_failed` says in `help` what to do.
 - `ManadePollStalled`: look for `github.session.create_failed` and `github.poll.failed` in the log. If GitHub works, restart manade. Running jobs go on.
-- `ManadeRunnerStartsFailing` and `ManadeAssignedNotStarted`: look for `pool.runner.start_failed` and `pool.runner.register_failed` in the log.
+- `ManadeRunnerStartsFailing` and `ManadeAssignedNotStarted`: look for `pool.runner.start_failed` and `pool.runner.register_failed` in the log. If the runners start and then break before they have a job, [`hosts.broken`](api-reference.md#get-apihostsnamebroken-hostsbroken) lists the last 20 of a machine, each with its log and the diagnostics of GitHub's runner.
 - `ManadeQueueBackedUp`: `jobs.list` says what each job waits for. Give the machines more room, add a machine, or stop a job that hangs.
 - `ManadeRunnerOOMKilled`: give the kind of job more memory.
 - `ManadeReconcileStalled` and `ManadeHousekeepingStalled`: read the log, then restart manade.
