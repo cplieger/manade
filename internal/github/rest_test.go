@@ -90,6 +90,16 @@ func TestConnectionIsGitHubsAtAnyAddress(t *testing.T) {
 	}
 }
 
+// A proxy that forgeapi does not take ends the start by the name of its variable, and not
+// later with each key for GitHub.
+func TestConnectionRefusesAProxyThatNoKeyWorksBehind(t *testing.T) {
+	for _, proxy := range []string{"socks5h://proxy.lan:1080", "http://:proxy-pass@proxy.lan:3128"} {
+		if _, _, err := Connection(wayOut(t, proxy), slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), "HTTPS_PROXY") || strings.Contains(err.Error(), "proxy-pass") {
+			t.Errorf("by %s: %v, want a refusal that names the variable and no password", proxy, err)
+		}
+	}
+}
+
 // Both ways to GitHub ask a proxy with a login for the tunnel, and what they say of a
 // refusal, in an error or a log line, has no password in it.
 func TestBothWaysToGitHubTakeTheProxyWithItsLogin(t *testing.T) {

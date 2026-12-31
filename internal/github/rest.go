@@ -104,7 +104,11 @@ func Connection(proxy func(*http.Request) (*url.URL, error), log *slog.Logger) (
 	// GitHub is known by its certificate and no redirect leaves it, so its address may
 	// be one of a relay in the house: a VPN's, or 127.0.0.2 on some of GitHub's own
 	// runners.
-	return conn, []forgeapi.Option{forgeapi.WithLogger(log), forgeapi.WithPrivateAddresses(true)}, nil
+	opts := []forgeapi.Option{forgeapi.WithLogger(log), forgeapi.WithPrivateAddresses(true)}
+	if _, err := forgeapi.DestinationOf(conn, opts...); err != nil { // at the start, not with the first key
+		return conn, nil, errors.New("github: HTTPS_PROXY: want an http, https or socks5 proxy, and a name before its password")
+	}
+	return conn, opts, nil
 }
 
 func newREST(gh *Key, tr http.RoundTripper, api string, rec Recorder, log *slog.Logger) *REST {
