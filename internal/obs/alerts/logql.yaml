@@ -41,13 +41,15 @@ groups:
             or each start fails. The log names the cause, such as a store that
             does not open.
 
+      # `| logfmt` lists no fields here. With a list, Loki 3.7 reads only the first
+      # of them in each line, and the alert never fires.
       - alert: ManadeProblem
         expr: |
           (last_over_time({service_name="manade"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` !~ `"code":"(backup_failed|queue_unread)"`
             | json code="code", id="id", standing="standing" | unwrap standing [15m]) by (code, id)
           or
           last_over_time({service_name="manade"} |= `msg=condition.state.` |= `condition_level=problem` !~ `code=(backup_failed|queue_unread) `
-            | logfmt code, id, standing | unwrap standing [15m]) by (code, id)) > 0
+            | logfmt | unwrap standing [15m]) by (code, id)) > 0
         for: 10m
         labels:
           severity: critical
@@ -64,7 +66,7 @@ groups:
             | json code="code", id="id", standing="standing" | unwrap standing [15m]) by (code, id)
           or
           last_over_time({service_name="manade"} |= `msg=condition.state.` |~ `condition_level=warning|code=backup_failed ` != `code=host_waits_for_jobs `
-            | logfmt code, id, standing | unwrap standing [15m]) by (code, id)) > 0
+            | logfmt | unwrap standing [15m]) by (code, id)) > 0
         for: 1h
         labels:
           severity: warning
