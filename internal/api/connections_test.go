@@ -193,7 +193,7 @@ func TestAFileOfSettingsHasTheKeysWithoutTheirText(t *testing.T) {
 	}
 
 	other := newApp(t)
-	if got := other.missing(t); !reflect.DeepEqual(got, [][]string{{"connections"}, {"repositories", "accounts"}, {"joined_host"}}) {
+	if got := other.missing(t); !reflect.DeepEqual(got, [][]string{{"connections"}, {"served_repository"}, {"joined_host"}}) {
 		t.Errorf("a new manade lacks %q, want all it cannot work without", got)
 	}
 	if w := other.bring(t, file); w.Code != http.StatusOK {

@@ -3,6 +3,7 @@ package api_test
 import (
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -112,6 +113,24 @@ func TestTheRunnerGroupsOfTheAPI(t *testing.T) {
 	for _, use := range []serving.GroupUse{serving.GroupsUsed, serving.GroupsNoRight, serving.GroupsNotInPlan, serving.GroupsUnknown} {
 		if !slices.Contains(wire.RunnerGroups("").Values(), string(use)) {
 			t.Errorf("the API has no word %q", use)
+		}
+	}
+}
+
+// Somebody who unticks the last account has nothing served any more, so manade says that it
+// lacks a repository again.
+func TestAnAccountThatIsUntickedIsMissing(t *testing.T) {
+	a := newApp(t)
+	a.connect(t, "home", `"token":"`+pasted+`","connection":{"name":"Home","keep":false}`)
+	lacks := func() bool {
+		return slices.ContainsFunc(a.missing(t), func(g []string) bool { return slices.Equal(g, []string{"served_repository"}) })
+	}
+	for _, all := range []bool{true, false} {
+		tag := want[wire.GitHubAccountView](t, a.serve(a.request(t, http.MethodGet, "/accounts/1", "")), http.StatusOK).Tag
+		body := `{"value":{"all_repositories":` + strconv.FormatBool(all) + `,"default_profile":"default","write_variable":true}}`
+		want[wire.GitHubAccountView](t, a.serve(a.tagged(t, http.MethodPut, "/accounts/1", tag, body)), http.StatusOK)
+		if lacks() == all {
+			t.Errorf("with the account ticked: %t, manade lacks a repository: %t", all, all)
 		}
 	}
 }
