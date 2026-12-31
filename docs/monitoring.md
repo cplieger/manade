@@ -30,7 +30,7 @@ The `id` is the name of the machine. [Machines](machines.md) explains the setup,
 | Code | What it means | What to do |
 | --- | --- | --- |
 | `host_disconnected` | A machine that should take jobs is not connected | Start its container. If it runs, read its log for `link.controlplane`, `host.link` and `host.join` |
-| `host_check_failed` | The last check found that jobs could reach what they must not, or it did not end. The machine takes no job | Read `not_passed` in [`hosts.get`](api-reference.md#get-apihostsname-hostsget), then ask for a new check with [`hosts.check`](api-reference.md#post-apihostsnamecheck-hostscheck) |
+| `host_test_failed` | The last test found that jobs could reach what they must not, or it did not end. The machine takes no job | Read `not_passed` in [`hosts.get`](api-reference.md#get-apihostsname-hostsget), then ask for a new test with [`hosts.test`](api-reference.md#post-apihostsnametest-hoststest) |
 | `host_stopped` | Its settings break a rule of its network, or this version cannot read all of them | Correct the settings and save them with [`hosts.save`](api-reference.md#put-apihostsname-hostssave) |
 | `host_settings_not_applied` | The machine refuses its settings, or could not apply them. It takes no job | With the reason `section_refused`, correct what `refused` names in `hosts.get`. With `egress_change_failed` the machine tries again by itself, and its log says what failed |
 | `host_waits_for_jobs` (warning) | A change of its network waits until its running jobs end. It takes no new job meanwhile | Wait, or end these jobs with [`hosts.apply_now`](api-reference.md#post-apihostsnameapply-now-hostsapply_now) |

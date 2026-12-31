@@ -50,7 +50,7 @@ A token can have an end date. Note it, since manade does not warn before that da
 
 ## Choose the repositories
 
-manade reads every 10 minutes what each key reaches. To read a key at once, use [`connections.read`](api-reference.md#post-apiconnectionskeyread-connectionsread).
+manade reads every 10 minutes what each key reaches. To read a key at once, use [`connections.refresh`](api-reference.md#post-apiconnectionskeyrefresh-connectionsrefresh).
 
 - For single repositories, use [`repositories.save`](api-reference.md#put-apirepositoriesid-repositoriessave).
 - For every private repository of an account, new ones too, use [`accounts.save`](api-reference.md#put-apiaccountsid-accountssave).

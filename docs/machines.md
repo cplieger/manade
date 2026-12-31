@@ -100,7 +100,7 @@ With the firewall, jobs never reach:
 
 The start file of a machine sets the outer limit, so nobody can open more over the API. `ALLOW_PRIVATE` lists the private addresses that `egress.allow` may name. `egress.ipv6` needs `ALLOW_IPV6=true`, and `egress.open` needs `ALLOW_OPEN=true`. `ALLOW_INTERNET=false` forbids the internet, and `BLOCK` lists addresses that stay closed.
 
-manade tests the firewall from inside a container when a machine connects, after each change and every 10 minutes. If the test fails, the machine takes no job, and `status.get` says `host_check_failed`.
+manade tests the firewall from inside a container when a machine connects, after each change and every 10 minutes. If the test fails, the machine takes no job, and `status.get` says `host_test_failed`.
 
 A machine with internet asks `https://cloudflare.com/cdn-cgi/trace` every 10 minutes for its public address, to close that address to jobs. `ADDRESS_ECHO` names another service. If you set it to `none`, list your public addresses in `BLOCK`.
 
