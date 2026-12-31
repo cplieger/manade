@@ -168,7 +168,7 @@ func TestAKeyForGitHubFromConnectingToRemoving(t *testing.T) {
 		t.Errorf("the first key %+v, want it to keep alice and to say who serves acme", v)
 	}
 	refused(t, a.serve(a.request(t, http.MethodPost, "/connections/work/take-account", `{"account":77}`)), http.StatusConflict, "account_not_reached")
-	refused(t, a.serve(a.request(t, http.MethodPost, "/connections/nobody/read", "")), http.StatusNotFound, "not_found")
+	refused(t, a.serve(a.request(t, http.MethodPost, "/connections/nobody/refresh", "")), http.StatusNotFound, "not_found")
 
 	refused(t, a.serve(a.request(t, http.MethodDelete, "/forges/home?version=1", "")), http.StatusConflict, "connection_changed")
 	want[map[string]any](t, a.serve(a.request(t, http.MethodDelete, "/forges/home?version="+first.Version, "")), http.StatusOK)
@@ -264,7 +264,7 @@ func TestAKeysTextIsNowhere(t *testing.T) {
 	looks := a.newKey(t, "looks", access.RightView, access.RightSettings)
 	for _, r := range []*http.Request{
 		a.by(t, looks, http.MethodPost, "/forges/test", `{"key":"home","connection":{"name":"Home","keep":true}}`),
-		a.by(t, looks, http.MethodPost, "/connections/home/read", ""),
+		a.by(t, looks, http.MethodPost, "/connections/home/refresh", ""),
 		a.by(t, looks, http.MethodDelete, "/forges/home?version=1", ""),
 	} {
 		refused(t, a.serve(r), http.StatusForbidden, "auth_right_required")
@@ -278,7 +278,7 @@ func TestEveryAnswerAboutAKeyHasItsShape(t *testing.T) {
 		{Row: "connections.list", Request: a.request(t, http.MethodGet, "/connections?limit=1", "")},
 		{Row: "connections.get", Request: a.request(t, http.MethodGet, "/connections/home", "")},
 		{Row: "connections.get", Request: a.request(t, http.MethodGet, "/connections/nobody", "")},
-		{Row: "connections.read", Request: a.request(t, http.MethodPost, "/connections/home/read", "")},
+		{Row: "connections.refresh", Request: a.request(t, http.MethodPost, "/connections/home/refresh", "")},
 		{Row: "connections.take_account", Request: a.request(t, http.MethodPost, "/connections/home/take-account", `{"account":1}`)},
 		{Row: "connections.take_account", Request: a.request(t, http.MethodPost, "/connections/home/take-account", `{"account":9}`)},
 		{Row: "forge.test", Request: a.request(t, http.MethodPost, "/forges/test", `{"key":"home","connection":{"name":"","keep":true}}`)},

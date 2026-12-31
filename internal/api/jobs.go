@@ -41,12 +41,12 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: scoped(access.RightView), Owners: owners, Changes: []string{listJobs},
 			Summary: "Read a job that runs or waits", Description: "Answers one job as jobs.list does. One that has ended is in runs.get under the same number. One that GitHub takes back from manade and gives again, since no runner came for it within minutes, has another number then.",
-			Params: params, Response: view, Codes: []errcode.Code{codes.JobNotFound},
+			Params: params, Response: view, Codes: []errcode.Code{codes.JobUnknown},
 		},
 		{
-			Name: "jobs.stop", Method: http.MethodPost, Path: "/jobs/{id}/stop", Access: scoped(signin.RightJobs), Owners: owners, Status: http.StatusAccepted,
+			Name: "jobs.cancel", Method: http.MethodPost, Path: "/jobs/{id}/cancel", Access: scoped(signin.RightJobs), Owners: owners, Status: http.StatusAccepted,
 			Summary: "End a job", Description: "Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. manade does not end a job that has no runner yet, so cancel that one at GitHub.",
-			Params: params, Response: view, Codes: []errcode.Code{codes.JobNotFound, codes.JobNotStarted, codes.JobOutOfReach},
+			Params: params, Response: view, Codes: []errcode.Code{codes.JobUnknown, codes.JobNotStarted, codes.JobOutOfReach},
 		},
 	}, []httpwire.Binding{
 		httpwire.Bind("jobs.list", func(ctx context.Context, c jobListCall) (jobRows, error) {
@@ -72,7 +72,7 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			}
 			return j.JobView, err
 		}),
-		httpwire.Bind("jobs.stop", func(ctx context.Context, c jobCall) (wire.JobView, error) { return stopJob(ctx, o, c.Params.ID) }),
+		httpwire.Bind("jobs.cancel", func(ctx context.Context, c jobCall) (wire.JobView, error) { return cancelJob(ctx, o, c.Params.ID) }),
 	}
 }
 
@@ -87,7 +87,7 @@ type job struct {
 // place sorts those that run first, then the oldest.
 func (j *job) place() string {
 	rank := 0
-	if j.State == wire.JobWaiting {
+	if j.State == wire.JobQueued {
 		rank = 1
 	}
 	name := sha256.Sum256([]byte(j.Repository + "\x00" + j.Job)) // which can be long
@@ -95,16 +95,16 @@ func (j *job) place() string {
 }
 
 func (j *job) offer(ctx context.Context) (err error) {
-	j.Offers, err = httpwire.OffersOf(ctx, wire.JobOffers{Stop: offerOf(j.stoppable())})
+	j.Offers, err = httpwire.OffersOf(ctx, wire.JobOffers{Cancel: offerOf(j.cancellable())})
 	return err
 }
 
-// stoppable is the rule of jobs.stop.
-func (j *job) stoppable() error {
+// cancellable is the rule of jobs.cancel.
+func (j *job) cancellable() error {
 	switch {
 	case j.State == wire.JobEnding:
 		return httpwire.ErrNotOffered
-	case j.State == wire.JobWaiting:
+	case j.State == wire.JobQueued:
 		return &httpwire.Error{Code: codes.JobNotStarted, Message: "the job has no runner yet"}
 	case !j.held:
 		return &httpwire.Error{Code: codes.JobOutOfReach, Message: "the machine of this job does not answer"}
@@ -112,14 +112,14 @@ func (j *job) stoppable() error {
 	return nil
 }
 
-var errNoJob = &httpwire.Error{Code: codes.JobNotFound, Message: "no job of this number runs or waits"}
+var errNoJob = &httpwire.Error{Code: codes.JobUnknown, Message: "no job of this number runs or waits"}
 
-func stopJob(ctx context.Context, o *Options, id wire.RunID) (wire.JobView, error) {
+func cancelJob(ctx context.Context, o *Options, id wire.RunID) (wire.JobView, error) {
 	j, err := openJob(ctx, o, id)
 	if err != nil {
 		return wire.JobView{}, err
 	}
-	switch err := j.stoppable(); {
+	switch err := j.cancellable(); {
 	case errors.Is(err, httpwire.ErrNotOffered):
 	case err != nil:
 		return wire.JobView{}, err
@@ -129,7 +129,7 @@ func stopJob(ctx context.Context, o *Options, id wire.RunID) (wire.JobView, erro
 			return wire.JobView{}, errNoJob // it has ended since
 		}
 		if first {
-			if err := o.Store.Note(ctx, actor(ctx), store.ActJobStopped, j.Repository, map[string]string{
+			if err := o.Store.Note(ctx, actor(ctx), store.ActJobCancelled, j.Repository, map[string]string{
 				"job": j.Job, "id": strconv.FormatInt(int64(j.ID), 10), "profile": j.Profile, "host": j.Host,
 			}); err != nil {
 				return wire.JobView{}, err
@@ -170,7 +170,7 @@ func openJobs(ctx context.Context, o *Options) ([]job, error) {
 	for i := range snap.Waiting {
 		w := &snap.Waiting[i]
 		out = append(out, job{
-			QueuedAt: w.Created, State: wire.JobWaiting, Repository: repositoryOf(&snap, w), Job: w.Name, Profile: w.Profile,
+			QueuedAt: w.Created, State: wire.JobQueued, Repository: repositoryOf(&snap, w), Job: w.Name, Profile: w.Profile,
 			WorkflowRun: wire.RunID(w.RunID), Waits: waitOf(w),
 		})
 	}
@@ -196,7 +196,7 @@ func openRun(r *store.Run, snap *pool.Snapshot) (job, bool) {
 		Profile: r.Profile, Host: r.Host, Runner: r.Runner, ID: wire.RunID(r.ID), WorkflowRun: wire.RunID(r.RunID), //nolint:gosec // G115: GitHub counts them from 1
 	}}
 	if r.Runner == "" {
-		j.State, j.Waits = wire.JobWaiting, &wire.JobWait{Reason: wire.WaitReason(pool.JobStarting)}
+		j.State, j.Waits = wire.JobQueued, &wire.JobWait{Reason: wire.WaitReason(pool.JobStarting)}
 		if i := slices.IndexFunc(snap.Waiting, func(w pool.Waiting) bool {
 			return w.Assigned && w.ScaleSet.Name == r.Scope && w.Profile == r.Profile
 		}); i >= 0 {

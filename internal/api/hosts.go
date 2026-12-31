@@ -37,7 +37,7 @@ type (
 
 func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	params, view, code := reflect.TypeFor[wire.HostParams](), reflect.TypeFor[wire.HostView](), reflect.TypeFor[wire.JoinCode]()
-	unknown := []errcode.Code{codes.HostNotFound}
+	unknown := []errcode.Code{codes.HostUnknown}
 	const one = "/hosts/{name}"
 	rows := []httpwire.Endpoint{
 		{
@@ -58,17 +58,17 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "hosts.save", Method: http.MethodPut, Path: one, Access: scoped(signin.RightRunners), IfMatch: true,
 			Summary: "Save a machine's settings", Description: "Saves the settings of a machine whole, under the tag they were read with. What the lines in its own start file do not allow is refused, once it has said what they are (limits in hosts.get). A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.",
-			Params: params, Request: reflect.TypeFor[wire.SaveHost](), Response: view, Codes: saves(codes.HostNotFound),
+			Params: params, Request: reflect.TypeFor[wire.SaveHost](), Response: view, Codes: saves(codes.HostUnknown),
 		},
 		{
-			Name: "hosts.delete", Method: http.MethodDelete, Path: one, Access: scoped(signin.RightRunners), IfMatch: true, Gone: codes.HostNotFound,
+			Name: "hosts.delete", Method: http.MethodDelete, Path: one, Access: scoped(signin.RightRunners), IfMatch: true, Gone: codes.HostUnknown,
 			Summary: "Take a machine away", Description: "Takes a machine out of the settings, with its key and its join code, so it cannot come back without a new code. It gets no new job. Those that run there end by themselves, and the machine is let go after the last one. It is refused while a kind of job names the machine.",
-			Params: params, Codes: []errcode.Code{codes.HostNotFound, codes.HostInUse},
+			Params: params, Codes: []errcode.Code{codes.HostUnknown, codes.HostInUse},
 		},
 		{
 			Name: "hosts.join", Method: http.MethodPost, Path: one + "/join", Access: confirmed(signin.RightAdd), ShownOnce: true,
 			Summary: "Make a join code for a machine", Description: "Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
-			Params: params, Response: code, Codes: []errcode.Code{codes.HostNotFound, codes.HostAddressUnusable, codes.HostListenerDown},
+			Params: params, Response: code, Codes: []errcode.Code{codes.HostUnknown, codes.HostAddressUnusable, codes.HostListenerDown},
 		},
 		{
 			Name: "hosts.cancel_join", Method: http.MethodPost, Path: one + "/cancel-join", Access: scoped(signin.RightAdd),
@@ -76,14 +76,14 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Response: view, Codes: unknown,
 		},
 		{
-			Name: "hosts.check", Method: http.MethodPost, Path: one + "/check", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
-			Summary: "Check what a machine's jobs can reach", Description: "Has a machine check now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and check_ended_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.",
-			Params: params, Response: view, Codes: []errcode.Code{codes.HostNotFound, codes.HostNotUp},
+			Name: "hosts.test", Method: http.MethodPost, Path: one + "/test", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
+			Summary: "Test what a machine's jobs can reach", Description: "Has a machine test now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and test_ended_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.",
+			Params: params, Response: view, Codes: []errcode.Code{codes.HostUnknown, codes.HostNotUp},
 		},
 		{
 			Name: "hosts.apply_now", Method: http.MethodPost, Path: one + "/apply-now", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
 			Summary: "Apply a machine's settings now", Description: "Ends the jobs that a change of a machine's network waits for, so that it takes place at once. GitHub calls them failed. The answer comes at once, and waited_for in hosts.get says how many are left. Without such jobs it changes nothing.",
-			Params: params, Response: view, Codes: []errcode.Code{codes.HostNotFound, codes.PoolBehind},
+			Params: params, Response: view, Codes: []errcode.Code{codes.HostUnknown, codes.PoolBehind},
 		},
 		{
 			Name: "hosts.pause", Method: http.MethodPost, Path: one + "/pause", Access: scoped(signin.RightJobs),
@@ -136,7 +136,7 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			}
 			return hostView(ctx, o, c.Params.Name)
 		}),
-		httpwire.Bind("hosts.check", checkHost(o)),
+		httpwire.Bind("hosts.test", testHost(o)),
 		httpwire.Bind("hosts.apply_now", applyNow(o)),
 		httpwire.Bind("hosts.pause", accepting(o, false)),
 		httpwire.Bind("hosts.resume", accepting(o, true)),
@@ -145,13 +145,13 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 
 type hostHandler = httpwire.Handler[wire.HostParams, httpwire.None, httpwire.None, httpwire.None, wire.HostView]
 
-func checkHost(o *Options) hostHandler {
+func testHost(o *Options) hostHandler {
 	return func(ctx context.Context, c hostCall) (wire.HostView, error) {
 		h, err := hostAt(ctx, o, c.Params.Name)
 		if err != nil {
 			return wire.HostView{}, err
 		}
-		if err := h.checkable(); err != nil {
+		if err := h.testable(); err != nil {
 			return wire.HostView{}, err
 		}
 		if !o.Pool.Check(string(c.Params.Name)) {
@@ -285,7 +285,7 @@ func (h *host) place() string { return string(h.Name) }
 
 func (h *host) offer(ctx context.Context) (err error) {
 	h.Offers, err = httpwire.OffersOf(ctx, wire.HostOffers{
-		Pause: offerOf(offeredIf(h.Accepting)), Resume: offerOf(offeredIf(!h.Accepting)), Check: offerOf(h.checkable()),
+		Pause: offerOf(offeredIf(h.Accepting)), Resume: offerOf(offeredIf(!h.Accepting)), Test: offerOf(h.testable()),
 		ApplyNow: offerOf(offeredIf(h.toEnd > 0)), CancelJoin: offerOf(offeredIf(!h.State.JoinEndsAt.IsZero())),
 		Delete: offerOf(removable(h.set, string(h.Name))),
 	})
@@ -307,8 +307,8 @@ func offerOf(rule error) httpwire.Offer[httpwire.None] {
 
 var errNotUp = &httpwire.Error{Code: codes.HostNotUp, Message: "the machine is not connected, or is still starting"}
 
-// checkable is the rule of hosts.check.
-func (h *host) checkable() error {
+// testable is the rule of hosts.test.
+func (h *host) testable() error {
 	if !h.up {
 		return errNotUp
 	}
@@ -382,7 +382,7 @@ func resources(r *pool.Resources) wire.Resources {
 // stateOf fills s with how the pool sees h.
 func stateOf(s *wire.HostState, h *pool.HostView) {
 	s.Is, s.Detail, s.Connected = wire.HostCondition(h.State), h.Detail, h.Connected
-	s.ProvedAt, s.CheckingUntil, s.CheckAskedAt, s.CheckEndedAt = h.ProvedAt, h.ProbeUntil, h.CheckAsked, h.CheckEnded
+	s.ProvedAt, s.TestingUntil, s.TestAskedAt, s.TestEndedAt = h.ProvedAt, h.ProbeUntil, h.CheckAsked, h.CheckEnded
 	s.Since, s.WaitedFor = h.StateSince, count(h.WaitedFor)
 	s.Reserved = resources(&h.Reserved)
 	if h.Capacity != nil {

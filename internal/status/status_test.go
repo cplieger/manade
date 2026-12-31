@@ -105,7 +105,7 @@ func TestWhatIsWrong(t *testing.T) {
 		"a check that did not pass": {func(f *Facts) {
 			h := host(f)
 			h.State, h.Detail, h.ProbeFailed, h.Serving = pool.HostState(pool.HostUnproved), "check_not_passed", true, false
-		}, "host_check_failed:nas:check_not_passed"},
+		}, "host_test_failed:nas:check_not_passed"},
 		"a paused machine beside one without the image": {func(f *Facts) {
 			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
 			f.Pool.Hosts[1].Host = "pi"

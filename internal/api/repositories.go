@@ -40,12 +40,12 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "repositories.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView), Changes: []string{listRepositories},
 			Summary: "Read a repository", Description: "Answers one repository, by GitHub's number of it, as repositories.list does.",
-			Params: params, Response: view, Codes: []errcode.Code{codes.RepositoryNotFound},
+			Params: params, Response: view, Codes: []errcode.Code{codes.RepositoryUnknown},
 		},
 		{
 			Name: "repositories.save", Method: http.MethodPut, Path: one, Access: scoped(access.RightSettings), IfMatch: true,
 			Summary: "Save a repository", Description: "Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving. While its account has all_repositories (accounts.save), it goes on being served.",
-			Params: params, Request: reflect.TypeFor[wire.SaveRepository](), Response: view, Codes: saves(codes.RepositoryNotFound),
+			Params: params, Request: reflect.TypeFor[wire.SaveRepository](), Response: view, Codes: saves(codes.RepositoryUnknown),
 		},
 		{
 			Name: "repositories.save_many", Method: http.MethodPost, Path: "/repositories/save-many", Access: scoped(access.RightSettings), MaxBody: 256 << 10,
@@ -55,7 +55,7 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "repositories.stop_now", Method: http.MethodPost, Path: one + "/stop-now", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
 			Summary: "End the last jobs of a repository", Description: "Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them failed. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.",
-			Params: params, Response: view, Codes: []errcode.Code{codes.RepositoryNotFound, codes.PoolBehind},
+			Params: params, Response: view, Codes: []errcode.Code{codes.RepositoryUnknown, codes.PoolBehind},
 		},
 	}
 	for i := range rows {
@@ -191,7 +191,7 @@ func saveRepositories(ctx context.Context, o *Options, items []wire.RepositoryIt
 
 func isMissing(err error) bool {
 	e, ok := errors.AsType[*httpwire.Error](err)
-	return ok && (e.Code == codes.RepositoryNotFound || e.Code == codes.AccountNotFound)
+	return ok && (e.Code == codes.RepositoryUnknown || e.Code == codes.AccountUnknown)
 }
 
 func repositoryEntry(key string) store.Entry { return store.Entry(config.RepositoryPath(key)) }

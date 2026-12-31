@@ -70,9 +70,9 @@ const (
 
 // The acts that a call asks the pool for.
 const (
-	// ActJobStopped is a job somebody has ended: subject its repository, facts job, id,
+	// ActJobCancelled is a job somebody has ended: subject its repository, facts job, id,
 	// profile and host.
-	ActJobStopped = "job_stopped"
+	ActJobCancelled = "job_cancelled"
 	// ActJobsStopped is all jobs that a machine's change waited for, or those of a
 	// repository on the profiles that it leaves: subject the entry of the settings.
 	ActJobsStopped = "jobs_stopped"

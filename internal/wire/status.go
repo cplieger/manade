@@ -23,5 +23,5 @@ type StatusView struct {
 // JobCounts is how many jobs run and wait.
 type JobCounts struct {
 	Running int32 `json:"running"`
-	Waiting int32 `json:"waiting"`
+	Queued  int32 `json:"queued"`
 }

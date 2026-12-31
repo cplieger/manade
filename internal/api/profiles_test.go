@@ -84,7 +84,7 @@ func TestAKindOfJobFromAddingToTakingAway(t *testing.T) {
 	if w := a.serve(a.tagged(t, http.MethodDelete, "/profiles/large", saved.Tag, "")); w.Code != http.StatusNoContent {
 		t.Errorf("taken away: %d %s, want 204", w.Code, w.Body)
 	}
-	refused(t, a.serve(a.request(t, http.MethodGet, "/profiles/large", "")), http.StatusNotFound, "profile_not_found")
+	refused(t, a.serve(a.request(t, http.MethodGet, "/profiles/large", "")), http.StatusNotFound, "profile_unknown")
 }
 
 // Only who may run commands on a machine makes a kind of job that is as good as it, or

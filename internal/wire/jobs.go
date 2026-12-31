@@ -36,14 +36,14 @@ type JobState string
 
 // The states.
 const (
-	JobWaiting JobState = "waiting"
+	JobQueued  JobState = "queued"
 	JobRunning JobState = "running"
 	JobEnding  JobState = "ending"
 )
 
 // Values are waiting for a runner, running, and being ended by manade.
 func (JobState) Values() []string {
-	return []string{string(JobWaiting), string(JobRunning), string(JobEnding)}
+	return []string{string(JobQueued), string(JobRunning), string(JobEnding)}
 }
 
 // Bytes bounds one.
@@ -76,7 +76,7 @@ type JobView struct {
 
 // JobOffers is what can be done with a job.
 type JobOffers struct {
-	Stop httpwire.Offer[httpwire.None] `offer:"jobs.stop"`
+	Cancel httpwire.Offer[httpwire.None] `offer:"jobs.cancel"`
 }
 
 // JobWait is why a job waits.

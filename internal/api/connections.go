@@ -97,7 +97,7 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Response: view, Codes: unknown,
 		},
 		{
-			Name: "connections.read", Method: http.MethodPost, Path: "/connections/{key}/read", Access: scoped(access.RightConnections), Owners: owners, Status: http.StatusAccepted,
+			Name: "connections.refresh", Method: http.MethodPost, Path: "/connections/{key}/refresh", Access: scoped(access.RightConnections), Owners: owners, Status: http.StatusAccepted,
 			Summary: "Read what a key reaches", Description: "Has the accounts and repositories that the key reaches read again now. The answer comes at once, and reading in connections.get says when it ended. A repeat asks once more.",
 			Params: params, Codes: unknown,
 		},
@@ -136,7 +136,7 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		httpwire.Bind("connections.get", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, httpwire.None, httpwire.None]) (wire.ConnectionView, error) {
 			return viewOf(ctx, o, c.Params.Key)
 		}),
-		httpwire.Bind("connections.read", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
+		httpwire.Bind("connections.refresh", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
 			if _, err := viewOf(ctx, o, c.Params.Key); err != nil {
 				return httpwire.None{}, err
 			}

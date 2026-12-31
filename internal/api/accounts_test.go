@@ -24,7 +24,7 @@ func (a *app) account(t *testing.T, id string) wire.GitHubAccountView {
 // Somebody has manade serve every repository of an account, and later only one of them.
 func TestAnAccountWithAllItsRepositories(t *testing.T) {
 	a := newApp(t)
-	refused(t, a.serve(a.request(t, http.MethodGet, "/accounts/1", "")), http.StatusNotFound, "account_not_found")
+	refused(t, a.serve(a.request(t, http.MethodGet, "/accounts/1", "")), http.StatusNotFound, "account_unknown")
 	alices := forgeapi.Owner{Login: "alice", ForgeID: 1, Kind: forgeapi.OwnerUser}
 	a.github.fake.AddRepo(&githubtest.Repo{ID: 12, Name: "web", Owner: alices}) // for everybody to see
 	a.github.fake.AddRepo(&githubtest.Repo{ID: 13, Name: "old", Owner: alices, Private: true, Archived: true})
@@ -94,7 +94,7 @@ func TestAnAccountThatNoKeyReaches(t *testing.T) {
 			t.Errorf("%+v, want nothing left of it", left)
 		}
 	}
-	refused(t, a.serve(a.tagged(t, http.MethodPut, "/accounts/99", was.Tag, `{"value":{"all_repositories":true,"default_profile":"default","write_variable":false}}`)), http.StatusNotFound, "account_not_found")
+	refused(t, a.serve(a.tagged(t, http.MethodPut, "/accounts/99", was.Tag, `{"value":{"all_repositories":true,"default_profile":"default","write_variable":false}}`)), http.StatusNotFound, "account_unknown")
 }
 
 func TestEveryAnswerAboutAnAccountHasItsShape(t *testing.T) {

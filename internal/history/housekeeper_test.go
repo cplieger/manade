@@ -96,7 +96,7 @@ func TestNoRetentionDeletesNothing(t *testing.T) {
 // The journal goes by its own time.
 func TestTheJournalStaysAsLongAsTheSettingsSay(t *testing.T) {
 	st := openStore(t)
-	if err := st.Note(t.Context(), &store.Actor{Kind: store.ActorPerson, Name: "alice"}, store.ActJobStopped, "acme/app", nil); err != nil {
+	if err := st.Note(t.Context(), &store.Actor{Kind: store.ActorPerson, Name: "alice"}, store.ActJobCancelled, "acme/app", nil); err != nil {
 		t.Fatal(err)
 	}
 	cfg := settings(7*day, 2*day)
