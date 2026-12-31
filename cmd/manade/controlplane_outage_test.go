@@ -191,7 +191,15 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 // Where the file of manade's own rows alone is damaged, the owner is still signed in, every
 // call that needs it says so, and the owner brings a backup back.
 func TestTheOwnerBringsABackupBackOverADamagedStore(t *testing.T) {
+	t.Run("alone", func(t *testing.T) { bringBackOverADamagedStore(t, false) })
+	t.Run("and a damaged key file", func(t *testing.T) { bringBackOverADamagedStore(t, true) })
+}
+
+func bringBackOverADamagedStore(t *testing.T, keyToo bool) {
+	t.Helper()
 	dir := t.TempDir()
+	key := filepath.Join(dir, "manade.key")
+	t.Setenv("KEY_PATH", key)
 	t.Setenv("DATA_DIR", dir)
 	useSocket(t)
 	out, stop := startControlPlane(t)
@@ -207,6 +215,15 @@ func TestTheOwnerBringsABackupBackOverADamagedStore(t *testing.T) {
 	}
 	if _, err := f.Write(make([]byte, 64)); err != nil || f.Close() != nil {
 		t.Fatal(err)
+	}
+	right, err := os.ReadFile(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keyToo {
+		if err := os.WriteFile(key, []byte("no key"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	out, ended, _ := beginUntil(t, "store.files.open_failed")
@@ -250,6 +267,9 @@ func TestTheOwnerBringsABackupBackOverADamagedStore(t *testing.T) {
 		t.Fatalf("the control plane did not end by itself; log:\n%s", out)
 	}
 
+	if err := os.WriteFile(key, right, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	out, stop = startControlPlane(t)
 	again, _ = ports(t, out, dir)
 	again.Jar = person.Jar

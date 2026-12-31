@@ -1,15 +1,20 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/accesshttp"
+	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin/signintest"
 	"github.com/cplieger/manade/internal/wire"
 )
@@ -103,6 +108,30 @@ func TestWithoutItsKeyFile(t *testing.T) {
 			t.Errorf("the status names %q", got)
 		}
 	})
+	t.Run("gone while manade runs", func(t *testing.T) {
+		person, asks := again(t, right)
+		awaitReady(t, out)
+		if err := os.Remove(key); err != nil {
+			t.Fatal(err)
+		}
+		if got := wrong(t, asks); !slices.Equal(got, []string{"key_file_gone"}) {
+			t.Errorf("the status names %q, want key_file_gone", got)
+		}
+		if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusOK {
+			t.Errorf("/healthz = %d %s, want 200, since a restart loses the key", code, body)
+		}
+		start := map[string]string{"return_to": person.base + "/apps"}
+		refusal(t, asks.call(t, http.MethodPost, "/api/connections/start-app", start), http.StatusServiceUnavailable, "key_file_missing")
+		if err := os.WriteFile(key, right, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := wrong(t, asks); got != nil {
+			t.Errorf("with the file in its place again the status names %q", got)
+		}
+		if a := asks.call(t, http.MethodPost, "/api/connections/start-app", start); a.status != http.StatusOK {
+			t.Errorf("with the file in its place again a new app answers %d %s", a.status, a.body)
+		}
+	})
 	t.Run("lost for good", func(t *testing.T) {
 		again(t, nil)
 		if _, said := onTheServer(t, out, "new-key"); said == "" {
@@ -120,5 +149,34 @@ func TestWithoutItsKeyFile(t *testing.T) {
 	})
 	if err := stop(); err != nil {
 		t.Errorf("stopped with %v; log:\n%s", err, out)
+	}
+}
+
+// The disk refuses to note the new key after the file was made: the next try notes it, and the
+// one after that is told that the key file is there.
+func TestANewKeyIsNotedOnTheNextTry(t *testing.T) {
+	st, lost := openStore(t), sealed.NewEphemeral()
+	if err := st.NewKey(t.Context(), lost); err != nil {
+		t.Fatal(err)
+	}
+	saveToken(t, st, settings.NewSecrets(lost), "key", "made-up")
+	kf, err := sealed.OpenKeyFile(t.Context(), filepath.Join(t.TempDir(), "keys", "manade.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = kf.Close() })
+	if err := kf.Create(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	keys := &keyFile{KeyFile: kf, away: "key_file_missing"}
+	keys.made.Store(true)
+	if n, err := keys.newKey(t.Context(), st); n != 1 || err != nil {
+		t.Errorf("the next try answers %d, %v; want that one value is lost", n, err)
+	}
+	if key, err := st.CheckKey(t.Context(), kf.Sealer()); err != nil || key.Foreign {
+		t.Errorf("CheckKey = %+v, %v; want that the new key is the store's own", key, err)
+	}
+	if _, err := keys.newKey(t.Context(), st); !errors.Is(err, accessadmin.ErrKeyThere) {
+		t.Errorf("a try after that answers %v, want ErrKeyThere", err)
 	}
 }

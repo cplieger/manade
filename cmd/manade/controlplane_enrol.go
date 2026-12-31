@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
+	"os"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -28,8 +30,25 @@ type keyFile struct {
 	*sealed.KeyFile
 	// at is its path, and away the code of the condition, "" while the right key is there.
 	at, away string
+	// made says that newKey has made it, and that the store may not have noted it yet.
+	made atomic.Bool
 	// unsure says that nobody could tell whether it is the right one.
 	unsure bool
+}
+
+// there reports that the file is in its place, also where nobody can look.
+func (k *keyFile) there() bool {
+	_, err := os.Lstat(k.at)
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// wrong is the code of what is wrong with the file now, "" for nothing. One that goes away
+// while manade runs leaves the key in memory, so all goes on until the next start.
+func (k *keyFile) wrong() string {
+	if k.away == "" && !k.there() {
+		return health.KeyFileGone().Name
+	}
+	return k.away
 }
 
 // sealer is what everything is sealed with, one without a key while that is away.
@@ -41,7 +60,7 @@ func (k *keyFile) sealer() *sealed.Sealer {
 }
 
 func (k *keyFile) secrets() *settings.Secrets {
-	s := settings.NewSecrets(k.sealer())
+	s := settings.NewSecrets(k.sealer()).In(k.there)
 	if k.unsure {
 		return s.Unsure()
 	}
@@ -57,7 +76,7 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 	defer cancel()
 	kf, err := sealed.OpenKeyFile(ctx, path, sealed.WithLogger(log))
 	if err != nil {
-		log.Error("store.key_file.refused", keyFileAttrs(err, "detail", "manade does not start until the key file at KEY_PATH is repaired")...)
+		log.Error("store.key_file.refused", keyFileAttrs(err, "detail", "nothing sealed opens and no job starts until the key file at KEY_PATH is repaired and manade restarted")...)
 		return nil, err
 	}
 	key, err := st.CheckKey(ctx, kf.Sealer())
@@ -103,11 +122,18 @@ func (k *keyFile) newKey(ctx context.Context, st *store.Store) (lost int, err er
 	if err != nil {
 		return 0, err
 	}
-	if err := makeKey(ctx, k.KeyFile, st); errors.Is(err, sealed.ErrKeyExists) {
+	switch err := k.Create(ctx); {
+	case errors.Is(err, sealed.ErrKeyExists) && k.made.Load(): // the last try could not note it
+	case errors.Is(err, sealed.ErrKeyExists):
 		return 0, accessadmin.ErrKeyThere
-	} else if err != nil {
+	case err != nil:
 		return 0, err
 	}
+	k.made.Store(true)
+	if err := st.NewKey(ctx, k.Sealer()); err != nil {
+		return 0, err
+	}
+	k.made.Store(false)
 	return key.Sealed, nil
 }
 

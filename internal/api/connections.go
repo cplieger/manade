@@ -95,7 +95,7 @@ func connector(o *Options) (*httpwire.Adapter, error) {
 
 // sealable refuses to take a key for GitHub that nothing could seal.
 func sealable(o *Options) error {
-	if o.Secrets.Sealer().KeyIDs().Current == "" {
+	if !o.Secrets.Keeps() {
 		return &httpwire.Error{Code: codes.KeyFileMissing, Message: "the right key file is not there, so no key for GitHub can be kept"}
 	}
 	return nil

@@ -139,7 +139,7 @@ func (p *apiPorts) facts(ctx context.Context, st *store.Store, keys *keyFile, f 
 		f.Ports = p.ports.Conditions()
 	}
 	if keys != nil {
-		f.KeyAway, f.KeyPath = keys.away, keys.at
+		f.KeyAway, f.KeyPath = keys.wrong(), keys.at
 	}
 	if p.people != nil {
 		var err error

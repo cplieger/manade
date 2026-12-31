@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/memlimit"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
@@ -244,10 +245,12 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 			return 0
 		}
 		var err error
-		if keys, err = r.keys(ctx, st, saved, ends); err != nil {
-			return 1
+		if keys, err = r.keys(ctx, st, saved, ends); err == nil {
+			secrets = keys.secrets()
+		} else { // the log says why, and whoever is signed in can still bring a backup back
+			secrets = settings.NewSecrets(&sealed.Sealer{})
 		}
-		secrets, parts = keys.secrets(), append(parts, watched(st))
+		parts = append(parts, watched(st))
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -305,6 +308,8 @@ func (r *cpRun) commands(st *store.Store, keys *keyFile, ports *apiPorts, aln ne
 		c.SetAddress = func(ctx context.Context, to string) (account.RulesImpact, error) {
 			return st.SignIn().SetAddress(ctx, ports.accounts(), to)
 		}
+	}
+	if keys != nil {
 		c.NewKey = func(ctx context.Context) (int, error) { return keys.newKey(ctx, st) }
 	}
 	adm := httpserver.New(accessadmin.Handler(c))

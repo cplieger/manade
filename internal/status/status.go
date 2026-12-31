@@ -43,8 +43,8 @@ type Facts struct {
 	ListenerDown bool
 	// APIClosed says that nobody can sign in and no key works.
 	APIClosed bool
-	// KeyAway is the code of why nothing opens that is stored sealed, "" while the key file
-	// at KeyPath is the right one.
+	// KeyAway is the code of what is wrong with the key file at KeyPath, "" while the right
+	// one is there.
 	KeyAway, KeyPath string
 	// SignIn is what is wrong with the settings of the sign-in, and Unasked the codes that
 	// nobody could ask for now.
@@ -135,7 +135,7 @@ func (w *Watch) unread(f *Facts, err error) []health.Condition {
 		all.add(sqlitestore.CondDamaged, store.File, time.Time{})
 	}
 	asked := slices.Concat(httpserver.ConditionCodes(), backup.ConditionCodes()).Names()
-	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed), health.KeyFileMissing().Name, health.KeyFileForeign().Name)
+	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed), health.KeyFileMissing().Name, health.KeyFileForeign().Name, health.KeyFileGone().Name)
 	return w.known.Fill(all, slices.DeleteFunc(Codes.Names(), func(code string) bool { return slices.Contains(asked, code) })...)
 }
 

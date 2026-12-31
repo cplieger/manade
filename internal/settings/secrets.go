@@ -24,6 +24,7 @@ const PurposeSignInKey sealed.Purpose = "sign-in-key"
 // Secrets seals and opens manade's secrets under the key file's sealer.
 type Secrets struct {
 	sealer *sealed.Sealer
+	there  func() bool
 	unsure bool
 }
 
@@ -32,7 +33,20 @@ type Secrets struct {
 func NewSecrets(sealer *sealed.Sealer) *Secrets { return &Secrets{sealer: sealer} }
 
 // Unsure is x for a key file of which nobody could tell whether it is the right one.
-func (x *Secrets) Unsure() *Secrets { return &Secrets{sealer: x.sealer, unsure: true} }
+func (x *Secrets) Unsure() *Secrets {
+	return &Secrets{sealer: x.sealer, there: x.there, unsure: true}
+}
+
+// In is x for a key file of which there reports that it is still in its place.
+func (x *Secrets) In(there func() bool) *Secrets {
+	return &Secrets{sealer: x.sealer, there: there, unsure: x.unsure}
+}
+
+// Keeps reports that a secret which somebody hands over now still opens after a restart. A
+// text that GitHub has renewed is sealed all the same, since the older one is worth nothing.
+func (x *Secrets) Keeps() bool {
+	return x.sealer.KeyIDs().Current != "" && (x.there == nil || x.there())
+}
 
 // GivenUp reports that a value did not open, by err, since its owner has given up the key
 // file that it was sealed with: every start asks first whether the one that is there is the
