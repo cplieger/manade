@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/forgeapi/v3/github/actions"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/manade/internal/config"
 )
 
@@ -23,14 +24,17 @@ var acmeOwner = forgeapi.Owner{Login: "acme", ForgeID: 1, Kind: forgeapi.OwnerOr
 // scale sets.
 type org struct {
 	*ScaleSets
-	t      *testing.T
-	api    *githubtest.Fake
-	sets   *broker
-	cfg    *config.Config
-	at     *Stand
-	saved  []ScaleSet
-	taken  map[string]Taken
-	github *fakeGitHub
+	t       *testing.T
+	api     *githubtest.Fake
+	sets    *broker
+	cfg     *config.Config
+	at      *Stand
+	saved   []ScaleSet
+	taken   map[string]Taken
+	github  *fakeGitHub
+	metrics *recorder
+	log     *capture.Recorder
+	clock   *clock
 }
 
 const groupName = "home-small"
@@ -50,7 +54,8 @@ func newOrg(t *testing.T) *org {
 	if key.Token, err = forgeapi.NewStaticSource(key.Connection, masked.NewSecret(testToken), key.Options...); err != nil {
 		t.Fatal(err)
 	}
-	o.ScaleSets, _, _ = newTestScaleSets(t, f, key, &clock{t: time.Now()})
+	o.clock = &clock{t: time.Now()}
+	o.ScaleSets, o.metrics, o.log = newTestScaleSets(t, f, key, o.clock)
 	o.rest.auth.gh = key
 	o.at = &Stand{Scope: scope(t, cfg, "acme"), Made: map[string]ScaleSet{}, Repos: []int64{11, 12}}
 	o.github = f
@@ -120,6 +125,34 @@ func TestAnOrganizationGetsAGroupOfItsOwn(t *testing.T) {
 	before := o.writes()
 	if again := o.ensure(); again != ss || len(o.saved) != 0 || o.writes() != before {
 		t.Errorf("a second time: %+v, saved %+v, %d writes; want nothing changed", again, o.saved, o.writes()-before)
+	}
+}
+
+// What an older version left in another group takes the same jobs, and nobody serves it there.
+// It is named once, and looked for once an hour.
+func TestAScaleSetOfTheSameNameInAnotherGroupIsNamed(t *testing.T) {
+	t.Parallel()
+	o := newOrg(t)
+	o.sets.set(70, fakeSet{name: "small", labels: []string{"small"}, group: 1})
+	o.sets.set(71, fakeSet{name: "old", labels: []string{"small", "linux"}, group: 1})
+	o.sets.set(72, fakeSet{name: "large", labels: []string{"large"}, group: 1})
+	said := func() string {
+		return strings.Join(slices.DeleteFunc(o.log.Messages(), func(m string) bool { return m != "github.scale_set.foreign" }), " ")
+	}
+	o.ensure()
+	if n := sample(t, o.metrics, `manade_scale_sets_foreign{scope="acme"}`); n != 2 || said() != "github.scale_set.foreign" {
+		t.Errorf("%v scale sets take the same jobs, and the log has %q; want two, named once", n, said())
+	}
+	delete(o.sets.sets, 70)
+	delete(o.sets.sets, 71)
+	o.ensure()
+	if n := sample(t, o.metrics, `manade_scale_sets_foreign{scope="acme"}`); n != 2 {
+		t.Errorf("%v after a moment, want no second look", n)
+	}
+	o.clock.t = o.clock.t.Add(lookAgain)
+	o.ensure()
+	if n := sample(t, o.metrics, `manade_scale_sets_foreign{scope="acme"}`); n != 0 || said() != "github.scale_set.foreign" {
+		t.Errorf("%v once they are gone, and the log has %q", n, said())
 	}
 }
 

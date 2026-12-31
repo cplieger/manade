@@ -80,9 +80,11 @@ type ScaleSets struct {
 	gh    *Key
 	info  scaleset.SystemInfo
 	web   string
-	// told holds, by scope, the scale sets of others that the log has named last.
-	told map[string]string
-	mu   sync.Mutex
+	// others holds, by scope, the scale sets of others there, as the log has named them last,
+	// and looked when the other groups of an organization were looked through for them.
+	others map[string][]string
+	looked map[string]time.Time
+	mu     sync.Mutex
 }
 
 // scopeClient is one scope's client, nil until its first use under the name and
@@ -101,7 +103,7 @@ func NewScaleSets(gh *Key, tr http.RoundTripper, r *REST, version string) *Scale
 
 func newScaleSets(gh *Key, tr http.RoundTripper, r *REST, version, web string) *ScaleSets {
 	return &ScaleSets{
-		rest: r, key: gh.App, now: time.Now, byKey: map[string]*scopeClient{}, gh: gh, web: web, told: map[string]string{},
+		rest: r, key: gh.App, now: time.Now, byKey: map[string]*scopeClient{}, gh: gh, web: web, others: map[string][]string{}, looked: map[string]time.Time{},
 		// scaleset keeps its own retries above the client, and raises the
 		// timeout for its long poll.
 		hc:   &http.Client{Transport: tr, Timeout: 3 * requestTimeout},
@@ -202,7 +204,69 @@ func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.
 	}
 	with := *at
 	with.Made = map[string]ScaleSet{profile: ss}
-	return s.putAll(ctx, c, cfg, &with, int(ss.Group), save)
+	sets, taken, err = s.putAll(ctx, c, cfg, &with, int(ss.Group), save)
+	if err == nil {
+		s.elsewhere(ctx, c, cfg, at, ss.Group)
+	}
+	return sets, taken, err
+}
+
+// lookAgain is how often the other groups of an organization are looked through.
+const lookAgain = time.Hour
+
+// elsewhere names the scale sets in the other runner groups of the organization at that take
+// the jobs of its profile too. GitHub gives a job to any of them, and one that an older
+// version has left has nobody behind it. A look that fails says nothing, and the next one
+// comes with the next Ensure.
+func (s *ScaleSets) elsewhere(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, group int64) {
+	key, now := at.Scope.Key, s.now()
+	s.mu.Lock()
+	due := now.Sub(s.looked[key]) >= lookAgain
+	s.mu.Unlock()
+	if !due {
+		return
+	}
+	names, err := s.sameElsewhere(ctx, c, at, group)
+	if err != nil {
+		s.rest.failure(ctx, opScaleSet)
+		return
+	}
+	s.mu.Lock()
+	s.looked[key] = now
+	s.mu.Unlock()
+	s.name(cfg, at.Scope, names)
+}
+
+func (s *ScaleSets) sameElsewhere(ctx context.Context, c *scaleset.Client, at *Stand, group int64) (names []string, err error) {
+	gh, err := s.rest.auth.forge(ctx, &at.Scope.Place)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := groupsOf(ctx, gh, at.Scope.Owner)
+	if err != nil {
+		return nil, err
+	}
+	profile := at.Scope.Profiles[0]
+	for i := range groups {
+		if groups[i].ID == group {
+			continue
+		}
+		all, err := c.ListRunnerScaleSets(ctx, int(groups[i].ID))
+		if err != nil {
+			return nil, err
+		}
+		for j := range all {
+			if takes(&all[j], profile) {
+				names = append(names, groups[i].Name+"/"+all[j].Name)
+			}
+		}
+	}
+	return names, nil
+}
+
+// takes reports that a job for name can go to set.
+func takes(set *scaleset.RunnerScaleSet, name string) bool {
+	return urlform.EqualASCIIFold(set.Name, name) || slices.ContainsFunc(set.Labels, func(l scaleset.Label) bool { return urlform.EqualASCIIFold(l.Name, name) })
 }
 
 // putAll finds or makes the scale set of each profile that serves at, in group.
@@ -232,7 +296,7 @@ func (s *ScaleSets) putAll(ctx context.Context, c *scaleset.Client, cfg *config.
 		sets = append(sets, ss)
 	}
 	if at.Scope.Kind != config.ScopeOrg { // there it has a group of its own
-		s.strangers(at, all, sets, taken)
+		s.strangers(cfg, at, all, sets, taken)
 	}
 	return sets, taken, nil
 }
@@ -241,8 +305,8 @@ func (s *ScaleSets) putAll(ctx context.Context, c *scaleset.Client, cfg *config.
 // such as what an older version has left under a name that nobody uses any more, and
 // names them once: nobody else would, and only a person knows whether a workflow still
 // asks for them.
-func (s *ScaleSets) strangers(at *Stand, all []scaleset.RunnerScaleSet, ours []ScaleSet, taken map[string]Taken) {
-	scope, known := at.Scope, map[int64]bool{}
+func (s *ScaleSets) strangers(cfg *config.Config, at *Stand, all []scaleset.RunnerScaleSet, ours []ScaleSet, taken map[string]Taken) {
+	known := map[int64]bool{}
 	for _, ss := range slices.AppendSeq(slices.Clone(ours), maps.Values(at.Made)) {
 		known[int64(ss.ID)] = true
 	}
@@ -252,19 +316,32 @@ func (s *ScaleSets) strangers(at *Stand, all []scaleset.RunnerScaleSet, ours []S
 	var names []string
 	for i := range all {
 		if !known[int64(all[i].ID)] {
-			names = append(names, textsafe.SanitizeSingleLineBounded(all[i].Name, 64))
+			names = append(names, all[i].Name)
 		}
 	}
-	s.rest.rec.Foreign(scope.Name, len(names))
+	s.name(cfg, at.Scope, names)
+}
+
+// name counts the scale sets of others at scope, and names them where they are others than
+// before. An organization has a scope for each profile under one name.
+func (s *ScaleSets) name(cfg *config.Config, scope *config.Scope, names []string) {
+	for i := range names {
+		names[i] = textsafe.SanitizeSingleLineBounded(names[i], 128)
+	}
 	slices.Sort(names)
-	said := strings.Join(names, " ")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.told[scope.Key] != said {
-		s.told[scope.Key] = said
-		if said != "" {
-			s.rest.log.Warn("github.scale_set.foreign", "detail", "manade did not make them and works with none of them; delete them at GitHub if no workflow asks for them", "scope", scope.Name, "scale_sets", said)
+	before := s.others[scope.Key]
+	s.others[scope.Key] = names
+	n := 0
+	for i := range cfg.Scopes {
+		if cfg.Scopes[i].Name == scope.Name {
+			n += len(s.others[cfg.Scopes[i].Key])
 		}
+	}
+	s.rest.rec.Foreign(scope.Name, n)
+	if len(names) > 0 && !slices.Equal(names, before) {
+		s.rest.log.Warn("github.scale_set.foreign", "detail", "manade did not make them and works with none of them; delete them at GitHub if no workflow asks for them", "scope", scope.Name, "scale_sets", strings.Join(names, " "))
 	}
 }
 
