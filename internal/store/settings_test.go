@@ -389,3 +389,38 @@ func TestTheUsualKindIsForTheRepositorysAccount(t *testing.T) {
 		})
 	}
 }
+
+// A repository that moved to another account leaves its usual kind of job behind. Nobody
+// saved that, so it is in the way of no other change.
+func TestARepositoryThatMovedIsInTheWayOfNoSave(t *testing.T) {
+	s := newStoreWithKey(t)
+	read := func(account int64, name string) {
+		t.Helper()
+		if err := saved(s.SaveReading(t.Context(), reading(account, name, at), []serving.Repository{{ID: 11, Name: "app", Private: true}})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit := func(access ...string) error {
+		return s.Edit(t.Context(), "test", func(set *config.Settings) error {
+			p := set.Profiles["default"]
+			p.Access = access
+			set.Profiles["default"] = p
+			set.Repositories = map[string]config.Repository{config.RepositoryKey(11): {DefaultProfile: "default"}}
+			return nil
+		})
+	}
+	read(1, "alice")
+	if err := edit(config.WholeAccount(1)); err != nil {
+		t.Fatal(err)
+	}
+	read(6, "bob")
+	if err := edit(config.WholeAccount(1), config.RepositoryKey(99)); err != nil {
+		t.Errorf("another change of its kind: %v, want it saved", err)
+	}
+	if err := edit(config.WholeAccount(6)); err != nil {
+		t.Errorf("the kind for the new account: %v, want it saved", err)
+	}
+	if err := edit(config.WholeAccount(1)); err == nil {
+		t.Error("the kind taken from the account again was saved, want it refused")
+	}
+}

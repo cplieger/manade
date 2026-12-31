@@ -421,7 +421,7 @@ func (f *Facts) unready(name string, excused map[string]bool) string {
 		if excused[h.Host] {
 			continue
 		}
-		if why == "" || why == reasonNoHostReady {
+		if why == "" || why == reasonNoHostReady || hostapi.Reason(why).Lasting() {
 			why = reason
 		}
 	}
