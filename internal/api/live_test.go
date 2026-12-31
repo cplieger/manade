@@ -179,3 +179,16 @@ func TestAReadBetweenTwoLooks(t *testing.T) {
 		t.Errorf("a page that has read what is over is at %s, and the list is at %s", read, now)
 	}
 }
+
+// Another time zone moves midnight, so an open chart is read again.
+func TestAnotherTimeZoneIsAnotherDay(t *testing.T) {
+	l := newLists(t)
+	tag := tagOf(t, l.serve(l.request(t, http.MethodGet, "/settings/general", "")))
+	if w := l.serve(l.tagged(t, http.MethodPut, "/settings/general", tag, `{"value":{"time_zone":"Pacific/Kiritimati"}}`)); w.Code != http.StatusOK {
+		t.Fatalf("answered %d %s", w.Code, w.Body)
+	}
+	l.looked()
+	if got := l.moved(); !slices.Contains(got, "today") {
+		t.Errorf("%q have changed, want today among them", got)
+	}
+}
