@@ -129,14 +129,17 @@ If a file of today is damaged, the command says that it cannot read it and stops
 
 ### Look at the settings afterwards
 
-The backup can serve a repository that you have switched off since, or keep your history for fewer days than you want today. So after a restore manade starts no job, changes nothing at GitHub and deletes no finished job until you say that the settings are right. Meanwhile [`status.get`](api-reference.md#get-apistatus-statusget) has the code `settings_unconfirmed`.
+The backup can serve a repository that you have switched off since, or keep your history for fewer days than you want today. So after a restore manade starts no job, changes nothing at GitHub and deletes no finished job until you say that the settings are right. Meanwhile [`status.get`](api-reference.md#get-apistatus-statusget) has the codes `jobs_held` and `settings_unconfirmed`.
 
 1. Look at the repositories that manade serves, and at the section `history`. Change what is wrong.
 2. Say that they are right. This takes no API key, and you have to have signed in within the last 10 minutes:
 
    ```sh
-   person -X POST "$API/settings/confirm" -H "Account-Expect: $WHO"
+   TAG=$(person "$API/settings/sections" | jq .tag)
+   person -X POST "$API/settings/confirm" -H "Account-Expect: $WHO" -H "If-Match: $TAG"
    ```
+
+   If somebody has changed a setting between the two calls, the second one is refused with `stale_version`. Look again then.
 
 ### Go back again
 
@@ -146,7 +149,7 @@ What a restore replaced stays for 30 days. This returns to it, also with manade 
 docker compose run --rm manade store back
 ```
 
-In the app, use [`backups.back`](api-reference.md#post-apibackupsback-backupsback). [`backups.replaced`](api-reference.md#get-apibackupsreplaced-backupsreplaced) lists what you can go back to. An update of manade can leave such a state too.
+In the app, use [`backups.back`](api-reference.md#post-apibackupsback-backupsback). [`backups.replaced`](api-reference.md#get-apibackupsreplaced-backupsreplaced) lists what you can go back to. An update of manade can leave such a state too. Afterwards, [look at the settings](#look-at-the-settings-afterwards) as after a restore.
 
 ## Move manade to another computer
 
@@ -189,6 +192,7 @@ Use this way if the old computer is broken.
 7. Look at the sections `installation`, `log` and `backups` of the [settings](configuration.md#settings-in-the-app). manade does not take them over. It shows the old values as `offered`, and you save those that still fit.
 8. Set `host_address` if you have machines on other computers. Make a [join code](machines.md#a-machine-on-another-computer) for each, and start the machine again with it.
 9. Choose the folder for the backups again.
+10. [Look at the settings, and say that they are right](#look-at-the-settings-afterwards). No job starts before.
 
 `status.get` says what is still missing.
 

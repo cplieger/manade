@@ -156,6 +156,7 @@ The file can come from another installation. These things then need your attenti
 - The sections `installation`, `log` and `backups` stay as they are. manade shows the values of the file as `offered` when you read such a section, and you save them if you want them.
 - A key for GitHub arrives without its text. Connect it again under the same name.
 - A key that is here and not in the file stays.
+- If the file changes which repositories manade serves, no new job starts at first. If it changes how long the history stays, nothing is deleted at first. [Look at the settings, and say that they are right](backups.md#look-at-the-settings-afterwards).
 - A machine arrives with its settings only. Start its container, and [make a join code](machines.md#a-machine-on-another-computer) if it is on another computer.
 
 Do not let two installations serve the same repositories at the same time. Only one of them gets the jobs of a kind.

@@ -50,7 +50,7 @@ The `id` is the name of the kind of job, or GitHub's number of a repository for 
 | `profile_not_ready` | No machine can start a job of this kind | Look up the reason in [Why a machine does not start a job](machines.md#why-a-machine-does-not-start-a-job) |
 | `runner_outdated` (warning) | GitHub soon sends no more jobs to the runner version in the image, or has stopped already. The warning comes 49 days before | Look for a newer image with [`profiles.pull`](api-reference.md#post-apiprofilesnamepull-profilespull). Rebuild your own image with a newer runner |
 | `jobs_without_profile` (warning) | Jobs have waited over 10 minutes for a kind that does not exist or may not serve the repository | Read the labels in [`jobs.list`](api-reference.md#get-apijobs-jobslist). Correct `runs-on`, add the kind, or give it the repository |
-| `settings_unconfirmed` | Nobody has looked at the settings since a backup was brought back. No job starts, and no finished job is deleted. The code has no `id` | [Look at the settings](backups.md#look-at-the-settings-afterwards), and say that they are right |
+| `jobs_held` | No job starts, since nobody has looked at the settings after a backup was brought back or a file of settings changed whom manade serves. Running jobs go on. The code has no `id` | [Look at the settings](backups.md#look-at-the-settings-afterwards), and say that they are right |
 | `settings_unreadable` | This version cannot read some settings. What they belong to is stopped. The code has no `id` | Find the lines in the log that begin with `settings.`. Save each thing that they name again |
 
 ### GitHub
@@ -87,7 +87,7 @@ The `id` is `manade` for the settings and the history, or `accounts` for the peo
 | `backup_failed` (warning) | The last backup failed. manade tries a nightly one again after 15 minutes | Read `backup.failed` in the log |
 | `backup_late` | The nightly backup is 2 hours late | Read the lines in the log that begin with `backup.`, and check the folder |
 | `backup_old_stay` (warning) | manade could not delete an old backup, so the folder grows | Let manade delete files in the folder, or delete the old ones yourself |
-| `history_unconfirmed` (warning) | A new version would keep finished jobs, or the list of who did what, for another time than you have seen. manade deletes none of them for now. The code has no `id` | Look at the section `history` of the settings, and [say that they are right](backups.md#look-at-the-settings-afterwards) |
+| `settings_unconfirmed` (warning) | Nobody has looked at the settings since they changed without a person, such as by a backup, a file or a new version. What waits stands in `effects`: `deletes` for the history and the backups, `starts` for new jobs. The code has no `id` | [Look at the settings](backups.md#look-at-the-settings-afterwards), and say that they are right |
 | `data_reach_wide` (warning) | Every user of the computer can get at a folder, or manade cannot tell. The `id` is `data:folder`, `store:folder` or `backups:folder` | Take the rights of all other users off that folder |
 
 manade sets no size limit for its data, so `store_limit_near` and `store_limit_reached` do not occur.
