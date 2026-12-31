@@ -169,7 +169,7 @@ The label `scope` is a repository as `owner/name`, or an organization. Each seri
 | `manade_scope_serving` | gauge | `scope` | `1` while manade serves the repository or organization |
 | `manade_jobs_waiting` | gauge | `scope`, `profile`, `reason` | Waiting jobs, by why they wait |
 | `manade_queue_head_wait_seconds` | gauge | | How long the oldest job has waited for a place |
-| `manade_runners` | gauge | `host`, `profile`, `state` | Runners now: `starting`, `idle` or `busy` |
+| `manade_runners` | gauge | `host`, `scope`, `profile`, `state` | Runners now: `starting`, `idle` or `busy` |
 | `manade_capacity_memory_bytes`, `manade_reserved_memory_bytes` | gauge | `host` | The memory for jobs, and what jobs have of it |
 | `manade_capacity_cpus`, `manade_reserved_cpus` | gauge | `host` | The same for processors |
 | `manade_runner_starts_total` | counter | `host`, `scope`, `profile`, `result` | Starts: `ok` or `error` |

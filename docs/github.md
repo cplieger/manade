@@ -73,6 +73,8 @@ manade can also set a repository variable to the usual kind of job, `MANADE_RUNN
 
 Turn on `write_variable` for the repository or the account. When you stop serving a repository, manade deletes the variable that it set. It leaves a value alone that you set by hand.
 
+If your machines are down and a job cannot wait, delete the variable at GitHub, or set it to `ubuntu-latest`. Then start the workflow again, and its jobs run on GitHub's runners. manade does not change the variable back. When your machines are up again, set it to your usual kind of job yourself.
+
 The code `runner_variable_not_set` has one of these states:
 
 | State | What it means | What to do |
@@ -153,3 +155,5 @@ If the scale set is yours and nothing else uses it, let manade work with it:
 manade then changes them as if they were its own. A runner group admits only the repositories that manade serves. manade makes a scale set with other labels anew, and deletes what no kind of job needs.
 
 manade never touches scale sets with other names. For each repository, the log line `github.scale_set.foreign` lists them and `manade_scale_sets_foreign` counts them. Delete them at GitHub if no workflow uses them.
+
+In an organization with runner groups, two scale sets in different groups can take the same jobs. GitHub then gives a job to either of them. Once an hour manade looks for such a scale set in the other groups, and names it in the same line as `group/scale set`. If it is from an older installation, delete it, or some of your jobs wait there for ever.

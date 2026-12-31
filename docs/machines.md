@@ -136,6 +136,16 @@ Some settings wait until the running jobs have ended: a change of `internet`, `i
 
 If manade and a machine no longer fit together after an update, the machine does not connect. The line `link.host.version_refused` in manade's log says under `update` which side to update.
 
+## Look into a machine
+
+A machine beside manade or on another computer has a Docker of its own inside its container. Your usual `docker ps` shows the machine alone. To see its jobs, ask the Docker inside:
+
+```sh
+docker exec manade-host docker ps
+```
+
+`docker exec manade-host docker logs NAME` shows what GitHub's runner writes about one of them.
+
 ## Why a machine does not start a job
 
 The code `profile_not_ready` gives the first of these reasons.

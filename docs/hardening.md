@@ -127,3 +127,14 @@ manade never runs the jobs of a public repository, because everybody on GitHub c
 | The key for GitHub | Make a new one at GitHub and connect it under the same name. Then delete the old one at GitHub |
 | A machine | Remove it with [`hosts.delete`](api-reference.md#delete-apihostsname-hostsdelete). Its certificate then no longer works. Replace the secrets of every repository whose jobs ran there |
 | The whole volume of manade | Do all of the above. Then set a new password, and set up the authenticator app again |
+
+## Check where an image comes from
+
+GitHub keeps a signed record of the workflow that built each image. The command line tool of GitHub checks it:
+
+```sh
+gh attestation verify oci://ghcr.io/escarcelle/manade:dev --owner escarcelle \
+  --signer-workflow escarcelle/ci/.github/workflows/publish.yaml
+```
+
+The images of the machines and of the jobs are checked the same way, such as `ghcr.io/escarcelle/manade-host:dev`. manade does not check this by itself. To decide about each new version yourself, name an image by its digest, such as `manade@sha256:...`.
