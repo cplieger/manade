@@ -60,7 +60,7 @@ func TestEachLogLineHasAName(t *testing.T) {
 			switch {
 			case err != nil:
 				return err
-			case d.IsDir() && (d.Name() == "r5" || strings.HasSuffix(d.Name(), "test")):
+			case d.IsDir() && strings.HasSuffix(d.Name(), "test"):
 				return filepath.SkipDir
 			case d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == "main.go":
 				return nil
