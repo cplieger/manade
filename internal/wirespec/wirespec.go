@@ -42,7 +42,7 @@ const (
 
 // HostEnums are the lists of values the host API's types declare.
 var HostEnums = []wiregen.EnumRef{
-	wiregen.StringEnum[hostapi.SectionApplies](), wiregen.StringEnum[hostapi.SectionState](), wiregen.StringEnum[hostapi.Reason](),
+	wiregen.StringEnum[hostapi.SectionApplies](), wiregen.StringEnum[hostapi.SectionState](), wiregen.StringEnum[hostapi.Reason](), wiregen.StringEnum[hostapi.Limit](),
 	wiregen.StringEnum[hostapi.RunnerState](), wiregen.StringEnum[hostapi.EventType](),
 }
 

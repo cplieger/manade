@@ -75,15 +75,17 @@ func TestTheStartFile(t *testing.T) {
 					Is, Detail string
 					Connected  bool
 				}
+				Capacity struct{ Memory int64 }
 			}
 		}
 		for wait := time.Now().Add(2 * time.Minute); ; time.Sleep(2 * time.Second) {
 			call(http.MethodGet, "/api/hosts", nil, &hosts)
-			if len(hosts.Items) == 1 && hosts.Items[0].State.Connected {
+			// with room for a job of the kind that is there at first
+			if len(hosts.Items) == 1 && hosts.Items[0].State.Connected && hosts.Items[0].Capacity.Memory >= 4<<30 {
 				return
 			}
 			if time.Now().After(wait) {
-				t.Fatalf("the machines are %+v, want the one of the start file connected", hosts.Items)
+				t.Fatalf("the machines are %+v, want the one of the start file connected, with 4 GiB for jobs", hosts.Items)
 			}
 		}
 	}

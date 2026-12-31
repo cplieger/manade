@@ -19,6 +19,24 @@
         ],
         "type": "object"
       },
+      "CallErrors": {
+        "additionalProperties": true,
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "call",
+          "count"
+        ],
+        "type": "object"
+      },
       "CallLatency": {
         "additionalProperties": true,
         "properties": {
@@ -365,6 +383,12 @@
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "unenforced": {
+            "items": {
+              "$ref": "#/components/schemas/Limit"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -387,6 +411,13 @@
           }
         },
         "type": "object"
+      },
+      "Limit": {
+        "enum": [
+          "pids",
+          "swap"
+        ],
+        "type": "string"
       },
       "Limits": {
         "additionalProperties": true,
@@ -1102,6 +1133,15 @@
           "dns": {
             "$ref": "#/components/schemas/DNSStatus"
           },
+          "docker_errors": {
+            "items": {
+              "$ref": "#/components/schemas/CallErrors"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "github": {
             "$ref": "#/components/schemas/GitHubStatus"
           },
@@ -1184,6 +1224,7 @@
           "dns",
           "profiles",
           "start_latency",
+          "docker_errors",
           "outward",
           "oom",
           "limits",
@@ -1253,7 +1294,7 @@
   "info": {
     "description": "The API a runner host serves to the control plane over the link it opened.",
     "title": "manade host API",
-    "version": "1.6"
+    "version": "1.7"
   },
   "openapi": "3.1.0",
   "paths": {

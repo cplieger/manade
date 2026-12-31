@@ -917,12 +917,12 @@ func TestHealthIgnoresWhetherAnyHostServes(t *testing.T) {
 	r := newRig(t, oneHost())
 	r.reg.Opened(r.small().ss, github.Stats{})
 	r.pass()
-	if h := r.reg.Health(); h != (Health{Booted: true, Passing: true, Reconciling: true, Applied: true}) {
+	if h := r.reg.Health(); h != (Health{Booted: true, Passing: true, Reconciling: true, Applied: true, Listening: true}) {
 		t.Fatalf("health %+v after a pass, want healthy", h)
 	}
 	r.hosts[0].set(func(f *fakeHost) { f.down = true })
 	r.pass()
-	if h := r.reg.Health(); h != (Health{Booted: true, Passing: true, Reconciling: true, Applied: true}) {
+	if h := r.reg.Health(); h != (Health{Booted: true, Passing: true, Reconciling: true, Applied: true, Listening: true}) {
 		t.Errorf("health %+v after a pass with no host serving, want healthy", h)
 	}
 	if r.serving("default") {

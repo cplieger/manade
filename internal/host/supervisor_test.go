@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/go/core/filesafe/filesafetest"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
 )
@@ -69,10 +70,10 @@ func TestHealthFollowsTheGuardsCheck(t *testing.T) {
 
 func TestLatencies(t *testing.T) {
 	l := newLatencies()
-	l.observe("create", 40*time.Millisecond)
-	l.observe("create", 3*time.Second)
-	l.observe("start", 45*time.Second)
-	l.observe("inspect", time.Second)
+	l.observe("create", 40*time.Millisecond, false)
+	l.observe("create", 3*time.Second, false)
+	l.observe("start", 45*time.Second, false)
+	l.observe("inspect", time.Second, true)
 	got := l.snapshot()
 	if len(got) != 2 || got[0].Call != "create" || got[1].Call != "start" {
 		t.Fatalf("snapshot = %+v, want create and start only", got)
@@ -85,6 +86,17 @@ func TestLatencies(t *testing.T) {
 		}
 		if s := got[1]; s.Count != 1 || s.Buckets[8] != 0 || s.Buckets[9] != 1 || s.Sum != 45 {
 			t.Errorf("start = %+v", s)
+		}
+	})
+	t.Run("each call has its errors, from none on", func(t *testing.T) {
+		all := l.errors()
+		for _, e := range all {
+			if want := map[string]hostapi.Count{"inspect": 1}[e.Call]; e.Count != want {
+				t.Errorf("%s failed %d times, want %d", e.Call, e.Count, want)
+			}
+		}
+		if len(all) != len(docker.Ops) {
+			t.Errorf("%d calls, want all %d", len(all), len(docker.Ops))
 		}
 	})
 	t.Run("a snapshot is a copy", func(t *testing.T) {

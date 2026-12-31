@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/forgeapi/v3/github/actions"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/core/urlform"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -229,18 +231,21 @@ func (s *ScaleSets) putAll(ctx context.Context, c *scaleset.Client, cfg *config.
 		}
 		sets = append(sets, ss)
 	}
-	s.strangers(at.Scope, all, sets)
+	if at.Scope.Kind != config.ScopeOrg { // there it has a group of its own
+		s.strangers(at, all, sets)
+	}
 	return sets, taken, nil
 }
 
-// strangers counts those of all at scope that are neither ours nor in the way of a profile,
-// such as what an older manade has left under a name that nobody uses any more, and names
-// them once: nobody else would, and only a person knows whether a workflow still asks for
-// them.
-func (s *ScaleSets) strangers(scope *config.Scope, all []scaleset.RunnerScaleSet, ours []ScaleSet) {
+// strangers counts those of all that manade did not make and that are in the way of no
+// profile, such as what an older version has left under a name that nobody uses any more,
+// and names them once: nobody else would, and only a person knows whether a workflow still
+// asks for them.
+func (s *ScaleSets) strangers(at *Stand, all []scaleset.RunnerScaleSet, ours []ScaleSet) {
+	scope, made := at.Scope, slices.AppendSeq(slices.Clone(ours), maps.Values(at.Made))
 	var names []string
 	for i := range all {
-		if !scope.Serves(all[i].Name) && !slices.ContainsFunc(ours, func(o ScaleSet) bool { return o.ID == all[i].ID }) {
+		if !scope.Serves(all[i].Name) && !slices.ContainsFunc(made, func(o ScaleSet) bool { return o.ID == all[i].ID }) {
 			names = append(names, textsafe.SanitizeSingleLineBounded(all[i].Name, 64))
 		}
 	}

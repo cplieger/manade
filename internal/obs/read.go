@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/status"

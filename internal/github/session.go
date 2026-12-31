@@ -95,6 +95,9 @@ type Handler interface {
 	// Lost reports that GitHub no longer has the scale set: its session
 	// create answered not found. Listen returns after it.
 	Lost(ss ScaleSet)
+	// Due hands over by when Listen is back from what it begins now, a call, a wait or
+	// a handler's, at the latest.
+	Due(ss ScaleSet, by time.Time)
 }
 
 // ended is how a scale set's previous session ended, which decides what a
@@ -163,6 +166,7 @@ type opening struct {
 func (l *listen) open(ctx context.Context) bool {
 	o := opening{since: l.s.now()}
 	for {
+		l.due(createTimeout)
 		sess, err := l.create(ctx)
 		if err == nil {
 			l.opened(sess, &o)
@@ -177,7 +181,7 @@ func (l *listen) open(ctx context.Context) bool {
 			return false
 		}
 		l.refused(err, &o)
-		if pause(ctx, err) != nil {
+		if l.pause(ctx, err) != nil {
 			return false
 		}
 	}
@@ -284,6 +288,7 @@ func noRetry(c *scaleset.RetryConfig) { c.Max = 0 }
 // poll held past maxGap is cut off, and an answer that comes back past it
 // is dropped unread, because the claim may have lapsed while it was open.
 func (l *listen) poll(ctx context.Context, start time.Time) {
+	l.due(maxGap)
 	pctx, cancel := pollCut(scaleset.WithRequestRetry(ctx, noRetry), maxGap)
 	msg, err := l.sess.GetMessage(pctx, l.id, l.h.Capacity(l.ss, start))
 	end := l.s.now()
@@ -321,6 +326,7 @@ func (l *listen) poll(ctx context.Context, start time.Time) {
 	}
 	l.h.Polled(l.ss, &p)
 	l.id = msg.MessageID
+	l.due(closeTimeout)
 	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
 	defer cancel()
 	err = l.sess.DeleteMessage(actx, msg.MessageID)
@@ -342,20 +348,25 @@ func (l *listen) pollFailed(ctx context.Context, err error, late bool) {
 		l.prev = l.close(ctx)
 		return
 	}
-	_ = pause(ctx, err)
+	_ = l.pause(ctx, err)
 }
 
 // pause waits after a refused create or poll: a rate limit's Retry-After,
 // at least a minute and at most maxHold
 // (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api);
 // anything else 5 seconds. It fails only when ctx ends.
-func pause(ctx context.Context, err error) error {
+func (l *listen) pause(ctx context.Context, err error) error {
+	wait := retryEvery
 	var rl *scaleset.RateLimitError
-	if !errors.As(err, &rl) {
-		return sleep(ctx, retryEvery)
+	if errors.As(err, &rl) {
+		wait = min(max(time.Minute, rl.RetryAfter), maxHold)
 	}
-	return sleep(ctx, min(max(time.Minute, rl.RetryAfter), maxHold))
+	l.due(wait)
+	return sleep(ctx, wait)
 }
+
+// due says that the loop is back within what it begins now.
+func (l *listen) due(within time.Duration) { l.h.Due(l.ss, l.s.now().Add(within)) }
 
 func statsOf(st *scaleset.RunnerScaleSetStatistic) *Stats {
 	if st == nil {
@@ -378,6 +389,7 @@ func (l *listen) close(ctx context.Context) ended {
 	if l.sess == nil {
 		return l.prev
 	}
+	l.due(closeTimeout)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
 	defer cancel()
 	err := l.sess.Close(ctx)

@@ -22,7 +22,7 @@ import (
 // work together whatever their Minors, so what came with a Minor is asked only
 // of a host that has it. TestTheVersionFitsTheDocument says when to raise
 // which; a new protection raises Major although no document shows it.
-var Version = httpwire.APIVersion{Major: 1, Minor: 6}
+var Version = httpwire.APIVersion{Major: 1, Minor: 7}
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -260,12 +260,12 @@ type Status struct {
 	// DockerErrors counts, for each call to the daemon, how often it failed since
 	// this host started.
 	DockerErrors []CallErrors `json:"docker_errors"`
-	Outward      Outward       `json:"outward"`
-	OOM          OOMStatus     `json:"oom"`
-	Limits       HostLimits    `json:"limits"`
-	Memory       MemoryStatus  `json:"memory"`
-	Data         DataStatus    `json:"data"`
-	Rules        RulesStatus   `json:"rules"`
+	Outward      Outward      `json:"outward"`
+	OOM          OOMStatus    `json:"oom"`
+	Limits       HostLimits   `json:"limits"`
+	Memory       MemoryStatus `json:"memory"`
+	Data         DataStatus   `json:"data"`
+	Rules        RulesStatus  `json:"rules"`
 	// ProbeDeadline bounds a POST /probe/run: two runs of the host's
 	// current probe plan, the one a request may wait out and its own.
 	ProbeDeadline Millis `json:"probe_deadline_ms"`
@@ -316,16 +316,26 @@ type HostLimits struct {
 	CPUSet    string   `json:"cpuset"`
 	MilliCPUs Quantity `json:"milli_cpus"`
 	Memory    Bytes    `json:"memory"`
-	// PIDs is 0 where the kernel has no pids controller, so a profile's
-	// pids is not enforced.
+	// PIDs is 0 where none is set.
 	PIDs Quantity `json:"pids"`
 	// Disk is true only on overlay2 over XFS with pquota, the one place a
 	// profile's disk is enforced.
 	Disk bool `json:"disk"`
-	// SwapUncounted is true where the kernel does not count swap, so a job can
-	// use it without a limit.
-	SwapUncounted bool `json:"swap_uncounted,omitempty"`
+	// Unenforced are the limits of a profile that the kernel does not hold a job to.
+	Unenforced []Limit `json:"unenforced,omitempty"`
 }
+
+// Limit is one that a kernel may not enforce.
+type Limit string
+
+// Those that the kernel of a machine can lack: the number of processes, and swap.
+const (
+	LimitPIDs Limit = "pids"
+	LimitSwap Limit = "swap"
+)
+
+// Values are the limits.
+func (Limit) Values() []string { return []string{string(LimitPIDs), string(LimitSwap)} }
 
 // MemoryStatus is what jobs may use of the host's memory limit.
 type MemoryStatus struct {

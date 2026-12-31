@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -132,6 +133,44 @@ func TestCallTimeout(t *testing.T) {
 			}
 		})
 	})
+}
+
+// The observer hears of a call that Docker failed, and of none that it refused or that
+// its caller gave up.
+func TestTheObserverHearsWhatFailed(t *testing.T) {
+	d := newDaemon(t, "1.51")
+	asked := make(chan struct{})
+	d.handle("GET /containers/{id}/json", func(w http.ResponseWriter, r *http.Request) {
+		switch r.PathValue("id") {
+		case "gone":
+			writeError(w, http.StatusNotFound, "No such container: gone")
+		case "server":
+			writeError(w, http.StatusInternalServerError, "a fault")
+		case "slow":
+			close(asked)
+			<-r.Context().Done()
+		}
+	})
+	c := d.dial(t)
+	_, _, _ = c.InspectContainer(t.Context(), "gone")
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() { <-asked; cancel() }()
+	_, _, _ = c.InspectContainer(ctx, "slow")
+	if got := d.failures(); len(got) != 0 {
+		t.Errorf("after a refusal and a call that was given up: %q, want nothing", got)
+	}
+	_, _, _ = c.InspectContainer(t.Context(), "server")
+	d.ln.Close()
+	_ = d.srv.Close()
+	_ = c.Ping(t.Context())
+	if got := d.failures(); !slices.Equal(got, []string{"inspect", "ping"}) {
+		t.Errorf("after a fault and with the daemon gone: %q, want inspect and ping", got)
+	}
+	for _, op := range d.observed() {
+		if !slices.Contains(Ops, op) {
+			t.Errorf("%s is not in the list of calls", op)
+		}
+	}
 }
 
 func TestDaemonError(t *testing.T) {

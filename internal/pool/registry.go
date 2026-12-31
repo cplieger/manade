@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
@@ -194,7 +195,33 @@ type setKey struct{ scope, profile string }
 type session struct {
 	cancel context.CancelFunc
 	done   chan struct{}
+	// due is by when its loop is back from what it does, nil before it began.
+	due atomic.Pointer[time.Time]
 	want
+}
+
+// heard is the registry as the handler of s alone, so that one that is being closed
+// says nothing for the one that takes its place.
+type heard struct {
+	*Registry
+	s *session
+}
+
+func (h heard) Due(_ github.ScaleSet, by time.Time) { h.s.due.Store(&by) }
+
+// sessionGrace is how long a session's loop may stay away past what it said.
+const sessionGrace = time.Minute
+
+// listening reports that the loop of every open session is back in time.
+func (r *Registry) listening(now time.Time) bool {
+	r.smu.Lock()
+	defer r.smu.Unlock()
+	for _, s := range r.sessions {
+		if by := s.due.Load(); by != nil && now.Sub(*by) > sessionGrace {
+			return false
+		}
+	}
+	return true
 }
 
 // want is a session a generation serves: its scale set, the scope's
@@ -330,7 +357,7 @@ func (r *Registry) listenUnder(ctx context.Context) {
 		s := &session{want: w, cancel: cancel, done: make(chan struct{})}
 		r.swg.Go(func() {
 			defer close(s.done)
-			w.gh.ScaleSets.Listen(sctx, w.scope, w.ss, w.owner, r)
+			w.gh.ScaleSets.Listen(sctx, w.scope, w.ss, w.owner, heard{r, s})
 		})
 		return s
 	}
@@ -456,7 +483,7 @@ func (r *Registry) closeScope(scope string) {
 	}
 }
 
-var _ github.Handler = (*Registry)(nil)
+var _ github.Handler = heard{}
 
 // Capacity answers the poll's maxCapacity from the current generation, 0
 // for a scale set it does not hold.
@@ -517,6 +544,7 @@ func (r *Registry) Health() Health {
 	r.pmu.Lock()
 	h.Applied = r.applying.IsZero() || now.Sub(r.applying) <= applyLease
 	r.pmu.Unlock()
+	h.Listening = r.listening(now)
 	return h
 }
 

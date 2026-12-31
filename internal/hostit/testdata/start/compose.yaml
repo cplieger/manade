@@ -32,6 +32,9 @@ services:
     container_name: manade-host
     restart: unless-stopped
     privileged: true  # for the Docker inside
+    # What all jobs may have together, and about 0.5 GB for the machine itself: a job of the
+    # kind that is there at first takes 4 GB. Without a limit the machine takes no job.
+    mem_limit: 8g
     depends_on:
       - manade  # so that a stop ends this one first, and its last jobs are still written down
     # A stop waits for the running jobs, up to three hours. A restart of the computer does not.

@@ -356,6 +356,7 @@ type handler struct {
 	log      []string
 	capacity int
 	lost     int
+	due      []time.Time
 	mu       sync.Mutex
 }
 
@@ -397,6 +398,12 @@ func (h *handler) Lost(ScaleSet) {
 	defer h.mu.Unlock()
 	h.lost++
 	h.log = append(h.log, "lost")
+}
+
+func (h *handler) Due(_ ScaleSet, by time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.due = append(h.due, by)
 }
 
 var _ Handler = (*handler)(nil)

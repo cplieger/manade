@@ -31,6 +31,8 @@ type listenFixture struct {
 	c     *clock
 	waits *[]time.Duration
 	h     *handler
+	// began is the time of c when it was made.
+	began time.Time
 }
 
 func newListen(t *testing.T) *listenFixture {
@@ -42,7 +44,7 @@ func newListen(t *testing.T) *listenFixture {
 	c := &clock{t: time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC)}
 	waits := clockSleep(t, c)
 	s, m, rec := newTestScaleSets(t, f, gh, c)
-	return &listenFixture{b: b, cfg: cfg, s: s, m: m, rec: rec, c: c, waits: waits, h: &handler{capacity: 1}}
+	return &listenFixture{b: b, cfg: cfg, s: s, m: m, rec: rec, c: c, waits: waits, h: &handler{capacity: 1}, began: c.t}
 }
 
 // run serves the scale set until the n-th answered poll, where at runs
@@ -437,6 +439,9 @@ func TestListenCreateRefusalWaits(t *testing.T) {
 			lf.run(t, 1, nil)
 			if !slices.Equal(*lf.waits, []time.Duration{tc.wait}) {
 				t.Errorf("waits = %v, want one of %v", *lf.waits, tc.wait)
+			}
+			if want := lf.began.Add(tc.wait); len(lf.h.due) < 2 || !lf.h.due[1].Equal(want) {
+				t.Errorf("it says that it is back at %v, want %v after its wait", lf.h.due, want)
 			}
 			lf.b.do(func(b *broker) {
 				if b.creates != tc.creates {

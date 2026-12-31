@@ -25,6 +25,8 @@ const (
 	codeHostSettings         ConditionCode = "host_settings_not_applied"
 	codeHostWaits            ConditionCode = "host_waits_for_jobs"
 	codeHostRoom             ConditionCode = "host_room_too_large"
+	codeHostMemory           ConditionCode = "host_without_memory_limit"
+	codeHostLimits           ConditionCode = "host_limits_not_enforced"
 	codeHostCertificate      ConditionCode = "host_certificate_not_renewed"
 	codeHostListenerDown     ConditionCode = "host_listener_down"
 	codeProfileStopped       ConditionCode = "profile_stopped"
@@ -94,12 +96,14 @@ const (
 	factFile        = "file"
 	factLog         = "log_bytes"
 	factGoodAt      = "last_good_at"
+	factLimits      = "limits"
 )
 
 // The reasons of codeProfileNotReady beside a host's own.
 const (
 	reasonNoHost      = "no_host"
 	reasonNoHostReady = "no_host_ready"
+	reasonTooLarge    = "too_large"
 )
 
 func code(name ConditionCode, subject string, level health.Level, meaning string, facts ...health.FactSpec) health.Code {
@@ -143,13 +147,16 @@ var Codes = slices.Concat(health.Codes{
 	code(codeHostWaits, subjectHost, health.LevelWarning, "A change of a machine's network waits for the end of the jobs that run there. Until then the machine takes no new one.",
 		reading(number(factWaiting, "How many jobs it waits for."))),
 	code(codeHostRoom, subjectHost, health.LevelProblem, "The room set for a machine's jobs is more than the machine has, so it takes no job."),
+	code(codeHostMemory, subjectHost, health.LevelProblem, "The container of manade on a machine has no limit on its memory, so nobody knows how much its jobs may have, and it takes none. Its start file needs mem_limit."),
+	code(codeHostLimits, subjectHost, health.LevelWarning, "The kernel of a machine does not hold a job to every limit, so one job can take what the others need.",
+		text(factLimits, "The limits that it does not enforce, with a space between two: pids, the number of processes, or swap.")),
 	code(codeHostCertificate, subjectHost, health.LevelProblem, "A machine could not renew its certificate. Once it has ended the machine needs a new join code.",
 		health.FactSpec{Name: factNotAfter, Kind: health.FactInstant, Meaning: "When the certificate ends."}),
 	code(codeHostListenerDown, "", health.LevelProblem, "Machines on other computers cannot connect, since the listener for them is closed. The log says why."),
 	code(codeProfileStopped, subjectProfile, health.LevelProblem, "The settings of a kind of job break a rule that protects something, so its jobs run nowhere until somebody saves it.",
 		number(factFaults, "How many fields break a rule. profiles.get names them.")),
 	code(codeProfileNotReady, subjectProfile, health.LevelProblem, "No machine can start a job of a kind that repositories use.",
-		text(factReason, "no_host where it names none, other_architecture where none has the processor that it needs, no_host_ready where none of them takes jobs, else a code for what the first of them waits for.")),
+		text(factReason, "no_host where it names none, other_architecture where none has the processor that it needs, too_large where none has the room that one job needs, no_host_ready where none of them takes jobs, else a code for what the first of them waits for.")),
 	code(codeRunnerOutdated, subjectProfile, health.LevelWarning, "GitHub has set the day from which it sends no more jobs to the version of its runner in the image of a kind of job, and that is past or less than 49 days away. A newer image is needed.",
 		text(factRunner, "The version in the image."),
 		health.FactSpec{Name: factNotAfter, Kind: health.FactInstant, Meaning: "When GitHub sends it no more jobs."}),

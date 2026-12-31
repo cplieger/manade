@@ -32,7 +32,7 @@ groups:
             store that does not open.
 
       - alert: ManadeProblem
-        expr: manade_condition{code=~"account_unreadable|account_without_key|api_closed|backup_folder_gone|backup_late|connection_unusable|host_certificate_not_renewed|host_check_failed|host_disconnected|host_list_empty|host_listener_down|host_room_too_large|host_settings_not_applied|host_stopped|name_taken|no_connection|place_not_served|profile_not_ready|profile_stopped|settings_unreadable|store_damaged|store_end_unknown|store_limit_reached|store_saves_failing|store_unreadable|tls_files_expiring|tls_files_failing|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
+        expr: manade_condition{code=~"account_unreadable|account_without_key|api_closed|backup_folder_gone|backup_late|connection_unusable|host_certificate_not_renewed|host_check_failed|host_disconnected|host_list_empty|host_listener_down|host_room_too_large|host_settings_not_applied|host_stopped|host_without_memory_limit|name_taken|no_connection|place_not_served|profile_not_ready|profile_stopped|settings_unreadable|store_damaged|store_end_unknown|store_limit_reached|store_saves_failing|store_unreadable|tls_files_expiring|tls_files_failing|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
         for: 10m
         labels:
           severity: critical
@@ -44,7 +44,7 @@ groups:
             and what to do, and GET /api/status or the log has the details.
 
       - alert: ManadeWarning
-        expr: manade_condition{code=~"account_rights_missing|backup_failed|backup_old_stay|data_reach_wide|host_list_refused|host_setting_refused|jobs_without_profile|runner_outdated|runner_variable_not_set|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring"} == 1
+        expr: manade_condition{code=~"account_rights_missing|backup_failed|backup_old_stay|data_reach_wide|host_limits_not_enforced|host_list_refused|host_setting_refused|jobs_without_profile|runner_outdated|runner_variable_not_set|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring"} == 1
         for: 1h
         labels:
           severity: warning
@@ -86,28 +86,28 @@ groups:
           sum by (job, instance, host, scope, profile) (increase(manade_runner_starts_total{result="error"}[15m])) > 0
           unless on (job, instance, host, scope, profile)
           sum by (job, instance, host, scope, profile) (increase(manade_runner_starts_total{result="ok"}[15m])) > 0
-        for: 5m
+        for: 0m
         labels:
           severity: critical
         annotations:
           summary: "{{ $labels.host }} cannot start {{ $labels.profile }} runners for {{ $labels.scope }}"
           description: >
-            Every start of a runner of this kind on this machine failed for
-            minutes. The machine refused the image or the container, or GitHub
+            Every start of a runner of this kind on this machine failed in the
+            last 15 minutes. The machine refused the image or the container, or GitHub
             refused the runner. The log says which.
 
       - alert: ManadeAssignedNotStarted
         expr: >
           manade_jobs_assigned_unstarted > 0
           unless on (job, instance, scope, profile)
-          sum by (job, instance, scope, profile) (increase(manade_runner_exits_total{reason="completed"}[15m])) > 0
-        for: 15m
+          sum by (job, instance, scope, profile) (increase(manade_runner_exits_total{reason="completed"}[10m])) > 0
+        for: 10m
         labels:
           severity: critical
         annotations:
           summary: "No runner took jobs of {{ $labels.scope }} for {{ $labels.profile }}"
           description: >
-            For 15 minutes a job that GitHub gave manade had no runner, and no
+            For 10 minutes a job that GitHub gave manade had no runner, and no
             other one of this kind ended there. Starts fail, or no machine has
             room for this kind.
 
@@ -137,9 +137,10 @@ groups:
 
       - alert: ManadeReconcileStalled
         expr: >
-          time() - manade_reconcile_deadline_timestamp_seconds > 300
+          time() - manade_reconcile_deadline_timestamp_seconds > 0
           and on (job, instance, host) (manade_reconcile_deadline_timestamp_seconds > 0 or manade_host_connected == 1)
-        for: 5m
+          unless on (job, instance) manade_booting == 1
+        for: 2m
         labels:
           severity: warning
         annotations:

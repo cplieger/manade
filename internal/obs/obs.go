@@ -227,7 +227,9 @@ func (m *Metrics) Generation(cfg *config.Config, at time.Time) {
 		}
 	}
 	for s := range next.scopes {
-		m.foreign.Add(0, s)
+		if !m.allowed.scopes[s] {
+			m.foreign.Set(0, s)
+		}
 	}
 	for s := range m.allowed.scopes {
 		if !next.scopes[s] {

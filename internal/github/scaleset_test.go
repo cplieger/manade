@@ -40,7 +40,7 @@ func TestEnsure(t *testing.T) {
 	b.set(2, fakeSet{name: "old", labels: []string{"old"}, group: 1, disableUpdate: true})
 	b.set(4, fakeSet{name: "big", labels: []string{"big"}, group: 1})
 	b.set(5, fakeSet{name: "mine", labels: []string{"wide"}, group: 1, disableUpdate: true})
-	s, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	s, m, rec := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	at := &Stand{Scope: scope(t, cfg, "acme/app"), Made: map[string]ScaleSet{"small": {ID: 1}, "big": {ID: 4}, "wide": {ID: 5}}}
 	var saved []ScaleSet
 	sets, taken, err := s.Ensure(t.Context(), cfg, at, func(ss ScaleSet) error {
@@ -64,10 +64,16 @@ func TestEnsure(t *testing.T) {
 	if len(b.patches) != 2 || b.sets[2] == nil {
 		t.Errorf("updates %v and the other one %+v, want 4 and 5 put right and 2 left alone", b.patches, b.sets[2])
 	}
+	if n := sample(t, m, `manade_scale_sets_foreign{scope="acme/app"}`); n != 1 {
+		t.Errorf("%v scale sets are somebody else's, want the one called old", n)
+	}
 	b.sets[1].name = "mine"
 	b.set(6, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
 	if sets, taken, err := s.Ensure(t.Context(), cfg, at, func(ScaleSet) error { return nil }); err != nil || ids(sets)["small"] != 1 || b.sets[1].name != "mine" {
 		t.Errorf("Ensure with small renamed and its name taken = %+v, %+v, %v; want set 1 kept as it is", sets, taken, err)
+	}
+	if n := countOf(rec.Messages(), "github.scale_set.foreign"); n != 1 {
+		t.Errorf("two looks name the other one %d times, want once", n)
 	}
 	b.scaleSetsFail = true
 	if _, _, err := s.Ensure(t.Context(), cfg, at, func(ScaleSet) error { return nil }); err == nil {
@@ -76,6 +82,15 @@ func TestEnsure(t *testing.T) {
 	if v := sample(t, m, `manade_github_errors_total{op="scaleset"}`); v != 1 {
 		t.Errorf("scaleset errors = %v, want 1", v)
 	}
+}
+
+func countOf(all []string, one string) (n int) {
+	for _, s := range all {
+		if s == one {
+			n++
+		}
+	}
+	return n
 }
 
 func TestJIT(t *testing.T) {

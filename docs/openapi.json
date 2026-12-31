@@ -731,6 +731,8 @@
           "host_settings_not_applied",
           "host_waits_for_jobs",
           "host_room_too_large",
+          "host_without_memory_limit",
+          "host_limits_not_enforced",
           "host_certificate_not_renewed",
           "host_listener_down",
           "profile_stopped",

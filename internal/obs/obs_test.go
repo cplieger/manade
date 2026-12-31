@@ -40,6 +40,7 @@ var series = map[string]measure.Type{
 	"manade_rest_reads_total":                          measure.TypeCounter,
 	"manade_github_errors_total":                       measure.TypeCounter,
 	"manade_scale_sets_orphaned":                       measure.TypeGauge,
+	"manade_scale_sets_foreign":                        measure.TypeGauge,
 	// Queue
 	"manade_jobs_queued":             measure.TypeGauge,
 	"manade_jobs_waiting":            measure.TypeGauge,
@@ -51,6 +52,7 @@ var series = map[string]measure.Type{
 	"manade_runners":             measure.TypeGauge,
 	"manade_runner_starts_total": measure.TypeCounter,
 	"manade_runner_exits_total":  measure.TypeCounter,
+	"manade_profile_elevated":    measure.TypeGauge,
 	// Capacity
 	"manade_capacity_cpus":         measure.TypeGauge,
 	"manade_capacity_memory_bytes": measure.TypeGauge,
@@ -86,6 +88,7 @@ var series = map[string]measure.Type{
 	"manade_host_github_addresses_refused_total": measure.TypeCounter,
 	"manade_host_runner_start_seconds":           measure.TypeHistogram,
 	"manade_host_link_errors_total":              measure.TypeCounter,
+	"manade_docker_errors_total":                 measure.TypeCounter,
 	// Reconcile
 	"manade_reconcile_last_success_timestamp_seconds": measure.TypeGauge,
 	"manade_reconcile_deadline_timestamp_seconds":     measure.TypeGauge,
@@ -264,12 +267,13 @@ func fixture() pool.Snapshot {
 			{Name: "large", Ready: false},
 			{Name: "gone", Ready: true},
 		},
-		Memory: hostapi.MemoryStatus{Own: 300 << 20, Admissible: 30 << 30},
-		Data:   hostapi.DataStatus{Free: 100 << 30},
-		IPv6:   &hostapi.IPv6Status{},
-		GitHub: &hostapi.GitHubStatus{DomainsAt: at.Add(-2 * time.Hour), Addresses: 40, Refused: 3},
-		Rules:  hostapi.RulesStatus{Restored: 5},
-		OOM:    hostapi.OOMStatus{Kills: &kills},
+		Memory:       hostapi.MemoryStatus{Own: 300 << 20, Admissible: 30 << 30},
+		Data:         hostapi.DataStatus{Free: 100 << 30},
+		IPv6:         &hostapi.IPv6Status{},
+		GitHub:       &hostapi.GitHubStatus{DomainsAt: at.Add(-2 * time.Hour), Addresses: 40, Refused: 3},
+		Rules:        hostapi.RulesStatus{Restored: 5},
+		OOM:          hostapi.OOMStatus{Kills: &kills},
+		DockerErrors: []hostapi.CallErrors{{Call: "pull", Count: 7}, {Call: "a call of a later host", Count: 1}},
 		StartLatency: []hostapi.CallLatency{
 			{Call: "create", Buckets: []hostapi.Count{0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2}, Count: 2, Sum: 0.3},
 		},
@@ -326,11 +330,11 @@ func TestReadSeriesComeFromTheSnapshot(t *testing.T) {
 		wantValue(t, fams, 2, "manade_jobs_queued", "acme/app", "small")
 		wantValue(t, fams, 1, "manade_jobs_queued", "acme/app", "large")
 		wantValue(t, fams, 1, "manade_jobs_assigned_unstarted", "acme/app", "small")
-		wantValue(t, fams, 1, "manade_jobs_waiting", "small", string(pool.JobStarting))
-		wantValue(t, fams, 2, "manade_jobs_waiting", "small", string(pool.JobWaitingForSlot))
+		wantValue(t, fams, 1, "manade_jobs_waiting", "acme/app", "small", string(pool.JobStarting))
+		wantValue(t, fams, 2, "manade_jobs_waiting", "acme/app", "small", string(pool.JobWaitingForSlot))
 		for _, r := range pool.JobReasons {
-			if _, ok := value(t, fams, "manade_jobs_waiting", "large", string(r)); !ok {
-				t.Errorf("manade_jobs_waiting{large,%s} absent, want every profile's reasons on the page", r)
+			if _, ok := value(t, fams, "manade_jobs_waiting", "acme/app", "large", string(r)); !ok {
+				t.Errorf("manade_jobs_waiting{acme/app,large,%s} absent, want the reasons of every scale set on the page", r)
 			}
 		}
 	})
@@ -347,9 +351,13 @@ func TestReadSeriesComeFromTheSnapshot(t *testing.T) {
 		wantValue(t, fams, 1, "manade_scale_sets_orphaned", "acme/old")
 	})
 	t.Run("a serving host", func(t *testing.T) {
-		for state, n := range map[string]float64{"starting": 1, "idle": 2, "busy": 4} {
-			wantValue(t, fams, n, "manade_runners", "default", state)
+		for state, n := range map[string]float64{"starting": 1, "idle": 2, "busy": 3} {
+			wantValue(t, fams, n, "manade_runners", "default", "small", state)
 		}
+		wantValue(t, fams, 1, "manade_runners", "default", "large", "busy")
+		wantValue(t, fams, 0, "manade_runners", "default", "large", "idle")
+		wantValue(t, fams, 7, "manade_docker_errors_total", "default", "pull")
+		wantAbsent(t, fams, "manade_docker_errors_total", "default", "a call of a later host")
 		wantValue(t, fams, 8, "manade_capacity_cpus", "default")
 		wantValue(t, fams, 32<<30, "manade_capacity_memory_bytes", "default")
 		wantValue(t, fams, 100<<30, "manade_capacity_disk_bytes", "default")
@@ -457,7 +465,7 @@ func TestADisconnectedHostsReadSeriesAreAbsent(t *testing.T) {
 	wantAbsent(t, fams, "manade_capacity_disk_bytes", "nas")
 	wantAbsent(t, fams, "manade_reserved_disk_bytes", "nas")
 	for _, state := range []string{"starting", "idle", "busy"} {
-		wantValue(t, fams, 0, "manade_runners", "nas", state)
+		wantValue(t, fams, 0, "manade_runners", "nas", "small", state)
 	}
 }
 
@@ -746,4 +754,38 @@ func TestEnrolmentRefusalsAreSeededAndCounted(t *testing.T) {
 	if n := len(family(t, fams, "manade_enrolments_refused_total").Samples); n != 7 {
 		t.Errorf("manade_enrolments_refused_total has %d series, want the seven reasons", n)
 	}
+}
+
+// The kinds of job with more than the usual rights stand on the page with the setting that
+// gives them, and go with the kind.
+func TestTheRightsOfAKindAreOnThePage(t *testing.T) {
+	m, cfg := newMetrics(t, &pool.Snapshot{}), settings()
+	cfg.Profiles[1].AllowRoot = true
+	m.Generation(cfg, at)
+	fams := gather(t, m)
+	wantValue(t, fams, 1, "manade_profile_elevated", "large", "allow_root")
+	wantValue(t, fams, 0, "manade_profile_elevated", "large", "privileged")
+	wantValue(t, fams, 0, "manade_profile_elevated", "small", "allow_root")
+	cfg = settings()
+	cfg.Profiles = cfg.Profiles[:1]
+	m.Generation(cfg, at)
+	wantAbsent(t, gather(t, m), "manade_profile_elevated", "large", "allow_root")
+}
+
+// How many scale sets are somebody else's is kept over a change of the settings, and goes
+// with the repository.
+func TestTheScaleSetsOfOthersAreCounted(t *testing.T) {
+	m := newMetrics(t, &pool.Snapshot{})
+	m.Generation(settings(), at)
+	wantValue(t, gather(t, m), 0, "manade_scale_sets_foreign", "acme/app")
+	m.Foreign("acme/app", 3)
+	m.Foreign("acme/other", 1)
+	m.Generation(settings(), at)
+	fams := gather(t, m)
+	wantValue(t, fams, 3, "manade_scale_sets_foreign", "acme/app")
+	wantAbsent(t, fams, "manade_scale_sets_foreign", "acme/other")
+	cfg := settings()
+	cfg.Scopes = cfg.Scopes[1:]
+	m.Generation(cfg, at)
+	wantAbsent(t, gather(t, m), "manade_scale_sets_foreign", "acme/app")
 }

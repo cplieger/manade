@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/jobspec"
 )
 
 // backend serves the host API from the supervisor.
@@ -195,11 +197,21 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 		return st
 	}
 	st.Limits = hostapi.HostLimits{
-		CPUSet: cg.CPUSet, MilliCPUs: hostapi.Quantity(cg.MilliCPUs), Memory: hostapi.Bytes(cg.Memory), PIDs: hostapi.Quantity(cg.PIDs), Disk: s.plat.Disk, SwapUncounted: !s.plat.Swap,
+		CPUSet: cg.CPUSet, MilliCPUs: hostapi.Quantity(cg.MilliCPUs), Memory: hostapi.Bytes(cg.Memory), PIDs: hostapi.Quantity(cg.PIDs), Disk: s.plat.Disk, Unenforced: unenforced(&s.plat),
 	}
 	st.Memory = memoryStatus(cg, sv.Profiles)
 	st.OOM = s.oomStatus(ctx, cg)
 	return st
+}
+
+func unenforced(p *jobspec.Platform) (out []hostapi.Limit) {
+	if !p.PIDs {
+		out = append(out, hostapi.LimitPIDs)
+	}
+	if !p.Swap {
+		out = append(out, hostapi.LimitSwap)
+	}
+	return out
 }
 
 // oomStatus is the host's OOM kill total across its restarts, or why the

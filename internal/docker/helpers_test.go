@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -62,6 +63,7 @@ type fakeDaemon struct {
 	mu       sync.Mutex
 	requests []seen
 	took     []string
+	failed   []string
 }
 
 type seen struct {
@@ -130,12 +132,22 @@ func (d *fakeDaemon) observed() []string {
 	return append([]string(nil), d.took...)
 }
 
+// failures are the ops the client reported as failed.
+func (d *fakeDaemon) failures() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.failed)
+}
+
 // dial connects a client with a fixed clock that records each observed op.
 func (d *fakeDaemon) dial(t *testing.T) *Client {
 	t.Helper()
-	c, err := dialWith(t.Context(), d.ln.dial, func(op string, _ time.Duration) {
+	c, err := dialWith(t.Context(), d.ln.dial, func(op string, _ time.Duration, failed bool) {
 		d.mu.Lock()
 		d.took = append(d.took, op)
+		if failed {
+			d.failed = append(d.failed, op)
+		}
 		d.mu.Unlock()
 	})
 	if err != nil {
