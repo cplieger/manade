@@ -176,6 +176,8 @@ type fakeHost struct {
 	posts            int
 	inst             int
 	lost             int
+	// stopOnly is how many deletes stop the container and then fail.
+	stopOnly int
 	// cut is how many of the next calls close the connection mid-call:
 	// the call's effect lands and its answer is lost.
 	cut          int
@@ -363,6 +365,12 @@ func (f *fakeHost) DeleteRunner(_ context.Context, name string, diag bool) ([]by
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.down {
+		return nil, errLink
+	}
+	if r := f.runs[name]; f.stopOnly > 0 && r != nil {
+		f.stopOnly--
+		code := hostapi.ExitCode(137)
+		r.State, r.ExitCode = hostapi.StateExited, &code
 		return nil, errLink
 	}
 	delete(f.runs, name)

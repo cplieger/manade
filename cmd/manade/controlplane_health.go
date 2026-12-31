@@ -39,10 +39,11 @@ type cpHealth struct {
 // ready hands the checks their parts.
 func (h *cpHealth) ready(p *cpParts) { h.parts.Store(p) }
 
-// booted reports that the first look at the hosts has ended.
-func (h *cpHealth) booted() bool {
+// booted reports that the first look at the hosts has ended, or that it never will, since
+// the store cannot open.
+func (h *cpHealth) booted() (yes, never bool) {
 	p := h.parts.Load()
-	return p != nil && p.pool().Booted
+	return p != nil && p.pool().Booted, h.failed.Load() != nil
 }
 
 // outage holds the control plane in its store's outage, err why the store

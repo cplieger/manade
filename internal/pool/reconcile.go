@@ -424,6 +424,9 @@ func (g *generation) planListed(i int, lr *hostapi.Runner, inst string, begin ui
 	case hostapi.StateFailed:
 		return &action{kind: actFail, b: b, r: r, lr: *lr}
 	case hostapi.StateRunning:
+		if lr.Ran > 0 { // else the time before its container started would count
+			r.created = g.now().Add(-ranFor(lr))
+		}
 		return g.judgeRunning(b, r, lr, spare[r])
 	default:
 		// The host's DELETE waits out a create in flight.
@@ -576,16 +579,22 @@ func (g *generation) closeExited(ctx context.Context, a *action) {
 		return
 	}
 	g.closeRecord(ctx, a.b, a.r, a.reason, a.reason != exitIdle, &ev)
-	code := -1
-	if a.lr.ExitCode != nil {
-		code = int(*a.lr.ExitCode)
+	g.sayEnded(ctx, h, &a.lr, a.b.ss.Name, a.reason, &ev)
+}
+
+// sayEnded writes the end of runner lr of host h in the log, and its last words where
+// somebody has to look into it.
+func (g *generation) sayEnded(ctx context.Context, h int, lr *hostapi.Runner, scope string, reason ExitReason, ev *evidence) {
+	code, ran := -1, ranFor(lr)
+	if lr.ExitCode != nil {
+		code, ran = int(*lr.ExitCode), lr.ExitedAt.Sub(lr.StartedAt)
 	}
 	level, words := slog.LevelInfo, ""
-	if unclean(a.reason) {
+	if unclean(reason) {
 		level, words = slog.LevelWarn, lastWords(ev.log)
 	}
-	g.log.Log(ctx, level, "pool.runner.ended", "host", g.hosts[h].cfg.Name, "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name, "image", a.lr.Image,
-		"reason", string(a.reason), "exit_code", code, "oom", a.lr.OOMKilled, "duration", a.lr.ExitedAt.Sub(a.lr.StartedAt).Round(time.Second).String(), "tail", words)
+	g.log.Log(ctx, level, "pool.runner.ended", "host", g.hosts[h].cfg.Name, "scope", scope, "profile", lr.Profile, "runner", lr.Name, "image", lr.Image,
+		"reason", string(reason), "exit_code", code, "oom", lr.OOMKilled, "duration", ran.Round(time.Second).String(), "tail", words)
 }
 
 // failStart removes a failed start's registration, then its entry with

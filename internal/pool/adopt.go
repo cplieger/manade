@@ -141,12 +141,14 @@ func (g *generation) holdStray(i int, lr *hostapi.Runner, recheck bool) {
 	st, held := g.l.strays[lr.Name]
 	if !held {
 		st.created, st.busy = g.now().Add(-ranFor(lr)), true
-		g.log.Info("pool.runner.held", "detail", "no scale set of the settings holds it, so its room stays taken until it ends", "host", g.hosts[i].cfg.Name,
-			"scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name)
+		if !recheck { // else nobody knows yet
+			g.log.Info("pool.runner.held", "detail", "no scale set of the settings holds it, so its room stays taken until it ends", "host", g.hosts[i].cfg.Name,
+				"scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name)
+		}
 	}
 	g.l.hold(lr.Name, &stray{
 		set: setKey{lr.Scope, lr.Profile}, res: g.limits(i, &lr.Limits), host: i, profile: g.profileIndex(lr.Profile), created: st.created,
-		recheck: recheck, busy: st.busy, ending: st.ending, repository: cmp.Or(st.repository, g.reg.before.of(lr.Name)),
+		recheck: recheck, busy: st.busy, ending: st.ending, closing: st.closing, repository: cmp.Or(st.repository, g.reg.before.of(lr.Name)),
 	})
 	g.l.settle(g.now())
 }
@@ -158,10 +160,12 @@ func ranFor(lr *hostapi.Runner) time.Duration { return time.Duration(lr.Ran) * t
 // frees its reservation.
 func (g *generation) endStray(ctx context.Context, i int, lr *hostapi.Runner) {
 	g.mu.Lock()
-	reason := recordlessExit(lr)
-	if lr.State == hostapi.StateRunning { // it is ended here
-		reason = map[bool]ExitReason{true: exitStopped, false: exitLifetime}[g.l.strays[lr.Name].ending]
+	st, held := g.l.strays[lr.Name]
+	if held && st.closing == "" && lr.State == hostapi.StateRunning { // it is ended here
+		st.closing = map[bool]ExitReason{true: exitStopped, false: exitLifetime}[st.ending]
+		g.l.strays[lr.Name] = st
 	}
+	reason := cmp.Or(st.closing, recordlessExit(lr))
 	g.mu.Unlock()
 	if !g.endListed(ctx, i, lr, reason) {
 		return
@@ -181,6 +185,10 @@ func (g *generation) endListed(ctx context.Context, i int, lr *hostapi.Runner, r
 	}
 	ev, ok := g.endContainer(ctx, i, lr, reason)
 	if ok {
+		g.mu.Lock()
+		scope := g.nameOf(lr.Scope)
+		g.mu.Unlock()
+		g.sayEnded(ctx, i, lr, scope, reason, &ev)
 		g.exited(ctx, g.hosts[i].cfg.Name, lr.Name, reason, &ev)
 	}
 	return ok

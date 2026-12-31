@@ -308,6 +308,26 @@ func TestAJobWithoutItsScaleSetIsEnded(t *testing.T) {
 	}
 }
 
+// A removal that stops the container and then fails is tried again, and the job ends for the
+// reason that the pool had.
+func TestAStopThatFailedHalfWayKeepsItsReason(t *testing.T) {
+	t.Parallel()
+	r, name := withJobs(t, "the "+app)
+	cfg := cloneConfig(r.cfg)
+	cfg.Repos, cfg.Scopes = nil, nil
+	r.apply(cfg)
+	r.reg.Stop(name)
+	r.hosts[0].set(func(f *fakeHost) { f.stopOnly = 1 })
+	r.pass()
+	if x := r.runs.exitOf(name); len(x) != 0 {
+		t.Fatalf("exits %+v while its container is there", x)
+	}
+	r.pass()
+	if x := r.runs.exitOf(name); len(x) != 1 || x[0].Reason != exitStopped {
+		t.Errorf("exits %+v, want it stopped and not failed", x)
+	}
+}
+
 // Somebody ends the job that a runner gets while the pool retires it.
 func TestAStopOutlivesARetirement(t *testing.T) {
 	t.Parallel()

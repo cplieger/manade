@@ -79,6 +79,9 @@ type stray struct {
 	// ending that somebody has asked for that one's end.
 	recheck, busy, ending bool
 	repository            string
+	// closing is how the pool ends it, "" until it does: a removal that failed half way
+	// is no reason of its own.
+	closing ExitReason
 }
 
 // hostBook is one host's budget and gates.
