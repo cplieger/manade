@@ -226,7 +226,7 @@ func TestEvidenceOnlyAtAnUncleanExit(t *testing.T) {
 	write(t, rec, "nas", message(github.Started, 1, "r1", ""))
 	write(t, rec, "nas", message(github.Started, 2, "r2", ""))
 	x := exitOf("r1", pool.ExitOOM, 137, queued.Add(time.Minute))
-	x.Log, x.Diag = []byte("\x1b[31mKilled\x1b[0m\r\n"), []byte("tar")
+	x.Log, x.Diag, x.Image = []byte("\x1b[31mKilled\x1b[0m\r\n"), []byte("tar"), "sha256:image"
 	rec.Exited(t.Context(), x)
 	rec.Exited(t.Context(), exitOf("r2", pool.ExitCompleted, 0, queued.Add(time.Minute)))
 	if b, found := blob(t, st, 1); !found || b.Log != "Killed\n" || string(b.Diag) != "tar" || !b.StoredAt.Equal(x.At) {
@@ -234,6 +234,9 @@ func TestEvidenceOnlyAtAnUncleanExit(t *testing.T) {
 	}
 	if _, found := blob(t, st, 2); found {
 		t.Error("a clean exit kept evidence")
+	}
+	if r, _ := run(t, st, 1); r.Image != "sha256:image" {
+		t.Errorf("the run has the image %q, want its runner's", r.Image)
 	}
 }
 

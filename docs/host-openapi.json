@@ -1251,7 +1251,7 @@
   "info": {
     "description": "The API a runner host serves to the control plane over the link it opened.",
     "title": "manade host API",
-    "version": "1.4"
+    "version": "1.5"
   },
   "openapi": "3.1.0",
   "paths": {

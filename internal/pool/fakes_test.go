@@ -226,6 +226,13 @@ func newFakeHost(cfg *config.Config, name, section string) *fakeHost {
 	return &fakeHost{cfg: cfg, name: name, section: section, runs: map[string]*hostapi.Runner{}, notReady: map[string]bool{}, reasons: map[string]hostapi.Reason{}}
 }
 
+// ran has runner name say how long its container has run.
+func (f *fakeHost) ran(name string, d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.runs[name].Ran = hostapi.MillisOf(d)
+}
+
 func (f *fakeHost) instance() string { return fmt.Sprintf("%s-%d", f.name, f.inst) }
 
 func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
@@ -309,7 +316,7 @@ func (f *fakeHost) LaunchRunner(_ context.Context, req *hostapi.RunnerRequest) (
 		return hostapi.RunnerAnswer{}, &hostapi.NotReadyError{Profile: req.Profile, Reason: hostapi.ReasonImageMissing}
 	}
 	r := &hostapi.Runner{
-		Name: req.RunnerName, Profile: req.Profile, Scope: req.Scope, RunnerID: req.RunnerID, State: hostapi.StateRunning,
+		Name: req.RunnerName, Profile: req.Profile, Scope: req.Scope, RunnerID: req.RunnerID, State: hostapi.StateRunning, Image: "sha256:of-" + req.Profile,
 		Limits: hostapi.Limits{MilliCPUs: hostapi.Quantity(pr.MilliCPUs), Memory: hostapi.Bytes(pr.Memory), Disk: hostapi.Bytes(pr.Disk)},
 	}
 	if f.failStart {

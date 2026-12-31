@@ -1,8 +1,12 @@
 package pool
 
 import (
+	"bytes"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/manade/internal/github"
 )
@@ -33,9 +37,9 @@ func TestRunsTakeEachJobMessageWithItsRunnersHost(t *testing.T) {
 	}
 }
 
-// An unclean exit hands its run the log tail and the _diag tar its
-// removal answered; a clean one hands neither, and an idle runner's
-// retirement hands nothing, since it held no job.
+// An end that somebody has to look into hands its run the log tail and the _diag tar
+// its removal answered, and a clean one does so where the settings keep them of every job.
+// An idle runner's retirement hands nothing, since it held no job. Each says its image.
 func TestARunnersExitReachesTheRunHistory(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -45,13 +49,17 @@ func TestARunnersExitReachesTheRunHistory(t *testing.T) {
 		diag     string
 		code     int
 		evidence bool
+		ofAll    bool
 	}{
 		{name: "failed", code: 1, reason: ExitFailed, evidence: true},
 		{name: "completed", code: 0, reason: ExitCompleted},
+		{name: "completedWithEveryOneKept", code: 0, reason: ExitCompleted, evidence: true, ofAll: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			r := newRig(t, oneHost())
+			cfg := oneHost()
+			cfg.History.EvidenceOfAll = tc.ofAll
+			r := newRig(t, cfg)
 			b := r.small()
 			r.assign(b, 1, 0)
 			name := r.hosts[0].running()[0]
@@ -79,6 +87,17 @@ func TestARunnersExitReachesTheRunHistory(t *testing.T) {
 			}
 			if x.Usage == nil || *x.Usage != exitUsage {
 				t.Errorf("usage = %+v, want the host's report %+v", x.Usage, exitUsage)
+			}
+			if x.Image != "sha256:of-small" {
+				t.Errorf("the image is %q, want the host's", x.Image)
+			}
+			for _, line := range []string{"pool.runner.started", "pool.runner.ended"} {
+				if said := r.logged(line); !strings.Contains(said, "runner="+name) || !strings.Contains(said, "image=sha256:of-small") {
+					t.Errorf("%s is %q, want it once with the runner and its image", line, said)
+				}
+			}
+			if said := strings.Contains(r.logged("pool.runner.ended"), `tail="the last 200 lines of `+name); said != (tc.reason == ExitFailed) {
+				t.Errorf("the log has the runner's last words: %t, want them of the failed one alone", said)
 			}
 		})
 	}
@@ -137,5 +156,72 @@ func TestAnExitNoRecordHeldReachesTheRunHistory(t *testing.T) {
 	if len(got) != 1 || got[0].Reason != ExitFailed || got[0].Code == nil || *got[0].Code != 137 || string(got[0].Diag) != "diag of "+name ||
 		got[0].Usage == nil || *got[0].Usage != exitUsage {
 		t.Errorf("exits of %s = %+v, want one failed with code 137, its _diag tar and its usage", name, got)
+	}
+}
+
+// logged is the line of the log that has the event, "" for none.
+func (r *rig) logged(event string) string {
+	for line := range strings.Lines(r.log.String()) {
+		if strings.Contains(line, "msg="+event+" ") {
+			return line
+		}
+	}
+	return ""
+}
+
+// A job that ran too long leaves its log and archive too, and how long it may run counts
+// from its container's start, over a restart of the control plane.
+func TestARunnerThatRanTooLongLeavesWhatItWrote(t *testing.T) {
+	t.Parallel()
+	for name, restarts := range map[string]bool{"in one run": false, "over a restart": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t, oneHost())
+			b := r.small()
+			r.assign(b, 1, 0)
+			runner := r.hosts[0].running()[0]
+			r.pass()
+			r.poll(b, github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, ID: "7", Runner: runner, Name: "a", RunID: 1})
+			most := r.cfg.Profiles[0].MaxLifetime.Duration()
+			r.now = r.now.Add(most - time.Minute)
+			r.hosts[0].ran(runner, most-time.Minute)
+			if restarts {
+				r.gh.set(func(g *fakeGitHub) { g.busy[1] = true })
+				r.restart()
+			}
+			r.pass()
+			if !slices.Contains(r.hosts[0].running(), runner) {
+				t.Fatal("it was ended before its time was over")
+			}
+			r.now = r.now.Add(2 * time.Minute)
+			r.hosts[0].ran(runner, most+time.Minute)
+			r.pass()
+			x := r.runs.exitOf(runner)
+			if len(x) != 1 || x[0].Reason != exitLifetime || string(x[0].Log) != "the last 200 lines of "+runner || string(x[0].Diag) != "diag of "+runner {
+				t.Errorf("it ended as %+v, want lifetime with its log and its archive", x)
+			}
+			if said := r.logged("pool.runner.outlived"); !strings.Contains(said, "runner="+runner) || !strings.Contains(said, "tail=") {
+				t.Errorf("the log says %q, want the runner and its last words", said)
+			}
+		})
+	}
+}
+
+// The log has the last lines alone, without what a terminal would obey.
+func TestLastWords(t *testing.T) {
+	t.Parallel()
+	var all []byte
+	for i := range 60 {
+		all = append(all, "line "+strconv.Itoa(i)+"\x1b[31m\n"...)
+	}
+	got := lastWords(all)
+	if n := strings.Count(got, "line "); n != 50 || strings.Contains(got, "line 9\n") || strings.ContainsRune(got, 0x1b) || !strings.HasPrefix(got, "line 10") {
+		t.Errorf("%d lines from %.20q, want the last 50 without the escapes", n, got)
+	}
+	if got := lastWords(bytes.Repeat([]byte("x"), 1<<20)); len(got) > wordBytes {
+		t.Errorf("%d bytes, want at most %d", len(got), wordBytes)
+	}
+	if got := lastWords(nil); got != "" {
+		t.Errorf("of nothing %q", got)
 	}
 }

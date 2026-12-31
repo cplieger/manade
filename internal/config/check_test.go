@@ -176,7 +176,7 @@ func TestRulesOfThePool(t *testing.T) {
 		"no evidence":                {func(s *Settings) { s.History.Evidence = 0 }, "history.evidence_days: range"},
 		"the journal too long":       {func(s *Settings) { s.History.Journal = 3651 }, "history.journal_days: range"},
 		"the journal too short":      {func(s *Settings) { s.History.Journal = 89 }, "history.journal_days: range"},
-		"evidence too long":          {func(s *Settings) { s.History.Evidence = 31 }, "history.evidence_days: range"},
+		"evidence too long":          {func(s *Settings) { s.History.Evidence = 401 }, "history.evidence_days: range"},
 		"an address":                 {func(s *Settings) { s.Installation.HostAddress = "192.168.1.77:7464" }, ""},
 		"an address by name":         {func(s *Settings) { s.Installation.HostAddress = "cp.example:7464" }, "installation.host_address: pattern"},
 		"every address":              {func(s *Settings) { s.Installation.HostAddress = "0.0.0.0:7464" }, "installation.host_address: pattern"},

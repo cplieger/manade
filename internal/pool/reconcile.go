@@ -580,8 +580,10 @@ func (g *generation) closeExited(ctx context.Context, a *action) {
 	if a.lr.ExitCode != nil {
 		code = int(*a.lr.ExitCode)
 	}
-	said := []any{"host", g.hosts[h].cfg.Name, "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name, "image", a.lr.Image,
-		"reason", string(a.reason), "exit_code", code, "oom", a.lr.OOMKilled, "duration", a.lr.ExitedAt.Sub(a.lr.StartedAt).Round(time.Second).String()}
+	said := []any{
+		"host", g.hosts[h].cfg.Name, "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name, "image", a.lr.Image,
+		"reason", string(a.reason), "exit_code", code, "oom", a.lr.OOMKilled, "duration", a.lr.ExitedAt.Sub(a.lr.StartedAt).Round(time.Second).String(),
+	}
 	if !unclean(a.reason) {
 		g.log.Info("pool.runner.ended", said...)
 		return

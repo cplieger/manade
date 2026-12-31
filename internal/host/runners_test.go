@@ -246,14 +246,17 @@ func (*fakeRunnerDaemon) Logs(_ context.Context, id string, n int) ([]string, er
 	return []string{fmt.Sprintf("%s line 1", id), fmt.Sprintf("tail %d", n)}, nil
 }
 
-func (d *fakeRunnerDaemon) CopyArchive(_ context.Context, id, p string, w io.Writer, _ int64) (bool, error) {
+func (d *fakeRunnerDaemon) CopyArchive(_ context.Context, id, p string, w io.Writer, most int64) (bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	b, ok := d.archives[id+":"+p]
 	if !ok {
 		return false, nil
 	}
-	_, err := w.Write(b)
+	_, err := w.Write(b[:min(int64(len(b)), most)])
+	if err == nil && int64(len(b)) > most {
+		err = docker.ErrTooLarge
+	}
 	return true, err
 }
 
@@ -1328,6 +1331,18 @@ func TestDelete(t *testing.T) {
 		defer rt.d.mu.Unlock()
 		if len(rt.d.volumes) != 0 {
 			t.Errorf("volumes left: %v", rt.d.volumes)
+		}
+	})
+	t.Run("of a longer archive the beginning stays", func(t *testing.T) {
+		if _, err := rt.r.accept(t.Context(), request("long", "dind")); err != nil {
+			t.Fatal(err)
+		}
+		rt.waitState(t, "long", hostapi.StateRunning)
+		rt.d.mu.Lock()
+		rt.d.archives["id-long:/opt/agent/diag-dind"] = make([]byte, hostapi.DiagLimit+1)
+		rt.d.mu.Unlock()
+		if b, err := rt.r.remove(t.Context(), "long", true); err != nil || len(b) != hostapi.DiagLimit {
+			t.Errorf("Delete answers %d bytes, %v; want the first %d", len(b), err, int64(hostapi.DiagLimit))
 		}
 	})
 	t.Run("a runner with no container is no error", func(t *testing.T) {
