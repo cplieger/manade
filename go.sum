@@ -18,8 +18,8 @@ github.com/cplieger/go/apptest v1.0.0-dev.32 h1:bq2I/nhZ8XpjTm7U6CsoiURj3jFLmJbl
 github.com/cplieger/go/apptest v1.0.0-dev.32/go.mod h1:8K6Ja9oc5fMrszjAVvUd08xxZpkSQtpsyQ0TVjTRDVY=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.20 h1:DKvcC51wNfy/7cTh1vtiWTOf3T/xgnIO+APO4u7ULuo=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.20/go.mod h1:s58ZO3fam7i8KMWmCaxSPOzAQklK3QCgs19L1P1rlq4=
-github.com/cplieger/go/core v1.0.0-dev.18 h1:4eR8GPh8UX1qWavA0s9hsSJ6QiYpHkKwmQ0Xg8tr1nA=
-github.com/cplieger/go/core v1.0.0-dev.18/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
+github.com/cplieger/go/core v1.0.0-dev.19 h1:Chw4Ni5yZB9bYzY9jQs4r0D93ARK0dpONGOKVA/tiS4=
+github.com/cplieger/go/core v1.0.0-dev.19/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
 github.com/cplieger/go/health/v2 v2.1.0-dev.24 h1:gr9kJngAQWRZLn14aZ7zu759YCCbrgLCFaaRQ5Wo3fM=
 github.com/cplieger/go/health/v2 v2.1.0-dev.24/go.mod h1:pc4wkq2Hkw43aeXZ26ZOWURrRII0DmifvImQVOjWvrQ=
 github.com/cplieger/go/httpcache/v2 v2.0.0-dev.3 h1:2zRPxhpQoNIubuLY+Z+hI72Vc9d7/nslobP+d6T2IB0=
@@ -44,8 +44,8 @@ github.com/cplieger/go/sqlitestore v1.0.0-dev.38 h1:9LYHsdpenU4X0P+E9tUiydsVdboH
 github.com/cplieger/go/sqlitestore v1.0.0-dev.38/go.mod h1:G2wYqJkf/9lAcfbsn6+YbS2TuYPdSkqL28v26zjvyQw=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.54 h1:rBnWYqaeiabOddZCaC3bUMMoQ61nxkS/jYKUu1N3L08=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.54/go.mod h1:OFbwrxz+n1jH8ch4HerPnFyKfkYni1Jr5+fsstcoslM=
-github.com/cplieger/go/ssrf/v2 v2.0.0-dev.30 h1:rrpF3ApO52rElxtSCqpZLWq9U+WGT5lb50AKu6j+NGs=
-github.com/cplieger/go/ssrf/v2 v2.0.0-dev.30/go.mod h1:hPap7eZQqSo2QSoB48QScAsgRS02H8LI1KVMPW/7gQo=
+github.com/cplieger/go/ssrf/v2 v2.0.0-dev.31 h1:39fEz2lLEMObaMsdYAsHC4a+F/1Nc7szSaG5ya+X3YE=
+github.com/cplieger/go/ssrf/v2 v2.0.0-dev.31/go.mod h1:iaz8hn/TxI1xkGvkelIV7ZvuXECQa07JnCTvfHJl05M=
 github.com/cplieger/go/storewire v1.0.0-dev.30 h1:60IxHTW7H3DdqhiH0hiCXj/zQ/j0s8dve33pVnjU71U=
 github.com/cplieger/go/storewire v1.0.0-dev.30/go.mod h1:U9ecnSxjRjJ25KlWqfNz6iuJn/F679MSS6pQlPqPVa8=
 github.com/cplieger/go/textfold v1.0.0-dev.2 h1:o6d6j0QPWPln7HuVkBlv+KvUp8wnLPcDLoOMv+C8jVQ=
