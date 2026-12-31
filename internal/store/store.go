@@ -83,7 +83,9 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{set: set, settings: sections, dir: dataDir}
-	s.db, s.fault = set.DB(file)
+	if s.db, err = set.DB(file); err != nil {
+		s.fault = fault{err}
+	}
 	s.people, s.noPeople = set.DB(accountsFile)
 	if s.fault != nil && s.noPeople != nil {
 		return nil, errors.Join(s.fault, set.Close(ctx))
@@ -130,6 +132,14 @@ func (s *Store) Stopped() <-chan struct{} {
 // Fault answers why the file of manade's own rows is not open, nil while it is. Every read
 // and save of them answers it.
 func (s *Store) Fault() error { return s.fault }
+
+// fault is ErrClosed too, since a call has an answer for that and not for each reason, such
+// as a file that manade may not read.
+type fault struct{ error }
+
+func (fault) Is(target error) bool { return target == ErrClosed }
+
+func (f fault) Unwrap() error { return f.error }
 
 // People answers the file of who may use manade, or why it is not open.
 func (s *Store) People() (*sqlitestore.DB, error) { return s.people, s.noPeople }

@@ -192,7 +192,8 @@ func servePool(ctx context.Context, r *cpRun) int {
 	case err != nil && ctx.Err() != nil: // a stop says nothing about the files
 		return 0
 	case err != nil:
-		return outage(ctx, r, folder, err, nil, nil, nil)
+		wait := lifecycle.Part{Name: "outage", Run: func(ctx context.Context) error { <-ctx.Done(); return nil }}
+		return outage(ctx, r, folder, err, []lifecycle.Part{wait}, nil, nil)
 	}
 	saved.opened(ctx, st, r.log)
 	if st.Fault() != nil {
@@ -209,8 +210,7 @@ func outage(ctx context.Context, r *cpRun, folder string, err error, parts []lif
 	said := slices.Concat([]any{"detail", "no job starts until the store is repaired or replaced and the control plane restarts", "folder", folder, "error", err, "ops", r.ops.String(), "help", storecmd.Explain(appName, err)}, where)
 	r.log.Error("store.files.open_failed", said...)
 	r.health.outage(err)
-	wait := lifecycle.Part{Name: "outage", Run: func(ctx context.Context) error { <-ctx.Done(); return nil }}
-	return r.run(ctx, append(parts, wait), ends)
+	return r.run(ctx, parts, ends)
 }
 
 // serveWithoutStore runs what goes on where the file of manade's own rows alone does not
@@ -227,13 +227,13 @@ func serveWithoutStore(ctx context.Context, r *cpRun, folder string, st *store.S
 	keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
 	*ends = append(*ends, func(context.Context) error { closeKeys(keys, r.log); return nil })
 	saved.keys.Store(keys)
+	parts := []lifecycle.Part{watched(st)}
 	ports, err := openAPI(ctx, r, st, secretsOf(keys), saved, &api.Options{Started: time.Now()})
-	if err != nil {
+	if err != nil { // the command on the server still helps, and /healthz names it
 		r.log.Error("api.service.failed", "error", err)
-		return 1
+		return outage(ctx, r, folder, st.Fault(), parts, nil, ends)
 	}
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
-	var parts []lifecycle.Part
 	where := ports.where()
 	if ports.ports != nil {
 		parts = append(parts, lifecycle.Part{Name: "api", Run: ports.run})
@@ -244,6 +244,11 @@ func serveWithoutStore(ctx context.Context, r *cpRun, folder string, st *store.S
 		where = append(where, "admin_socket", r.cfg.AdminSocket)
 	}
 	return outage(ctx, r, folder, st.Fault(), parts, where, ends)
+}
+
+// watched ends the control plane once one of the files of st has stopped.
+func watched(st *store.Store) lifecycle.Part {
+	return lifecycle.Part{Name: "store", Last: true, Run: func(ctx context.Context) error { return storeEnds(ctx, st) }}
 }
 
 // admin opens the socket of the commands on the server, nil where it does not open.
@@ -370,7 +375,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	parts := []lifecycle.Part{
 		part("pool", reg.Run), part("status", watch.Run), part("accounts", source.run), part("housekeeping", keeper.Run),
 		part("backups", func(ctx context.Context) { saved.Nights(ctx, saved.calls.Night) }),
-		{Name: "store", Last: true, Run: func(ctx context.Context) error { return storeEnds(ctx, st) }},
+		watched(st),
 		{Name: "recorder", Last: true, Run: func(ctx context.Context) error { rec.Run(ctx); return nil }},
 		{Name: "hosts_listener", Last: true, Run: func(ctx context.Context) error { return srv.Serve(ctx, ln) }},
 	}

@@ -188,8 +188,8 @@ func TestALostStoreIsNoFirstStart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the file alone gone: %v, want the accounts open", err)
 	}
-	if _, err := s.Settings(t.Context()); !errors.Is(s.Fault(), sqlitestore.ErrMissing) || !errors.Is(err, sqlitestore.ErrMissing) || s.Healthy() {
-		t.Errorf("the file alone gone: Fault = %v and a read %v, want ErrMissing, and no healthy store", s.Fault(), err)
+	if _, err := s.Settings(t.Context()); !errors.Is(s.Fault(), sqlitestore.ErrMissing) || !errors.Is(err, sqlitestore.ErrMissing) || !errors.Is(err, ErrClosed) || s.Healthy() {
+		t.Errorf("the file alone gone: Fault = %v and a read %v, want ErrMissing, which is ErrClosed too, and no healthy store", s.Fault(), err)
 	}
 	mustClose(t, s)
 	if err := errors.Join(os.RemoveAll(filepath.Join(dir, Folder)), os.Mkdir(filepath.Join(dir, backups), 0o700), os.WriteFile(filepath.Join(dir, backups, "manade-1.db"), nil, 0o600)); err != nil {
