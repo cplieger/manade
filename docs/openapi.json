@@ -51718,12 +51718,12 @@
         "security": [
           {
             "session": [
-              "settings"
+              "view"
             ]
           },
           {
             "key": [
-              "settings"
+              "view"
             ]
           }
         ],
@@ -51733,7 +51733,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "settings"
+          "scope": "view"
         },
         "x-adapter": "settingsapi"
       },

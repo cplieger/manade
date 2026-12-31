@@ -465,7 +465,7 @@ func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	}
 	file := out.Body.String()
 	paused := strings.Replace(file, `"accepting": true`, `"accepting": false`, 1)
-	longer := paused // it deletes nothing of the history
+	longer := strings.Replace(paused, `"runs_days": 120`, `"runs_days": 121`, 1) // it deletes nothing of the history
 	paused = strings.Replace(paused, `"runs_days": 120`, `"runs_days": 60`, 1)
 	if longer == file || paused == longer {
 		t.Fatalf("the file holds no machine that takes jobs, or no history: %s", file)
@@ -478,6 +478,9 @@ func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	}
 	if w := a.serve(a.by(t, a.newKey(t, "deletes nothing", slices.DeleteFunc(rightNames(), func(r string) bool { return r == signin.RightHistory })...), http.MethodPost, "/settings/import", longer)); w.Code != http.StatusOK {
 		t.Errorf("a file that deletes nothing asks for the right to delete: %d %s", w.Code, w.Body)
+	}
+	if now, err := a.store.Settings(t.Context()); err != nil || now.Settings.History.Runs != 121 {
+		t.Errorf("the history stays %d days after a file with 121, %v", now.Settings.History.Runs, err)
 	}
 	if w := a.serve(a.request(t, http.MethodPost, "/settings/import", paused)); w.Code != http.StatusOK {
 		t.Fatalf("with every right the file was refused: %d %s", w.Code, w.Body)
