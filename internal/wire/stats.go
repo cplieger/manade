@@ -18,10 +18,12 @@ type Counted struct {
 	Days WindowDays `json:"days,omitempty"`
 	// Zone is whose midnight a day begins at, by its IANA name such as Europe/Paris, the
 	// one of the settings where it is left out.
-	Zone       Text `json:"zone,omitempty"`
-	Repository Text `json:"repository,omitempty"`
-	Profile    Text `json:"profile,omitempty"`
-	Host       Text `json:"host,omitempty"`
+	Zone Text `json:"zone,omitempty"`
+	// Account is the person or the organization at GitHub whose repository it is, by name.
+	Account    Texts `json:"account,omitempty"`
+	Repository Texts `json:"repository,omitempty"`
+	Profile    Texts `json:"profile,omitempty"`
+	Host       Texts `json:"host,omitempty"`
 }
 
 // SplitBy is what the jobs of a day are told apart by.
@@ -56,6 +58,7 @@ type DayStats struct {
 
 // JobStatsQuery is a page of the jobs, those that ran longest together first.
 type JobStatsQuery struct {
+	Q httpwire.Search `json:"q,omitempty"`
 	Counted
 	httpwire.Page
 }

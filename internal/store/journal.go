@@ -109,8 +109,8 @@ func write(t tx, e *JournalEntry) error {
 	if err != nil {
 		return err
 	}
-	if err := t.exec(`insert into journal(done_at, actor_kind, actor_id, actor_name, action, subject, outcome, facts) values(?, ?, ?, ?, ?, ?, ?, ?)`,
-		ms(e.At), e.Actor.Kind, e.Actor.ID, e.Actor.Name, e.Action, e.Subject, e.Outcome, facts); err != nil {
+	if err := t.exec(`insert into journal(done_at, actor_kind, actor_id, actor_name, action, subject, outcome, facts, words) values(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ms(e.At), e.Actor.Kind, e.Actor.ID, e.Actor.Name, e.Action, e.Subject, e.Outcome, facts, words(e.Subject, e.Actor.Name)); err != nil {
 		return err
 	}
 	if err := t.QueryRowContext(t.ctx, `select last_insert_rowid()`).Scan(&e.ID); err != nil {

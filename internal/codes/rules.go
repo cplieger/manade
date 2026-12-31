@@ -28,6 +28,7 @@ func rules() map[errcode.Code]httpwire.Spec {
 		"needs_setuid":         "Add the capabilities SETUID and SETGID, or turn off privilege escalation.",
 		"over_room":            "Make the job smaller, or give the machine more room.",
 		"profile_refuses":      "Choose a kind of job that serves this repository.",
+		"row_stale":            "Read this row again: somebody has saved it since.",
 		"profile_unknown":      "Add the kind of job first, or choose another.",
 		"profile_in_use":       "Give the repositories that use this kind of job another one first, and wait until the last jobs have ended.",
 		"protected_path":       "Choose another folder: this one is, holds or lies in one of the machine's own.",

@@ -13,8 +13,15 @@ type RepositoryParams struct {
 
 // RepositoriesQuery is a page of the repositories.
 type RepositoriesQuery struct {
+	Q httpwire.Search `json:"q,omitempty"`
+	// Account is the person or the organization at GitHub whose it is, by name.
+	Account Texts `json:"account,omitempty"`
+	// Served are those whose jobs manade runs, by themselves or by their account, or those
+	// whose it does not.
+	Served *bool `json:"served,omitempty"`
 	httpwire.Page
 	httpwire.AskOffers
+	httpwire.AskCounts
 }
 
 // RepositorySettings are what a person sets of a repository.
@@ -33,11 +40,42 @@ type SaveRepository struct {
 	Value RepositorySettings `json:"value"`
 }
 
+// SaveRepositories are the settings of several repositories, saved together or not at all.
+type SaveRepositories struct {
+	Items RepositoryItems `json:"items"`
+}
+
+// SaveManyQuery asks for what can be done with each row of the answer too.
+type SaveManyQuery struct{ httpwire.AskOffers }
+
+// RepositoryItems are they, each repository once.
+type RepositoryItems []RepositoryItem
+
+// Count bounds how many one save takes.
+func (RepositoryItems) Count() (least, most int) { return 1, 500 }
+
+// RepositoryItem is one of them.
+type RepositoryItem struct {
+	ID GitHubID `json:"id"`
+	// Tag is the one it was read with.
+	Tag   string             `json:"tag"`
+	Value RepositorySettings `json:"value"`
+}
+
+// SavedRepositories are they as they are after the save, in the order they were sent.
+type SavedRepositories struct {
+	Items []RepositoryView `json:"items"`
+}
+
 // RepositoryView is a repository: its settings, and how it is.
 type RepositoryView struct {
 	State RepositoryState `json:"state"`
 	// Name is "owner/name", left out where no key reaches it any more.
 	Name string `json:"name,omitempty"`
+	// Account is the person or the organization at GitHub whose it is, by the first half of
+	// that name, and AccountID its number, both left out with it.
+	Account   string   `json:"account,omitempty"`
+	AccountID GitHubID `json:"account_id,omitempty"`
 	// Tag is for the next save.
 	Tag   string             `json:"tag"`
 	Value RepositorySettings `json:"value"`

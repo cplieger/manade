@@ -29,7 +29,7 @@ func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Query: reflect.TypeFor[wire.DaysQuery](), Response: reflect.TypeFor[wire.DayStats](), Codes: unknown,
 		},
 		{
-			Name: "stats.jobs", Method: http.MethodGet, Path: "/stats/jobs", Access: scoped(access.RightView), Owners: owners, List: true, Changes: []string{store.ListRuns, listToday, listProfiles},
+			Name: "stats.jobs", Method: http.MethodGet, Path: "/stats/jobs", Access: scoped(access.RightView), Owners: owners, List: true, Searches: searchedJobs, Changes: []string{store.ListRuns, listToday, listProfiles},
 			Summary: "Count the finished jobs of each job", Description: "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the highest of a look every second, and processors an average of each run, which says nothing on a short rush. A repository that was renamed is two. The order is that of the moment, so a job can change its place between two pages.",
 			Query: reflect.TypeFor[wire.JobStatsQuery](), Response: reflect.TypeFor[httpwire.List[wire.JobStats]](), Codes: unknown,
 		},
@@ -40,7 +40,7 @@ func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 				return out, err
 			}
 			days := stats.NewDays(w, splits[c.Query.By])
-			err = each(ctx, o, &c.Query.Counted, w, days.Add)
+			err = each(ctx, o, &c.Query.Counted, nil, w, days.Add)
 			if err != nil {
 				return out, err
 			}
@@ -58,7 +58,7 @@ func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 				return none, err
 			}
 			jobs := stats.Jobs{}
-			if err := each(ctx, o, &c.Query.Counted, w, func(r *store.Run) { jobs.Add(r, string(pool.ExitOOM)) }); err != nil {
+			if err := each(ctx, o, &c.Query.Counted, c.Query.Q.Pieces(), w, func(r *store.Run) { jobs.Add(r, string(pool.ExitOOM)) }); err != nil {
 				return none, err
 			}
 			return offered(ctx, c, "stats.jobs", jobs.All(), jobPlace, false, nil, func(j *stats.Job) wire.JobStats {
@@ -72,9 +72,9 @@ func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 // splits is what each SplitBy says of a run, by result where none is asked for.
 var splits = map[wire.SplitBy]func(*store.Run) string{
 	"": result, "result": result,
-	"repository": func(r *store.Run) string { return r.Repository },
-	"profile":    func(r *store.Run) string { return r.Profile },
-	"host":       func(r *store.Run) string { return r.Host },
+	byRepository: func(r *store.Run) string { return r.Repository },
+	byProfile:    func(r *store.Run) string { return r.Profile },
+	byHost:       func(r *store.Run) string { return r.Host },
 }
 
 func result(r *store.Run) string { return string(resultOf(r)) }
@@ -96,8 +96,10 @@ func window(ctx context.Context, o *Options, q *wire.Counted) (*stats.Window, er
 	return stats.NewWindow(time.Now(), zone, days), nil
 }
 
-func each(ctx context.Context, o *Options, q *wire.Counted, w *stats.Window, add func(*store.Run)) error {
-	return o.Store.EachRun(ctx, &store.RunsQuery{Repository: string(q.Repository), Profile: string(q.Profile), Host: string(q.Host), From: w.From()}, add)
+func each(ctx context.Context, o *Options, q *wire.Counted, pieces []string, w *stats.Window, add func(*store.Run)) error {
+	return o.Store.EachRun(ctx, &store.RunsQuery{
+		Accounts: texts(q.Account), Repositories: texts(q.Repository), Profiles: texts(q.Profile), Hosts: texts(q.Host), Pieces: pieces, From: w.From(),
+	}, add)
 }
 
 // jobPlace is j's place in the list: what took the most time comes first.

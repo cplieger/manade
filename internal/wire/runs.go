@@ -13,6 +13,18 @@ type Text string
 // Bytes bounds it.
 func (Text) Bytes() (least, most int) { return 1, 256 }
 
+// Texts are the words of a filter that takes several: a row has one of them.
+type Texts []Text
+
+// Count bounds how many a filter takes.
+func (Texts) Count() (least, most int) { return 1, 100 }
+
+// Rows is a list with the numbers behind its filters.
+type Rows[T any] struct {
+	httpwire.List[T]
+	httpwire.Counted
+}
+
 // Moment is a time as RFC 3339 writes it.
 type Moment = time.Time
 
@@ -20,14 +32,24 @@ type Moment = time.Time
 // nothing.
 type RunsQuery struct {
 	// EndedFrom and EndedTo are the times that a job has ended between.
-	EndedFrom  Moment    `json:"ended_from,omitzero"`
-	EndedTo    Moment    `json:"ended_to,omitzero"`
-	Repository Text      `json:"repository,omitempty"`
-	Profile    Text      `json:"profile,omitempty"`
-	Host       Text      `json:"host,omitempty"`
-	Result     RunResult `json:"result,omitempty"`
+	EndedFrom Moment          `json:"ended_from,omitzero"`
+	EndedTo   Moment          `json:"ended_to,omitzero"`
+	Q         httpwire.Search `json:"q,omitempty"`
+	// Account is the person or the organization at GitHub whose repository it is, by name.
+	Account    Texts      `json:"account,omitempty"`
+	Repository Texts      `json:"repository,omitempty"`
+	Profile    Texts      `json:"profile,omitempty"`
+	Host       Texts      `json:"host,omitempty"`
+	Result     RunResults `json:"result,omitempty"`
 	httpwire.Page
+	httpwire.AskCounts
 }
+
+// RunResults are several, a job having one of them.
+type RunResults []RunResult
+
+// Count bounds how many a filter takes.
+func (RunResults) Count() (least, most int) { return 1, 5 }
 
 // RunResult is GitHub's verdict on a job.
 type RunResult string
@@ -127,10 +149,19 @@ type RunsCleared struct {
 
 // JournalQuery is a page of the journal, newest first.
 type JournalQuery struct {
-	Action  Text `json:"action,omitempty"`
-	Subject Text `json:"subject,omitempty"`
+	Q       httpwire.Search `json:"q,omitempty"`
+	Action  Texts           `json:"action,omitempty"`
+	Subject Texts           `json:"subject,omitempty"`
+	By      DoerKinds       `json:"by,omitempty"`
 	httpwire.Page
+	httpwire.AskCounts
 }
+
+// DoerKinds are several, an act being by one of them.
+type DoerKinds []DoerKind
+
+// Count bounds how many a filter takes.
+func (DoerKinds) Count() (least, most int) { return 1, 10 }
 
 // JournalLine is one act: who did what to what.
 type JournalLine struct {
@@ -160,3 +191,6 @@ type DoerKind string
 func (DoerKind) Values() []string {
 	return []string{"person", "api_key", "host", "pool"}
 }
+
+// Bytes bounds one.
+func (DoerKind) Bytes() (least, most int) { return 1, 16 }

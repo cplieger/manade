@@ -10,6 +10,7 @@ Version\: `1.0`
   - [Accounts](#accounts)
   - [Request bodies](#request-bodies)
   - [Pages](#pages)
+  - [Searching, sorting and counting a list](#searching-sorting-and-counting-a-list)
   - [Tags and If-Match](#tags-and-if-match)
   - [Sending a write again](#sending-a-write-again)
   - [Streams and live lists](#streams-and-live-lists)
@@ -130,6 +131,7 @@ Version\: `1.0`
   - [`GET /api/repositories/{id}` repositories.get](#get-apirepositoriesid-repositoriesget) - Read a repository
   - [`GET /api/repositories` repositories.list](#get-apirepositories-repositorieslist) - List the repositories
   - [`PUT /api/repositories/{id}` repositories.save](#put-apirepositoriesid-repositoriessave) - Save a repository
+  - [`POST /api/repositories/save-many` repositories.save\_many](#post-apirepositoriessave-many-repositoriessave_many) - Save several repositories
   - [`POST /api/repositories/{id}/stop-now` repositories.stop\_now](#post-apirepositoriesidstop-now-repositoriesstop_now) - End the last jobs of a repository
 - [Area `runs`](#area-runs)
   - [`GET /api/runs/{id}/blocked` runs.blocked](#get-apirunsidblocked-runsblocked) - List the names that a job was kept from
@@ -302,11 +304,7 @@ Version\: `1.0`
   - [Shape `List_GitHubAccountView`](#shape-list_githubaccountview)
   - [Shape `List_HostView`](#shape-list_hostview)
   - [Shape `List_JobStats`](#shape-list_jobstats)
-  - [Shape `List_JobView`](#shape-list_jobview)
-  - [Shape `List_JournalLine`](#shape-list_journalline)
   - [Shape `List_ProfileView`](#shape-list_profileview)
-  - [Shape `List_RepositoryView`](#shape-list_repositoryview)
-  - [Shape `List_RunView`](#shape-list_runview)
   - [Shape `ListsWord`](#shape-listsword)
   - [Shape `Log`](#shape-log)
   - [Shape `LogActorView`](#shape-logactorview)
@@ -369,6 +367,7 @@ Version\: `1.0`
   - [Shape `RemoveResult`](#shape-removeresult)
   - [Shape `Replaced`](#shape-replaced)
   - [Shape `Replacer`](#shape-replacer)
+  - [Shape `RepositoryItem`](#shape-repositoryitem)
   - [Shape `RepositoryName`](#shape-repositoryname)
   - [Shape `RepositoryOffers`](#shape-repositoryoffers)
   - [Shape `RepositoryOffers.repositories.stop_now`](#shape-repositoryoffersrepositoriesstop_now)
@@ -382,6 +381,10 @@ Version\: `1.0`
   - [Shape `RightView`](#shape-rightview)
   - [Shape `Room`](#shape-room)
   - [Shape `RoomInput`](#shape-roominput)
+  - [Shape `Rows_JobView`](#shape-rows_jobview)
+  - [Shape `Rows_JournalLine`](#shape-rows_journalline)
+  - [Shape `Rows_RepositoryView`](#shape-rows_repositoryview)
+  - [Shape `Rows_RunView`](#shape-rows_runview)
   - [Shape `Run`](#shape-run)
   - [Shape `RunLeft`](#shape-runleft)
   - [Shape `RunResult`](#shape-runresult)
@@ -393,6 +396,7 @@ Version\: `1.0`
   - [Shape `SaveGitHubAccount`](#shape-savegithubaccount)
   - [Shape `SaveHost`](#shape-savehost)
   - [Shape `SaveProfile`](#shape-saveprofile)
+  - [Shape `SaveRepositories`](#shape-saverepositories)
   - [Shape `SaveRepository`](#shape-saverepository)
   - [Shape `SaveRequest_Connection`](#shape-saverequest_connection)
   - [Shape `SaveResult`](#shape-saveresult)
@@ -403,6 +407,7 @@ Version\: `1.0`
   - [Shape `Save_Pool_NoSecrets`](#shape-save_pool_nosecrets)
   - [Shape `Save_Settings_NoSecrets`](#shape-save_settings_nosecrets)
   - [Shape `Saved`](#shape-saved)
+  - [Shape `SavedRepositories`](#shape-savedrepositories)
   - [Shape `SecondFactorProof`](#shape-secondfactorproof)
   - [Shape `SecretState`](#shape-secretstate)
   - [Shape `SectionState`](#shape-sectionstate)
@@ -529,6 +534,18 @@ A List row's query takes `cursor` (at most 1,416 bytes) and `limit` (1 to 200, 5
 A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's and `counts` as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
 
 [`Seal`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal) and [`Open`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Open) use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl `Seal` was given.
+
+### Searching, sorting and counting a list
+
+Every list that can be searched, sorted or counted takes the same query parameters. Each operation names those that it has.
+
+- **`q`** is what a person types, 1 to 256 bytes. Each word of it has to stand somewhere in the fields that `x-searches` names, as a part of a word too, in any order. Case, accents and apostrophes make no difference\: `pokemon` finds "Pokémon", and `oceans` finds "Ocean's". What stands in double quotes is one piece\: `"no restarts" january`. An operation without `x-searches` says in its description how it finds.
+- **`sort`** is the name of an order. It goes up, and with `-` in front of it down\: `title` is A to Z, `-updated` is the newest first. Without it a list has the first order that the parameter lists. `match` has the best hits of `q` first. A list that has it takes it on its own while there is a `q`, and without one it is the first other order.
+- **A filter** that takes several values has its name repeated\: `state=open&state=merged` finds both. Yes and no are `true` and `false`, and a filter that is left out filters nothing.
+- **From and to** end in `_from` and `_to`, and both include the value they name\: `updated_from=2026-12-28T00:00:00Z`.
+- **`counts=true`** asks for the numbers behind the filters. `counts.state.open` is how many rows there would be with `state=open` in place of the filter `state` that was sent, while everything else stays. Of a filter with more than 100 values the most frequent are counted, and `counts_more` names it. The numbers of one filter need not add up to `total`, since a row can have several values. A client that wants the numbers alone sends `limit=1`.
+
+A cursor belongs to its `q`, `sort` and filters. With others it answers `cursor_invalid`, so a client that changes one of them reads from the first page. `counts` can differ between two pages.
 
 ### Tags and If-Match
 
@@ -677,10 +694,13 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `name`
+
 Parameters of accounts.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
+| `q` | query | no | string | `1` to `256` bytes | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -3883,10 +3903,13 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `name`, `accounts`
+
 Parameters of connections.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
+| `q` | query | no | string | `1` to `256` bytes | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -4756,10 +4779,13 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `name`
+
 Parameters of hosts.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
+| `q` | query | no | string | `1` to `256` bytes | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 | `offers` | query | no | boolean | | |
@@ -4978,23 +5004,28 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `repository`, `job`, `workflow`
+
 Parameters of jobs.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `repository` | query | no | string | `1` to `256` bytes | |
-| `profile` | query | no | string | `1` to `256` bytes | |
-| `host` | query | no | string | `1` to `256` bytes | |
-| `state` | query | no | [`JobState`](#shape-jobstate) | | |
+| `q` | query | no | string | `1` to `256` bytes | |
+| `account` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `repository` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `profile` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `host` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `state` | query | no | array of [`JobState`](#shape-jobstate) | `1` to `3` items; one name=value per element | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 | `offers` | query | no | boolean | | |
+| `counts` | query | no | boolean | | |
 
 Answers of jobs.list
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`List_JobView`](#shape-list_jobview) |
+| 200 OK | JSON [`Rows_JobView`](#shape-rows_jobview) |
 
 Errors of jobs.list
 
@@ -5068,20 +5099,25 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `subject`, `by`
+
 Parameters of journal.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `action` | query | no | string | `1` to `256` bytes | |
-| `subject` | query | no | string | `1` to `256` bytes | |
+| `q` | query | no | string | `1` to `256` bytes | |
+| `action` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `subject` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `by` | query | no | array of [`DoerKind`](#shape-doerkind) | `1` to `10` items; one name=value per element | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
+| `counts` | query | no | boolean | | |
 
 Answers of journal.list
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`List_JournalLine`](#shape-list_journalline) |
+| 200 OK | JSON [`Rows_JournalLine`](#shape-rows_journalline) |
 
 Errors of journal.list
 
@@ -5328,10 +5364,13 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `name`, `image`
+
 Parameters of profiles.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
+| `q` | query | no | string | `1` to `256` bytes | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 | `offers` | query | no | boolean | | |
@@ -5508,19 +5547,25 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `name`
+
 Parameters of repositories.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
+| `q` | query | no | string | `1` to `256` bytes | |
+| `account` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `served` | query | no | boolean | | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 | `offers` | query | no | boolean | | |
+| `counts` | query | no | boolean | | |
 
 Answers of repositories.list
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`List_RepositoryView`](#shape-list_repositoryview) |
+| 200 OK | JSON [`Rows_RepositoryView`](#shape-rows_repositoryview) |
 
 Errors of repositories.list
 
@@ -5584,6 +5629,54 @@ Errors of repositories.save
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/repositories/save-many` repositories.save\_many
+
+Save several repositories
+
+Does what repositories.save does with each of them, all together or not at all, and answers them as they are then, in the order they were sent. Where somebody has saved one of them since it was read, nothing is saved, and the refusal names the tag of each of those with the code row\_stale. Its fields begin with the place of the row, from 0, such as items\[3\].value.default\_profile for the fourth.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`SaveRepositories`](#shape-saverepositories)
+
+Parameters of repositories.save\_many
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `offers` | query | no | boolean | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of repositories.save\_many
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`SavedRepositories`](#shape-savedrepositories) |
+
+Errors of repositories.save\_many
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`row_stale`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -5802,11 +5895,13 @@ Errors of runs.get
 
 List the finished jobs
 
-Answers the jobs that have ended, newest first\: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, ended\_from and ended\_to narrow the list.
+Answers the jobs that have ended, newest first\: where each ran, how it ended, how long it waited and for what.
 
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `repository`, `job`, `workflow`
 
 Parameters of runs.list
 
@@ -5814,18 +5909,21 @@ Parameters of runs.list
 | --- | --- | --- | --- | --- | --- |
 | `ended_from` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
 | `ended_to` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
-| `repository` | query | no | string | `1` to `256` bytes | |
-| `profile` | query | no | string | `1` to `256` bytes | |
-| `host` | query | no | string | `1` to `256` bytes | |
-| `result` | query | no | [`RunResult`](#shape-runresult) | | |
+| `q` | query | no | string | `1` to `256` bytes | |
+| `account` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `repository` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `profile` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `host` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `result` | query | no | array of [`RunResult`](#shape-runresult) | `1` to `5` items; one name=value per element | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
+| `counts` | query | no | boolean | | |
 
 Answers of runs.list
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`List_RunView`](#shape-list_runview) |
+| 200 OK | JSON [`Rows_RunView`](#shape-rows_runview) |
 
 Errors of runs.list
 
@@ -6901,9 +6999,10 @@ Parameters of stats.days
 | --- | --- | --- | --- | --- | --- |
 | `days` | query | no | integer | `1` to `3650` | |
 | `zone` | query | no | string | `1` to `256` bytes | |
-| `repository` | query | no | string | `1` to `256` bytes | |
-| `profile` | query | no | string | `1` to `256` bytes | |
-| `host` | query | no | string | `1` to `256` bytes | |
+| `account` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `repository` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `profile` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `host` | query | no | array of string | `1` to `100` items; one name=value per element | |
 | `by` | query | no | [`SplitBy`](#shape-splitby) | | |
 
 Answers of stats.days
@@ -6938,15 +7037,19 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `repository`, `job`, `workflow`
+
 Parameters of stats.jobs
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
+| `q` | query | no | string | `1` to `256` bytes | |
 | `days` | query | no | integer | `1` to `3650` | |
 | `zone` | query | no | string | `1` to `256` bytes | |
-| `repository` | query | no | string | `1` to `256` bytes | |
-| `profile` | query | no | string | `1` to `256` bytes | |
-| `host` | query | no | string | `1` to `256` bytes | |
+| `account` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `repository` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `profile` | query | no | array of string | `1` to `100` items; one name=value per element | |
+| `host` | query | no | array of string | `1` to `100` items; one name=value per element | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -7171,6 +7274,7 @@ Every error code
 | `repository_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it. |
 | `repository_public` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Make the repository private at GitHub first\: anybody can start a job in a public one. |
 | `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |
+| `row_stale` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Read this row again\: somebody has saved it since. |
 | `run_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the finished jobs, and name one of them. What a failed one left goes earlier than its line. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `secret_in_the_open` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Leave this entry out\: its name is that of a secret, and it would stand in every backup as plain text. |
@@ -8936,34 +9040,6 @@ Members of List\_JobStats
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
-### Shape `List_JobView`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of List\_JobView
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `items` | array of [`JobView`](#shape-jobview) or null | yes | |
-| `next_cursor` | string | no | |
-| `offset` | integer | yes | `0` to `999999999999999` |
-| `prev_cursor` | string | no | |
-| `total` | integer | yes | `0` to `999999999999999` |
-
-### Shape `List_JournalLine`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of List\_JournalLine
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `items` | array of [`JournalLine`](#shape-journalline) or null | yes | |
-| `next_cursor` | string | no | |
-| `offset` | integer | yes | `0` to `999999999999999` |
-| `prev_cursor` | string | no | |
-| `total` | integer | yes | `0` to `999999999999999` |
-
 ### Shape `List_ProfileView`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8973,34 +9049,6 @@ Members of List\_ProfileView
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`ProfileView`](#shape-profileview) or null | yes | |
-| `next_cursor` | string | no | |
-| `offset` | integer | yes | `0` to `999999999999999` |
-| `prev_cursor` | string | no | |
-| `total` | integer | yes | `0` to `999999999999999` |
-
-### Shape `List_RepositoryView`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of List\_RepositoryView
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `items` | array of [`RepositoryView`](#shape-repositoryview) or null | yes | |
-| `next_cursor` | string | no | |
-| `offset` | integer | yes | `0` to `999999999999999` |
-| `prev_cursor` | string | no | |
-| `total` | integer | yes | `0` to `999999999999999` |
-
-### Shape `List_RunView`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of List\_RunView
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `items` | array of [`RunView`](#shape-runview) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -9692,6 +9740,18 @@ Members of Replaced
 
 Type\: one of `"update"`, `"restore"`, `"back"`, `"reset"`
 
+### Shape `RepositoryItem`
+
+A member not listed here is refused.
+
+Members of RepositoryItem
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `tag` | string | yes | |
+| `value` | [`RepositorySettingsInput`](#shape-repositorysettingsinput) | yes | |
+
 ### Shape `RepositoryName`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9765,6 +9825,8 @@ Members of RepositoryView
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `account` | string | no | |
+| `account_id` | integer | no | `1` to `9007199254740991` |
 | `archived` | boolean | yes | |
 | `by_account` | boolean | yes | |
 | `id` | integer | yes | `1` to `9007199254740991` |
@@ -9852,6 +9914,70 @@ Members of RoomInput
 | `max_runners` | integer | yes | `0` to `2147483647` |
 | `memory_bytes` | integer | yes | `0` to `9007199254740991` |
 | `milli_cpus` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `Rows_JobView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Rows\_JobView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `counts` | map of string to map of string to integer or null | no | |
+| `counts_more` | array of string | no | |
+| `items` | array of [`JobView`](#shape-jobview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `Rows_JournalLine`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Rows\_JournalLine
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `counts` | map of string to map of string to integer or null | no | |
+| `counts_more` | array of string | no | |
+| `items` | array of [`JournalLine`](#shape-journalline) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `Rows_RepositoryView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Rows\_RepositoryView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `counts` | map of string to map of string to integer or null | no | |
+| `counts_more` | array of string | no | |
+| `items` | array of [`RepositoryView`](#shape-repositoryview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `Rows_RunView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Rows\_RunView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `counts` | map of string to map of string to integer or null | no | |
+| `counts_more` | array of string | no | |
+| `items` | array of [`RunView`](#shape-runview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
 
 ### Shape `Run`
 
@@ -9989,6 +10115,16 @@ Members of SaveProfile
 | --- | --- | --- | --- |
 | `value` | [`ProfileInput`](#shape-profileinput) | yes | |
 
+### Shape `SaveRepositories`
+
+A member not listed here is refused.
+
+Members of SaveRepositories
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`RepositoryItem`](#shape-repositoryitem) | yes | `1` to `500` items |
+
 ### Shape `SaveRepository`
 
 A member not listed here is refused.
@@ -10107,6 +10243,16 @@ Members of Saved
 | --- | --- | --- | --- |
 | `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `by` | string | yes | |
+
+### Shape `SavedRepositories`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SavedRepositories
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`RepositoryView`](#shape-repositoryview) or null | yes | |
 
 ### Shape `SecondFactorProof`
 

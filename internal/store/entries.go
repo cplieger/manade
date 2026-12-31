@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -41,10 +42,7 @@ type EntryEdit struct {
 func (s *Store) EditEntry(ctx context.Context, e *EntryEdit, do func(*config.Settings) error) error {
 	return s.save(ctx, func(t tx) error {
 		if e.Tag != "" {
-			now, found, err := sqlitestore.One(t.ctx, t, func(rows *sql.Rows) (r tagRow, err error) {
-				err = rows.Scan(&r.tag, &r.was, &r.mark)
-				return r, err
-			}, `select tag, was, mark from entries where path = ?`, e.Entry)
+			now, found, err := tagAt(t, e.Entry)
 			switch {
 			case err != nil:
 				return err
@@ -57,11 +55,73 @@ func (s *Store) EditEntry(ctx context.Context, e *EntryEdit, do func(*config.Set
 				return library.ErrStale
 			}
 		}
-		if err := s.edit(t, &e.By, string(e.Entry), e.Whole, do); err != nil {
+		var whole []string
+		if e.Whole {
+			whole = []string{string(e.Entry)}
+		}
+		if err := s.edit(t, &e.By, string(e.Entry), whole, do); err != nil {
 			return err
 		}
-		// A save that changes nothing gives a new tag too.
-		return t.exec(`update entries set tag = ?, was = ?, mark = ? where path = ?`, rand.Text(), e.Tag, e.Attempt, e.Entry)
+		return newTag(t, e.Entry, e.Tag, e.Attempt)
+	})
+}
+
+func tagAt(t tx, at Entry) (tagRow, bool, error) {
+	return sqlitestore.One(t.ctx, t, func(rows *sql.Rows) (r tagRow, err error) {
+		err = rows.Scan(&r.tag, &r.was, &r.mark)
+		return r, err
+	}, `select tag, was, mark from entries where path = ?`, at)
+}
+
+// newTag gives the entry at a tag of its own after a save, one that changed nothing too.
+func newTag(t tx, at Entry, was, mark string) error {
+	return t.exec(`update entries set tag = ?, was = ?, mark = ? where path = ?`, rand.Text(), was, mark, at)
+}
+
+// EntryTag is an entry, and the tag it was read with.
+type EntryTag struct {
+	Entry Entry
+	Tag   string
+}
+
+// EntriesError names the rows of an EditEntries that it could not save, from 0: those that
+// somebody has changed since, and those that are gone.
+type EntriesError struct{ Stale, Gone []int }
+
+func (e *EntriesError) Error() string {
+	return fmt.Sprintf("store: %d entries were changed since and %d are gone", len(e.Stale), len(e.Gone))
+}
+
+// EditEntries is EditEntry for several of one section, which do changes together: all of
+// them are saved, or none. The rules judge what they are together.
+func (s *Store) EditEntries(ctx context.Context, by *Actor, rows []EntryTag, do func(*config.Settings) error) error {
+	return s.save(ctx, func(t tx) error {
+		var bad EntriesError
+		whole := make([]string, len(rows))
+		for i, r := range rows {
+			now, found, err := tagAt(t, r.Entry)
+			switch {
+			case err != nil:
+				return err
+			case !found:
+				bad.Gone = append(bad.Gone, i)
+			case now.tag != r.Tag:
+				bad.Stale = append(bad.Stale, i)
+			}
+			whole[i] = string(r.Entry)
+		}
+		if len(bad.Stale)+len(bad.Gone) > 0 {
+			return &bad
+		}
+		if err := s.edit(t, by, "", whole, do); err != nil {
+			return err
+		}
+		for _, r := range rows {
+			if err := newTag(t, r.Entry, r.Tag, ""); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

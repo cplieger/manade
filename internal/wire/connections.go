@@ -50,6 +50,7 @@ type ConnectionParams struct {
 
 // ConnectionsQuery is a page of the keys for GitHub.
 type ConnectionsQuery struct {
+	Q httpwire.Search `json:"q,omitempty"`
 	httpwire.Page
 }
 

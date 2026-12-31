@@ -68,6 +68,14 @@ func TestTheFinishedJobs(t *testing.T) {
 	if three.Offset != 5 || three.Total != 6 {
 		t.Errorf("the last page is at %d of %d, want 5 of 6", three.Offset, three.Total)
 	}
+	for query, found := range map[string][]wire.RunID{"&q=WEB": {6}, "&q=test+app": {5, 4}, "&repository=alice/web&repository=alice/app": {6, 5}, "&account=acme": nil, "&account=alice&result=succeeded": {6}} {
+		if got := ids(read(query)); !slices.Equal(got, found) {
+			t.Errorf("%s: %v, want %v", query, got, found)
+		}
+	}
+	if s := a.serve(a.request(t, http.MethodGet, "/runs?limit=1&counts=true&result=succeeded", "")).Body.String(); !strings.Contains(s, `"result":{"failed":5,"succeeded":1}`) || !strings.Contains(s, `"repository":{"alice/web":1}`) {
+		t.Errorf("the numbers behind the filters: %s", s)
+	}
 	if got := ids(read("&repository=alice/web&result=succeeded")); !slices.Equal(got, []wire.RunID{6}) {
 		t.Errorf("of alice/web %v, want 6", got)
 	}
@@ -82,8 +90,8 @@ func TestTheFinishedJobs(t *testing.T) {
 	if err := a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error { return h.DeleteRun(7) }); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(read("&ended_from=2026-12-29T03:01:00Z&ended_to=2026-12-29T03:02:00Z")); !slices.Equal(got, []wire.RunID{2}) {
-		t.Errorf("in one minute %v, want 2", got)
+	if got := ids(read("&ended_from=2026-12-29T03:01:00Z&ended_to=2026-12-29T03:02:00Z")); !slices.Equal(got, []wire.RunID{3, 2}) {
+		t.Errorf("in one minute %v, want 3 and 2: both ends count", got)
 	}
 
 	if _, err := a.store.ClearRuns(t.Context(), &store.Actor{}, ended.Add(90*time.Second)); err != nil { // number 1 and 2

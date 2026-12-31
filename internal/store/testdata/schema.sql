@@ -85,7 +85,8 @@ CREATE TABLE journal(
 	action text not null,
 	subject text not null,
 	outcome text not null,
-	facts text not null check(json_valid(facts))
+	facts text not null check(json_valid(facts)),
+	words text not null -- what a search looks through: the subject and the actor, folded
 ) strict;
 CREATE TABLE probes(
 	id integer primary key autoincrement,
@@ -156,7 +157,8 @@ CREATE TABLE runs(
 	cpu_ms integer,
 	ran_ms integer,
 	peak_memory_bytes integer,
-	image text not null -- the digest of what its runner was made from
+	image text not null, -- the digest of what its runner was made from
+	words text not null -- what a search looks through: the repository, the job and the workflow, folded
 ) strict;
 CREATE TABLE scale_sets(
 	scope text not null,

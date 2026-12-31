@@ -25,7 +25,7 @@ func atGitHub(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	const one = "/accounts/{id}"
 	rows := []httpwire.Endpoint{
 		{
-			Name: "accounts.list", Method: http.MethodGet, Path: "/accounts", Access: scoped(access.RightView), List: true, Changes: []string{listAccounts},
+			Name: "accounts.list", Method: http.MethodGet, Path: "/accounts", Access: scoped(access.RightView), List: true, Searches: []string{fieldName}, Changes: []string{listAccounts},
 			Summary: "List the accounts at GitHub", Description: "Answers each person and organization by name whose repositories a key for GitHub reaches, and whether manade serves all of them or the chosen ones.",
 			Query: reflect.TypeFor[wire.GitHubAccountsQuery](), Response: reflect.TypeFor[httpwire.List[wire.GitHubAccountView]](),
 		},
@@ -49,6 +49,7 @@ func atGitHub(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err != nil {
 				return httpwire.List[wire.GitHubAccountView]{}, err
 			}
+			all = slices.DeleteFunc(all, func(a wire.GitHubAccountView) bool { return !c.Query.Q.Finds(a.Name) })
 			return page(c, "accounts.list", all, func(v *wire.GitHubAccountView) string { return fmt.Sprintf("%s %020d", v.Name, v.ID) })
 		}),
 		httpwire.Bind("accounts.get", func(ctx context.Context, c accountCall) (wire.GitHubAccountView, error) {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="50498c8663179c7d">
+<meta name="document-digest" content="4195149f11113c65">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -75,6 +75,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#conceptAccounts">Accounts</a></li>
 <li><a href="#conceptBodies">Request bodies</a></li>
 <li><a href="#conceptPaging">Pages</a></li>
+<li><a href="#conceptSearching">Searching, sorting and counting a list</a></li>
 <li><a href="#conceptIfMatch">Tags and If-Match</a></li>
 <li><a href="#conceptResend">Sending a write again</a></li>
 <li><a href="#conceptStreams">Streams and live lists</a></li>
@@ -231,6 +232,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opRepositoriesGet"><code>GET /api/repositories/{id}</code> repositories.get</a> - Read a repository</li>
 <li><a href="#opRepositoriesList"><code>GET /api/repositories</code> repositories.list</a> - List the repositories</li>
 <li><a href="#opRepositoriesSave"><code>PUT /api/repositories/{id}</code> repositories.save</a> - Save a repository</li>
+<li><a href="#opRepositoriesSaveMany"><code>POST /api/repositories/save-many</code> repositories.save_many</a> - Save several repositories</li>
 <li><a href="#opRepositoriesStopNow"><code>POST /api/repositories/{id}/stop-now</code> repositories.stop_now</a> - End the last jobs of a repository</li>
 </ul>
 </li>
@@ -418,11 +420,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeListGitHubAccountView">Shape <code>List_GitHubAccountView</code></a></li>
 <li><a href="#shapeListHostView">Shape <code>List_HostView</code></a></li>
 <li><a href="#shapeListJobStats">Shape <code>List_JobStats</code></a></li>
-<li><a href="#shapeListJobView">Shape <code>List_JobView</code></a></li>
-<li><a href="#shapeListJournalLine">Shape <code>List_JournalLine</code></a></li>
 <li><a href="#shapeListProfileView">Shape <code>List_ProfileView</code></a></li>
-<li><a href="#shapeListRepositoryView">Shape <code>List_RepositoryView</code></a></li>
-<li><a href="#shapeListRunView">Shape <code>List_RunView</code></a></li>
 <li><a href="#shapeListsWord">Shape <code>ListsWord</code></a></li>
 <li><a href="#shapeLog">Shape <code>Log</code></a></li>
 <li><a href="#shapeLogActorView">Shape <code>LogActorView</code></a></li>
@@ -485,6 +483,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRemoveResult">Shape <code>RemoveResult</code></a></li>
 <li><a href="#shapeReplaced">Shape <code>Replaced</code></a></li>
 <li><a href="#shapeReplacer">Shape <code>Replacer</code></a></li>
+<li><a href="#shapeRepositoryItem">Shape <code>RepositoryItem</code></a></li>
 <li><a href="#shapeRepositoryName">Shape <code>RepositoryName</code></a></li>
 <li><a href="#shapeRepositoryOffers">Shape <code>RepositoryOffers</code></a></li>
 <li><a href="#shapeRepositoryOffersRepositoriesStopNow">Shape <code>RepositoryOffers.repositories.stop_now</code></a></li>
@@ -498,6 +497,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRightView">Shape <code>RightView</code></a></li>
 <li><a href="#shapeRoom">Shape <code>Room</code></a></li>
 <li><a href="#shapeRoomInput">Shape <code>RoomInput</code></a></li>
+<li><a href="#shapeRowsJobView">Shape <code>Rows_JobView</code></a></li>
+<li><a href="#shapeRowsJournalLine">Shape <code>Rows_JournalLine</code></a></li>
+<li><a href="#shapeRowsRepositoryView">Shape <code>Rows_RepositoryView</code></a></li>
+<li><a href="#shapeRowsRunView">Shape <code>Rows_RunView</code></a></li>
 <li><a href="#shapeRun">Shape <code>Run</code></a></li>
 <li><a href="#shapeRunLeft">Shape <code>RunLeft</code></a></li>
 <li><a href="#shapeRunResult">Shape <code>RunResult</code></a></li>
@@ -509,6 +512,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSaveGitHubAccount">Shape <code>SaveGitHubAccount</code></a></li>
 <li><a href="#shapeSaveHost">Shape <code>SaveHost</code></a></li>
 <li><a href="#shapeSaveProfile">Shape <code>SaveProfile</code></a></li>
+<li><a href="#shapeSaveRepositories">Shape <code>SaveRepositories</code></a></li>
 <li><a href="#shapeSaveRepository">Shape <code>SaveRepository</code></a></li>
 <li><a href="#shapeSaveRequestConnection">Shape <code>SaveRequest_Connection</code></a></li>
 <li><a href="#shapeSaveResult">Shape <code>SaveResult</code></a></li>
@@ -519,6 +523,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSavePoolNoSecrets">Shape <code>Save_Pool_NoSecrets</code></a></li>
 <li><a href="#shapeSaveSettingsNoSecrets">Shape <code>Save_Settings_NoSecrets</code></a></li>
 <li><a href="#shapeSaved">Shape <code>Saved</code></a></li>
+<li><a href="#shapeSavedRepositories">Shape <code>SavedRepositories</code></a></li>
 <li><a href="#shapeSecondFactorProof">Shape <code>SecondFactorProof</code></a></li>
 <li><a href="#shapeSecretState">Shape <code>SecretState</code></a></li>
 <li><a href="#shapeSectionState">Shape <code>SectionState</code></a></li>
@@ -624,6 +629,16 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p><code>offset</code> is the count of items before the page&#39;s first and <code>total</code> the count matching the query at this read, at most 999,999,999,999,999. <code>prev_cursor</code> is absent exactly when <code>offset</code> is 0, and <code>next_cursor</code> exactly when the page ends at <code>total</code>. A <code>prev_cursor</code> answers the <code>limit</code> items before the page in list order, or the first page when fewer precede it. The server refuses, as <code>internal_error</code>, a page that breaks these rules, a page holding more items than the request&#39;s <code>limit</code>, and a page with no items that names a <code>next_cursor</code>, which a client following cursors would read forever.</p>
 <p>A cursor is a <a href="https://github.com/cplieger/go/tree/dev/core/sealed">go/sealed</a> value that expires in 24 hours: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most <code>sealed.ExpiringLen(1 &#43; 1,024)</code>, 1,416 bytes. Its purpose binds it to the row&#39;s name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row&#39;s path wildcards as routed, the query parameters other than the page&#39;s and <code>counts</code> as <code>url.ParseQuery</code> gives them, before they convert to the row&#39;s fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not <code>Public</code> the owner <code>WithCursorOwner</code> names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers <code>cursor_invalid</code>, and the client drops the cursor and reads the list again from its first page: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key (<a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer"><code>WithSealer</code></a>). A sealer that holds no key, such as the <code>Sealer</code> of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks <code>sealing_key_unavailable</code> (503) before its handler runs and before the cursor&#39;s length is checked. When the key is lost after that check, <a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor"><code>OpenCursor</code></a> answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is <code>no_effect</code> and <code>pre_lookup</code>, and every <code>List</code> row&#39;s union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes <code>SealNext</code> and <code>SealPrev</code> return an error. A handler that returns it answers <code>internal_error</code> unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a <code>cursor_invalid</code> or <code>sealing_key_unavailable</code> that <code>OpenCursor</code> did not issue, answers <code>internal_error</code>.</p>
 <p><a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal"><code>Seal</code></a> and <a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#Open"><code>Open</code></a> use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl <code>Seal</code> was given.</p>
+<h3 id="conceptSearching">Searching, sorting and counting a list</h3>
+<p>Every list that can be searched, sorted or counted takes the same query parameters. Each operation names those that it has.</p>
+<ul>
+<li><strong><code>q</code></strong> is what a person types, 1 to 256 bytes. Each word of it has to stand somewhere in the fields that <code>x-searches</code> names, as a part of a word too, in any order. Case, accents and apostrophes make no difference: <code>pokemon</code> finds &#34;Pokémon&#34;, and <code>oceans</code> finds &#34;Ocean&#39;s&#34;. What stands in double quotes is one piece: <code>&#34;no restarts&#34; january</code>. An operation without <code>x-searches</code> says in its description how it finds.</li>
+<li><strong><code>sort</code></strong> is the name of an order. It goes up, and with <code>-</code> in front of it down: <code>title</code> is A to Z, <code>-updated</code> is the newest first. Without it a list has the first order that the parameter lists. <code>match</code> has the best hits of <code>q</code> first. A list that has it takes it on its own while there is a <code>q</code>, and without one it is the first other order.</li>
+<li><strong>A filter</strong> that takes several values has its name repeated: <code>state=open&amp;state=merged</code> finds both. Yes and no are <code>true</code> and <code>false</code>, and a filter that is left out filters nothing.</li>
+<li><strong>From and to</strong> end in <code>_from</code> and <code>_to</code>, and both include the value they name: <code>updated_from=2026-12-28T00:00:00Z</code>.</li>
+<li><strong><code>counts=true</code></strong> asks for the numbers behind the filters. <code>counts.state.open</code> is how many rows there would be with <code>state=open</code> in place of the filter <code>state</code> that was sent, while everything else stays. Of a filter with more than 100 values the most frequent are counted, and <code>counts_more</code> names it. The numbers of one filter need not add up to <code>total</code>, since a row can have several values. A client that wants the numbers alone sends <code>limit=1</code>.</li>
+</ul>
+<p>A cursor belongs to its <code>q</code>, <code>sort</code> and filters. With others it answers <code>cursor_invalid</code>, so a client that changes one of them reads from the first page. <code>counts</code> can differ between two pages.</p>
 <h3 id="conceptIfMatch">Tags and If-Match</h3>
 <p>An <code>IfMatch</code> row takes one <code>If-Match</code> header holding one quoted tag: missing is <code>if_match_required</code> (428), malformed <code>if_match_invalid</code>, another tag <code>stale_version</code> (412).</p>
 <p>Every write that lands gives a new tag, also a write that changes nothing, and no two states ever have one tag: not after a value was changed back, not when a new thing takes the name of a removed one, and not after an older file is restored. Tags drawn at random do that by themselves. A counter in the file gives its numbers out a second time after a restore, so its tags carry a random part that each start of the app draws anew for the tags it gives. A restart leaves the tags that are there as they are.</p>
@@ -738,6 +753,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Search</dt>
+<dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>name</code></dd>
 </dl>
 <table>
 <caption>Parameters of accounts.list</caption>
@@ -745,6 +762,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 </tbody>
@@ -4550,6 +4568,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Search</dt>
+<dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>name</code>, <code>accounts</code></dd>
 </dl>
 <table>
 <caption>Parameters of connections.list</caption>
@@ -4557,6 +4577,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 </tbody>
@@ -5580,6 +5601,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Search</dt>
+<dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>name</code></dd>
 </dl>
 <table>
 <caption>Parameters of hosts.list</caption>
@@ -5587,6 +5610,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 <tr><td><code>offers</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
@@ -5842,6 +5866,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Search</dt>
+<dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>repository</code>, <code>job</code>, <code>workflow</code></dd>
 </dl>
 <table>
 <caption>Parameters of jobs.list</caption>
@@ -5849,13 +5875,16 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>profile</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>host</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>state</code></td><td>query</td><td>no</td><td><a href="#shapeJobState"><code>JobState</code></a></td><td></td><td></td></tr>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>account</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>profile</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>host</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>state</code></td><td>query</td><td>no</td><td>array of <a href="#shapeJobState"><code>JobState</code></a></td><td><code>1</code> to <code>3</code> items; one name=value per element</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 <tr><td><code>offers</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>counts</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 </tbody>
 </table>
 <table>
@@ -5864,7 +5893,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
 <tbody>
-<tr><td>200 OK</td><td>JSON <a href="#shapeListJobView"><code>List_JobView</code></a></td></tr>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRowsJobView"><code>Rows_JobView</code></a></td></tr>
 </tbody>
 </table>
 <table>
@@ -5948,6 +5977,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Search</dt>
+<dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>subject</code>, <code>by</code></dd>
 </dl>
 <table>
 <caption>Parameters of journal.list</caption>
@@ -5955,10 +5986,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>action</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>subject</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>action</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>subject</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>by</code></td><td>query</td><td>no</td><td>array of <a href="#shapeDoerKind"><code>DoerKind</code></a></td><td><code>1</code> to <code>10</code> items; one name=value per element</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+<tr><td><code>counts</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 </tbody>
 </table>
 <table>
@@ -5967,7 +6001,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
 <tbody>
-<tr><td>200 OK</td><td>JSON <a href="#shapeListJournalLine"><code>List_JournalLine</code></a></td></tr>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRowsJournalLine"><code>Rows_JournalLine</code></a></td></tr>
 </tbody>
 </table>
 <table>
@@ -6259,6 +6293,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Search</dt>
+<dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>name</code>, <code>image</code></dd>
 </dl>
 <table>
 <caption>Parameters of profiles.list</caption>
@@ -6266,6 +6302,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 <tr><td><code>offers</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
@@ -6471,6 +6508,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Search</dt>
+<dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>name</code></dd>
 </dl>
 <table>
 <caption>Parameters of repositories.list</caption>
@@ -6478,9 +6517,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>account</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>served</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 <tr><td><code>offers</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>counts</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 </tbody>
 </table>
 <table>
@@ -6489,7 +6532,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
 <tbody>
-<tr><td>200 OK</td><td>JSON <a href="#shapeListRepositoryView"><code>List_RepositoryView</code></a></td></tr>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRowsRepositoryView"><code>Rows_RepositoryView</code></a></td></tr>
 </tbody>
 </table>
 <table>
@@ -6564,6 +6607,62 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opRepositoriesSaveMany"><code>POST /api/repositories/save-many</code> repositories.save_many</h3>
+<p>Save several repositories</p>
+<p>Does what repositories.save does with each of them, all together or not at all, and answers them as they are then, in the order they were sent. Where somebody has saved one of them since it was read, nothing is saved, and the refusal names the tag of each of those with the code row_stale. Its fields begin with the place of the row, from 0, such as items[3].value.default_profile for the fourth.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSaveRepositories"><code>SaveRepositories</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of repositories.save_many</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>offers</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of repositories.save_many</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeSavedRepositories"><code>SavedRepositories</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of repositories.save_many</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>row_stale</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -6821,12 +6920,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opRunsList"><code>GET /api/runs</code> runs.list</h3>
 <p>List the finished jobs</p>
-<p>Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, ended_from and ended_to narrow the list.</p>
+<p>Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Search</dt>
+<dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>repository</code>, <code>job</code>, <code>workflow</code></dd>
 </dl>
 <table>
 <caption>Parameters of runs.list</caption>
@@ -6836,12 +6937,15 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>ended_from</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
 <tr><td><code>ended_to</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
-<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>profile</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>host</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>result</code></td><td>query</td><td>no</td><td><a href="#shapeRunResult"><code>RunResult</code></a></td><td></td><td></td></tr>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>account</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>profile</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>host</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>result</code></td><td>query</td><td>no</td><td>array of <a href="#shapeRunResult"><code>RunResult</code></a></td><td><code>1</code> to <code>5</code> items; one name=value per element</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+<tr><td><code>counts</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 </tbody>
 </table>
 <table>
@@ -6850,7 +6954,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
 <tbody>
-<tr><td>200 OK</td><td>JSON <a href="#shapeListRunView"><code>List_RunView</code></a></td></tr>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRowsRunView"><code>Rows_RunView</code></a></td></tr>
 </tbody>
 </table>
 <table>
@@ -8091,9 +8195,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>3650</code></td><td></td></tr>
 <tr><td><code>zone</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>profile</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>host</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>account</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>profile</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>host</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
 <tr><td><code>by</code></td><td>query</td><td>no</td><td><a href="#shapeSplitBy"><code>SplitBy</code></a></td><td></td><td></td></tr>
 </tbody>
 </table>
@@ -8133,6 +8238,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Search</dt>
+<dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>repository</code>, <code>job</code>, <code>workflow</code></dd>
 </dl>
 <table>
 <caption>Parameters of stats.jobs</caption>
@@ -8140,11 +8247,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
 <tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>3650</code></td><td></td></tr>
 <tr><td><code>zone</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>profile</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
-<tr><td><code>host</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>account</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>profile</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>host</code></td><td>query</td><td>no</td><td>array of string</td><td><code>1</code> to <code>100</code> items; one name=value per element</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 </tbody>
@@ -8389,6 +8498,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>repository_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it.</td></tr>
 <tr><td><code>repository_public</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Make the repository private at GitHub first: anybody can start a job in a public one.</td></tr>
 <tr><td><code>right_missing</code></td><td>403</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an administrator for the right that the message names.</td></tr>
+<tr><td><code>row_stale</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read this row again: somebody has saved it since.</td></tr>
 <tr><td><code>run_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the finished jobs, and name one of them. What a failed one left goes earlier than its line.</td></tr>
 <tr><td><code>sealing_key_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s sealing key to load, then retry.</td></tr>
 <tr><td><code>secret_in_the_open</code></td><td>422</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Leave this entry out: its name is that of a secret, and it would stand in every backup as plain text.</td></tr>
@@ -10241,36 +10351,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
-<h3 id="shapeListJobView">Shape <code>List_JobView</code></h3>
-<p>An answer may carry members not listed here; a client ignores them.</p>
-<table>
-<caption>Members of List_JobView</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>items</code></td><td>array of <a href="#shapeJobView"><code>JobView</code></a> or null</td><td>yes</td><td></td></tr>
-<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-</tbody>
-</table>
-<h3 id="shapeListJournalLine">Shape <code>List_JournalLine</code></h3>
-<p>An answer may carry members not listed here; a client ignores them.</p>
-<table>
-<caption>Members of List_JournalLine</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>items</code></td><td>array of <a href="#shapeJournalLine"><code>JournalLine</code></a> or null</td><td>yes</td><td></td></tr>
-<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-</tbody>
-</table>
 <h3 id="shapeListProfileView">Shape <code>List_ProfileView</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -10280,36 +10360,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>items</code></td><td>array of <a href="#shapeProfileView"><code>ProfileView</code></a> or null</td><td>yes</td><td></td></tr>
-<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-</tbody>
-</table>
-<h3 id="shapeListRepositoryView">Shape <code>List_RepositoryView</code></h3>
-<p>An answer may carry members not listed here; a client ignores them.</p>
-<table>
-<caption>Members of List_RepositoryView</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>items</code></td><td>array of <a href="#shapeRepositoryView"><code>RepositoryView</code></a> or null</td><td>yes</td><td></td></tr>
-<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-</tbody>
-</table>
-<h3 id="shapeListRunView">Shape <code>List_RunView</code></h3>
-<p>An answer may carry members not listed here; a client ignores them.</p>
-<table>
-<caption>Members of List_RunView</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>items</code></td><td>array of <a href="#shapeRunView"><code>RunView</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 <tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
@@ -11034,6 +11084,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeReplacer">Shape <code>Replacer</code></h3>
 <p>Type: one of <code>&#34;update&#34;</code>, <code>&#34;restore&#34;</code>, <code>&#34;back&#34;</code>, <code>&#34;reset&#34;</code></p>
+<h3 id="shapeRepositoryItem">Shape <code>RepositoryItem</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of RepositoryItem</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>value</code></td><td><a href="#shapeRepositorySettingsInput"><code>RepositorySettingsInput</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeRepositoryName">Shape <code>RepositoryName</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -11110,6 +11173,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>account</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>account_id</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>archived</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>by_account</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
@@ -11203,6 +11268,74 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>max_runners</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>2147483647</code></td></tr>
 <tr><td><code>memory_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>milli_cpus</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeRowsJobView">Shape <code>Rows_JobView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Rows_JobView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>counts</code></td><td>map of string to map of string to integer or null</td><td>no</td><td></td></tr>
+<tr><td><code>counts_more</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>items</code></td><td>array of <a href="#shapeJobView"><code>JobView</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeRowsJournalLine">Shape <code>Rows_JournalLine</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Rows_JournalLine</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>counts</code></td><td>map of string to map of string to integer or null</td><td>no</td><td></td></tr>
+<tr><td><code>counts_more</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>items</code></td><td>array of <a href="#shapeJournalLine"><code>JournalLine</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeRowsRepositoryView">Shape <code>Rows_RepositoryView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Rows_RepositoryView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>counts</code></td><td>map of string to map of string to integer or null</td><td>no</td><td></td></tr>
+<tr><td><code>counts_more</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>items</code></td><td>array of <a href="#shapeRepositoryView"><code>RepositoryView</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeRowsRunView">Shape <code>Rows_RunView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Rows_RunView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>counts</code></td><td>map of string to map of string to integer or null</td><td>no</td><td></td></tr>
+<tr><td><code>counts_more</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>items</code></td><td>array of <a href="#shapeRunView"><code>RunView</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeRun">Shape <code>Run</code></h3>
@@ -11346,6 +11479,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>value</code></td><td><a href="#shapeProfileInput"><code>ProfileInput</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeSaveRepositories">Shape <code>SaveRepositories</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of SaveRepositories</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeRepositoryItem"><code>RepositoryItem</code></a></td><td>yes</td><td><code>1</code> to <code>500</code> items</td></tr>
+</tbody>
+</table>
 <h3 id="shapeSaveRepository">Shape <code>SaveRepository</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -11473,6 +11617,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>by</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeSavedRepositories">Shape <code>SavedRepositories</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SavedRepositories</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeRepositoryView"><code>RepositoryView</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSecondFactorProof">Shape <code>SecondFactorProof</code></h3>

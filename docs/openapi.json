@@ -4229,156 +4229,12 @@
         ],
         "type": "object"
       },
-      "List_JobView": {
-        "additionalProperties": true,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/JobView"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "next_cursor": {
-            "type": "string"
-          },
-          "offset": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "prev_cursor": {
-            "type": "string"
-          },
-          "total": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "offset",
-          "total"
-        ],
-        "type": "object"
-      },
-      "List_JournalLine": {
-        "additionalProperties": true,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/JournalLine"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "next_cursor": {
-            "type": "string"
-          },
-          "offset": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "prev_cursor": {
-            "type": "string"
-          },
-          "total": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "offset",
-          "total"
-        ],
-        "type": "object"
-      },
       "List_ProfileView": {
         "additionalProperties": true,
         "properties": {
           "items": {
             "items": {
               "$ref": "#/components/schemas/ProfileView"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "next_cursor": {
-            "type": "string"
-          },
-          "offset": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "prev_cursor": {
-            "type": "string"
-          },
-          "total": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "offset",
-          "total"
-        ],
-        "type": "object"
-      },
-      "List_RepositoryView": {
-        "additionalProperties": true,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/RepositoryView"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "next_cursor": {
-            "type": "string"
-          },
-          "offset": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "prev_cursor": {
-            "type": "string"
-          },
-          "total": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "offset",
-          "total"
-        ],
-        "type": "object"
-      },
-      "List_RunView": {
-        "additionalProperties": true,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/RunView"
             },
             "type": [
               "array",
@@ -5832,6 +5688,28 @@
         ],
         "type": "string"
       },
+      "RepositoryItem": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/RepositorySettingsInput"
+          }
+        },
+        "required": [
+          "id",
+          "tag",
+          "value"
+        ],
+        "type": "object"
+      },
       "RepositoryName": {
         "additionalProperties": true,
         "properties": {
@@ -5972,6 +5850,14 @@
       "RepositoryView": {
         "additionalProperties": true,
         "properties": {
+          "account": {
+            "type": "string"
+          },
+          "account_id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "archived": {
             "type": "boolean"
           },
@@ -6197,6 +6083,230 @@
           "memory_bytes",
           "disk_bytes",
           "max_runners"
+        ],
+        "type": "object"
+      },
+      "Rows_JobView": {
+        "additionalProperties": true,
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "maximum": 999999999999999,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": "object"
+          },
+          "counts_more": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
+      "Rows_JournalLine": {
+        "additionalProperties": true,
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "maximum": 999999999999999,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": "object"
+          },
+          "counts_more": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JournalLine"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
+      "Rows_RepositoryView": {
+        "additionalProperties": true,
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "maximum": 999999999999999,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": "object"
+          },
+          "counts_more": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RepositoryView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
+      "Rows_RunView": {
+        "additionalProperties": true,
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "maximum": 999999999999999,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": "object"
+          },
+          "counts_more": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
         ],
         "type": "object"
       },
@@ -6545,6 +6655,23 @@
         ],
         "type": "object"
       },
+      "SaveRepositories": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RepositoryItem"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "SaveRepository": {
         "additionalProperties": false,
         "properties": {
@@ -6794,6 +6921,24 @@
         "required": [
           "at",
           "by"
+        ],
+        "type": "object"
+      },
+      "SavedRepositories": {
+        "additionalProperties": true,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RepositoryView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -8562,6 +8707,17 @@
         "parameters": [
           {
             "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -8961,6 +9117,9 @@
         },
         "x-changes": [
           "accounts"
+        ],
+        "x-searches": [
+          "name"
         ]
       }
     },
@@ -31450,6 +31609,17 @@
         "parameters": [
           {
             "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -31803,6 +31973,10 @@
         },
         "x-changes": [
           "connections"
+        ],
+        "x-searches": [
+          "name",
+          "accounts"
         ]
       }
     },
@@ -36132,6 +36306,17 @@
         "parameters": [
           {
             "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -36539,6 +36724,9 @@
         },
         "x-changes": [
           "hosts"
+        ],
+        "x-searches": [
+          "name"
         ]
       },
       "post": {
@@ -41049,7 +41237,7 @@
         "parameters": [
           {
             "in": "query",
-            "name": "repository",
+            "name": "q",
             "required": false,
             "schema": {
               "maxLength": 256,
@@ -41059,34 +41247,91 @@
             }
           },
           {
+            "explode": true,
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "repository",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
             "in": "query",
             "name": "profile",
             "required": false,
             "schema": {
-              "maxLength": 256,
-              "type": "string",
-              "x-max-bytes": 256,
-              "x-min-bytes": 1
-            }
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
+            "explode": true,
             "in": "query",
             "name": "host",
             "required": false,
             "schema": {
-              "maxLength": 256,
-              "type": "string",
-              "x-max-bytes": 256,
-              "x-min-bytes": 1
-            }
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
+            "explode": true,
             "in": "query",
             "name": "state",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/JobState"
-            }
+              "items": {
+                "$ref": "#/components/schemas/JobState"
+              },
+              "maxItems": 3,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
             "in": "query",
@@ -41115,6 +41360,14 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "counts",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -41122,7 +41375,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/List_JobView"
+                  "$ref": "#/components/schemas/Rows_JobView"
                 }
               }
             },
@@ -41451,6 +41704,11 @@
         },
         "x-changes": [
           "jobs"
+        ],
+        "x-searches": [
+          "repository",
+          "job",
+          "workflow"
         ]
       }
     },
@@ -42191,7 +42449,7 @@
         "parameters": [
           {
             "in": "query",
-            "name": "action",
+            "name": "q",
             "required": false,
             "schema": {
               "maxLength": 256,
@@ -42201,15 +42459,55 @@
             }
           },
           {
+            "explode": true,
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
             "in": "query",
             "name": "subject",
             "required": false,
             "schema": {
-              "maxLength": 256,
-              "type": "string",
-              "x-max-bytes": 256,
-              "x-min-bytes": 1
-            }
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/DoerKind"
+              },
+              "maxItems": 10,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
             "in": "query",
@@ -42230,6 +42528,14 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "counts",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -42237,7 +42543,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/List_JournalLine"
+                  "$ref": "#/components/schemas/Rows_JournalLine"
                 }
               }
             },
@@ -42566,6 +42872,10 @@
         },
         "x-changes": [
           "journal"
+        ],
+        "x-searches": [
+          "subject",
+          "by"
         ]
       }
     },
@@ -43353,6 +43663,17 @@
         "parameters": [
           {
             "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -43760,6 +44081,10 @@
         },
         "x-changes": [
           "profiles"
+        ],
+        "x-searches": [
+          "name",
+          "image"
         ]
       },
       "post": {
@@ -46327,6 +46652,43 @@
         "parameters": [
           {
             "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "served",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -46352,6 +46714,14 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "counts",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -46359,7 +46729,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/List_RepositoryView"
+                  "$ref": "#/components/schemas/Rows_RepositoryView"
                 }
               }
             },
@@ -46734,7 +47104,549 @@
         },
         "x-changes": [
           "repositories"
+        ],
+        "x-searches": [
+          "name"
         ]
+      }
+    },
+    "/api/repositories/save-many": {
+      "post": {
+        "description": "Does what repositories.save does with each of them, all together or not at all, and answers them as they are then, in the order they were sent. Where somebody has saved one of them since it was read, nothing is saved, and the refusal names the tag of each of those with the code row_stale. Its fields begin with the place of the row, from 0, such as items\\[3\\].value.default_profile for the fourth.",
+        "operationId": "repositories.save_many",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offers",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveRepositories"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedRepositories"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "invalid_body",
+                        "bad_body",
+                        "bad_query",
+                        "idempotency_key_unsupported",
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "invalid_body",
+              "bad_body",
+              "bad_query",
+              "idempotency_key_unsupported",
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_right_required",
+                        "auth_https_required",
+                        "auth_forbidden",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "auth_right_required",
+              "auth_https_required",
+              "auth_forbidden",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "host_in_use": "#/components/schemas/Envelope.host_in_use",
+                      "profile_in_use": "#/components/schemas/Envelope.profile_in_use",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.host_in_use"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.profile_in_use"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "host_in_use",
+              "profile_in_use",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "x-error-codes": [
+              "stale_version"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "access_all_elevated",
+                        "address_not_private",
+                        "beside_open",
+                        "holds_control_plane",
+                        "host_forbids",
+                        "host_blocks",
+                        "host_unknown",
+                        "image_needs",
+                        "image_forbids",
+                        "needs_ipv6",
+                        "needs_open_host",
+                        "needs_setuid",
+                        "over_room",
+                        "profile_refuses",
+                        "profile_unknown",
+                        "protected_path",
+                        "registry_unreachable",
+                        "star_alone",
+                        "subnet_taken",
+                        "writable_above",
+                        "repository_leaving",
+                        "part_too_large",
+                        "repository_public",
+                        "row_stale",
+                        "settings_file_foreign"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "access_all_elevated",
+              "address_not_private",
+              "beside_open",
+              "holds_control_plane",
+              "host_forbids",
+              "host_blocks",
+              "host_unknown",
+              "image_needs",
+              "image_forbids",
+              "needs_ipv6",
+              "needs_open_host",
+              "needs_setuid",
+              "over_room",
+              "profile_refuses",
+              "profile_unknown",
+              "protected_path",
+              "registry_unreachable",
+              "star_alone",
+              "subnet_taken",
+              "writable_above",
+              "repository_leaving",
+              "part_too_large",
+              "repository_public",
+              "row_stale",
+              "settings_file_foreign"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_damaged",
+                        "store_unavailable",
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "store_damaged",
+              "store_unavailable",
+              "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
+            ]
+          }
+        ],
+        "summary": "Save several repositories",
+        "tags": [
+          "repositories"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "settings"
+        },
+        "x-max-body-bytes": 262144,
+        "x-resend": {
+          "by": "never"
+        }
       }
     },
     "/api/repositories/{id}": {
@@ -48131,7 +49043,7 @@
     },
     "/api/runs": {
       "get": {
-        "description": "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, ended_from and ended_to narrow the list.",
+        "description": "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what.",
         "operationId": "runs.list",
         "parameters": [
           {
@@ -48158,7 +49070,7 @@
           },
           {
             "in": "query",
-            "name": "repository",
+            "name": "q",
             "required": false,
             "schema": {
               "maxLength": 256,
@@ -48168,34 +49080,91 @@
             }
           },
           {
+            "explode": true,
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "repository",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
             "in": "query",
             "name": "profile",
             "required": false,
             "schema": {
-              "maxLength": 256,
-              "type": "string",
-              "x-max-bytes": 256,
-              "x-min-bytes": 1
-            }
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
+            "explode": true,
             "in": "query",
             "name": "host",
             "required": false,
             "schema": {
-              "maxLength": 256,
-              "type": "string",
-              "x-max-bytes": 256,
-              "x-min-bytes": 1
-            }
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
+            "explode": true,
             "in": "query",
             "name": "result",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/RunResult"
-            }
+              "items": {
+                "$ref": "#/components/schemas/RunResult"
+              },
+              "maxItems": 5,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
             "in": "query",
@@ -48216,6 +49185,14 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "counts",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -48223,7 +49200,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/List_RunView"
+                  "$ref": "#/components/schemas/Rows_RunView"
                 }
               }
             },
@@ -48552,6 +49529,11 @@
         },
         "x-changes": [
           "runs"
+        ],
+        "x-searches": [
+          "repository",
+          "job",
+          "workflow"
         ]
       }
     },
@@ -60388,37 +61370,76 @@
             }
           },
           {
+            "explode": true,
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
             "in": "query",
             "name": "repository",
             "required": false,
             "schema": {
-              "maxLength": 256,
-              "type": "string",
-              "x-max-bytes": 256,
-              "x-min-bytes": 1
-            }
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
+            "explode": true,
             "in": "query",
             "name": "profile",
             "required": false,
             "schema": {
-              "maxLength": 256,
-              "type": "string",
-              "x-max-bytes": 256,
-              "x-min-bytes": 1
-            }
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
+            "explode": true,
             "in": "query",
             "name": "host",
             "required": false,
             "schema": {
-              "maxLength": 256,
-              "type": "string",
-              "x-max-bytes": 256,
-              "x-min-bytes": 1
-            }
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
             "in": "query",
@@ -60772,6 +61793,17 @@
         "parameters": [
           {
             "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
             "name": "days",
             "required": false,
             "schema": {
@@ -60792,37 +61824,76 @@
             }
           },
           {
+            "explode": true,
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
             "in": "query",
             "name": "repository",
             "required": false,
             "schema": {
-              "maxLength": 256,
-              "type": "string",
-              "x-max-bytes": 256,
-              "x-min-bytes": 1
-            }
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
+            "explode": true,
             "in": "query",
             "name": "profile",
             "required": false,
             "schema": {
-              "maxLength": 256,
-              "type": "string",
-              "x-max-bytes": 256,
-              "x-min-bytes": 1
-            }
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
+            "explode": true,
             "in": "query",
             "name": "host",
             "required": false,
             "schema": {
-              "maxLength": 256,
-              "type": "string",
-              "x-max-bytes": 256,
-              "x-min-bytes": 1
-            }
+              "items": {
+                "maxLength": 256,
+                "type": "string",
+                "x-max-bytes": 256,
+                "x-min-bytes": 1
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
             "in": "query",
@@ -61183,6 +62254,11 @@
           "profiles",
           "runs",
           "today"
+        ],
+        "x-searches": [
+          "repository",
+          "job",
+          "workflow"
         ]
       }
     },
@@ -62075,6 +63151,11 @@
       "title": "Pages"
     },
     {
+      "description": "Every list that can be searched, sorted or counted takes the same query parameters. Each operation names those that it has.\n\n- **`q`** is what a person types, 1 to 256 bytes. Each word of it has to stand somewhere in the fields that `x-searches` names, as a part of a word too, in any order. Case, accents and apostrophes make no difference: `pokemon` finds \"Pokémon\", and `oceans` finds \"Ocean's\". What stands in double quotes is one piece: `\"no restarts\" january`. An operation without `x-searches` says in its description how it finds.\n- **`sort`** is the name of an order. It goes up, and with `-` in front of it down: `title` is A to Z, `-updated` is the newest first. Without it a list has the first order that the parameter lists. `match` has the best hits of `q` first. A list that has it takes it on its own while there is a `q`, and without one it is the first other order.\n- **A filter** that takes several values has its name repeated: `state=open&state=merged` finds both. Yes and no are `true` and `false`, and a filter that is left out filters nothing.\n- **From and to** end in `_from` and `_to`, and both include the value they name: `updated_from=2026-12-28T00:00:00Z`.\n- **`counts=true`** asks for the numbers behind the filters. `counts.state.open` is how many rows there would be with `state=open` in place of the filter `state` that was sent, while everything else stays. Of a filter with more than 100 values the most frequent are counted, and `counts_more` names it. The numbers of one filter need not add up to `total`, since a row can have several values. A client that wants the numbers alone sends `limit=1`.\n\nA cursor belongs to its `q`, `sort` and filters. With others it answers `cursor_invalid`, so a client that changes one of them reads from the first page. `counts` can differ between two pages.\n",
+      "id": "searching",
+      "title": "Searching, sorting and counting a list"
+    },
+    {
       "description": "An `IfMatch` row takes one `If-Match` header holding one quoted tag: missing is `if_match_required` (428), malformed `if_match_invalid`, another tag `stale_version` (412).\n\nEvery write that lands gives a new tag, also a write that changes nothing, and no two states ever have one tag: not after a value was changed back, not when a new thing takes the name of a removed one, and not after an older file is restored. Tags drawn at random do that by themselves. A counter in the file gives its numbers out a second time after a restore, so its tags carry a random part that each start of the app draws anew for the tags it gives. A restart leaves the tags that are there as they are.\n\nA tag is the store's own text, opaque to httpwire: any run of visible ASCII other than `\"` (an RFC 9110 section 8.8.3 strong entity-tag's characters, obs-text left out), sent inside `If-Match`'s quotes and answered in a read's `tag` field. httpwire hands an `IfMatch` row's handler the text inside the quotes, and the handler answers `stale_version` unless it equals the store's current tag byte for byte. A write that a client sends again after a lost answer names the tag of its first sending. The handler knows it by `httpwire.Attempt`, runs nothing, and answers a success with the tag that the thing has now.\n",
       "id": "if-match",
       "title": "Tags and If-Match"
@@ -62790,6 +63871,11 @@
       "no_effect": true,
       "remediation": "Ask an administrator for the right that the message names.",
       "status": 403
+    },
+    "row_stale": {
+      "no_effect": true,
+      "remediation": "Read this row again: somebody has saved it since.",
+      "status": 422
     },
     "run_not_found": {
       "no_effect": true,

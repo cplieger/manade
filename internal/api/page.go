@@ -22,6 +22,83 @@ func offered[R, V, P, Q, B, H any](ctx context.Context, c httpwire.Call[P, Q, B,
 	return out, err
 }
 
+// filter is a filter of a list that is read whole: its name, what somebody asks for, empty
+// for all, and what a row has there, "" for nothing.
+type filter[R any] struct {
+	of   func(*R) string
+	name string
+	want []string
+}
+
+// narrowed answers the rows of all that found finds and that have one of what each filter
+// asks for. With count it counts, for each value of a filter, the rows that there would be
+// with that one alone in place of the filter's own.
+func narrowed[R any](all []R, found func(*R) bool, filters []filter[R], count bool) (rows []R, counts httpwire.Counted) {
+	behind := make([]map[string]int64, len(filters))
+	for i := range behind {
+		behind[i] = map[string]int64{}
+	}
+	for i := range all {
+		r := &all[i]
+		if !found(r) {
+			continue
+		}
+		missed := refusing(filters, r)
+		if len(missed) == 0 {
+			rows = append(rows, *r)
+		}
+		for k, rows := range behind {
+			if len(missed) == 0 || slices.Equal(missed, []int{k}) {
+				rows[filters[k].of(r)]++
+			}
+		}
+	}
+	if count {
+		for k, rows := range behind {
+			delete(rows, "")
+			counts.Count(filters[k].name, rows)
+		}
+	}
+	return rows, counts
+}
+
+// refusing are the filters, by their place, that do not take r.
+func refusing[R any](filters []filter[R], r *R) (out []int) {
+	for k := range filters {
+		if f := &filters[k]; len(f.want) > 0 && !slices.Contains(f.want, f.of(r)) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// The filters that several lists have, and the fields that a search looks through.
+const (
+	byAccount     = "account"
+	byRepository  = "repository"
+	byProfile     = "profile"
+	byHost        = "host"
+	fieldAccounts = "accounts"
+)
+
+// searchedJobs are the fields of a job that a search looks through.
+var searchedJobs = []string{byRepository, "job", "workflow"}
+
+// texts are the values of a filter.
+func texts[T ~string](all []T) []string {
+	out := make([]string, len(all))
+	for i, v := range all {
+		out[i] = string(v)
+	}
+	return out
+}
+
+// accountIn is the account of the repository "owner/name", by its name.
+func accountIn(repository string) string {
+	owner, _, _ := strings.Cut(repository, "/")
+	return owner
+}
+
 // page is one page of all, which place sorts. A marker is the place of a row, so a row that
 // comes or goes between two pages moves no other one to another page.
 func page[T, P, Q, B, H any](c httpwire.Call[P, Q, B, H], row string, all []T, place func(*T) string) (out httpwire.List[T], err error) {

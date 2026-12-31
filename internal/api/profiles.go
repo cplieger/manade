@@ -35,7 +35,7 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	const one, commands = "/profiles/{name}", " A kind whose jobs are as good as the machine needs the right commands too: one with all of its rights, its Docker, a folder of it, or a capability that no closed machine gives."
 	rows := []httpwire.Endpoint{
 		{
-			Name: "profiles.list", Method: http.MethodGet, Path: "/profiles", Access: scoped(access.RightView), List: true, Changes: []string{listProfiles},
+			Name: "profiles.list", Method: http.MethodGet, Path: "/profiles", Access: scoped(access.RightView), List: true, Searches: []string{fieldName, "image"}, Changes: []string{listProfiles},
 			Summary: "List the kinds of job", Description: "Answers each kind of job by name: its settings, the machines that can start one now, and the repositories that use it.",
 			Query: reflect.TypeFor[wire.ProfilesQuery](), Response: reflect.TypeFor[httpwire.List[wire.ProfileView]](),
 		},
@@ -74,6 +74,7 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err != nil {
 				return httpwire.List[wire.ProfileView]{}, err
 			}
+			all = slices.DeleteFunc(all, func(p profile) bool { return !c.Query.Q.Finds(string(p.Name), p.Value.Image) })
 			return offered(ctx, c, "profiles.list", all, (*profile).place, c.Query.Offers, (*profile).offer, func(p *profile) wire.ProfileView { return p.ProfileView })
 		}),
 		httpwire.Bind("profiles.get", func(ctx context.Context, c profileCall) (wire.ProfileView, error) {

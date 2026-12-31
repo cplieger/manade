@@ -148,16 +148,16 @@ func (h *HistoryTx) RunOfJob(key string) (Run, bool, error) {
 // PutRun writes r under its ID, and gives it one where it has none.
 func (h *HistoryTx) PutRun(r *Run) error {
 	u := rowOf(r.Usage)
-	if err := h.t.exec(`insert into runs(`+runColumns+`) values(nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	if err := h.t.exec(`insert into runs(`+runColumns+`, words) values(nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		on conflict(id) do update set job_id = excluded.job_id, run_id = excluded.run_id, scope = excluded.scope, repository = excluded.repository,
 		workflow_ref = excluded.workflow_ref, job = excluded.job, event = excluded.event, profile = excluded.profile, host = excluded.host,
 		runner = excluded.runner, result = excluded.result, result_text = excluded.result_text, exit = excluded.exit, exit_code = excluded.exit_code,
 		wait_reason = excluded.wait_reason, wait_ms = excluded.wait_ms, duration_ms = excluded.duration_ms, queued_at = excluded.queued_at,
 		assigned_at = excluded.assigned_at, started_at = excluded.started_at, finished_at = excluded.finished_at, exited_at = excluded.exited_at,
-		ended_at = excluded.ended_at, seen_at = excluded.seen_at, cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes, image = excluded.image`,
+		ended_at = excluded.ended_at, seen_at = excluded.seen_at, cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes, image = excluded.image, words = excluded.words`,
 		r.ID, r.Key, r.RunID, r.Scope, r.Repository, r.WorkflowRef, r.Job, r.Event, r.Profile, r.Host, r.Runner, r.Result, r.ResultText, r.Exit, r.ExitCode,
 		r.WaitReason, r.WaitMS, r.DurationMS, ms(r.QueuedAt), ms(r.AssignedAt), ms(r.StartedAt), ms(r.FinishedAt), ms(r.ExitedAt), ms(r.EndedAt), ms(r.SeenAt),
-		u.cpu, u.ran, u.memory, r.Image); err != nil {
+		u.cpu, u.ran, u.memory, r.Image, words(r.Repository, r.Job, r.WorkflowRef)); err != nil {
 		return err
 	}
 	if r.ID == 0 {
