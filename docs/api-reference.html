@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="5407b48340df17be">
+<meta name="document-digest" content="a9e0561d79c0f66b">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -5654,7 +5654,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opHostsBroken"><code>GET /api/hosts/{name}/broken</code> hosts.broken</h3>
 <p>List a machine&#39;s runners that broke without a job</p>
-<p>Answers the runners that ended badly before GitHub gave them a job, newest first, such as with an image whose start fails. No job has them, so they are not in runs.list. manade keeps the last 20 of each machine, for as many days as history.evidence_days says.</p>
+<p>Answers the runners that ended badly before GitHub gave them a job, newest first, such as with an image whose start fails. No job has them, so they are not in runs.list. One whose job GitHub has not told yet stands here until then. manade keeps each for a day, and the last 20 of each machine for as many days as history.evidence_days says.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -9214,7 +9214,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>bad_query</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the query parameters as the fields describe, then resend the request.</td></tr>
 <tr><td><code>beside_open</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Take the rule away, or close the network again: an open network has no rules.</td></tr>
 <tr><td><code>body_too_large</code></td><td>413</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
-<tr><td><code>broken_runner_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the broken runners of the machine. Each one says what it has left. The last 20 stay, for as many days as history.evidence_days says.</td></tr>
+<tr><td><code>broken_runner_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the broken runners of the machine. Each one says what it has left, and they go after a time.</td></tr>
 <tr><td><code>connection_account_changed</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#shapeEnvelopeConnectionAccountChanged"><code>Envelope.connection_account_changed</code></a></td><td>Use a credential of the account the connection acts as, or add the other account as a connection of its own.</td></tr>
 <tr><td><code>connection_changed</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the connection again, check it, then save or remove it.</td></tr>
 <tr><td><code>connection_forbidden</code></td><td>403</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an account that may change the app&#39;s forge connections to make this change.</td></tr>

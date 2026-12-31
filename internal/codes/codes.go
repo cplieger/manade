@@ -141,7 +141,7 @@ var own = map[errcode.Code]httpwire.Spec{
 	AppNotFetched:       {Status: http.StatusBadGateway, Detail: reflect.TypeFor[NotReached](), Remediation: "Send the same state and code again: detail says what kept GitHub from answering.", NoEffect: true},
 	AppKeyLost:          {Status: http.StatusBadGateway, Detail: reflect.TypeFor[AppAt](), Remediation: "See first whether connections.list has the App. If not, it stands at GitHub, on the page that detail names, or was never made: make a private key for it there and connect it with forge.connect, or delete it and start again."},
 	ProfileNameInUse:    {Status: http.StatusConflict, Remediation: "Choose another name, or save the kind of job that has this one.", NoEffect: true},
-	BrokenRunnerUnknown: {Status: http.StatusNotFound, Remediation: "List the broken runners of the machine. Each one says what it has left. The last 20 stay, for as many days as history.evidence_days says.", NoEffect: true},
+	BrokenRunnerUnknown: {Status: http.StatusNotFound, Remediation: "List the broken runners of the machine. Each one says what it has left, and they go after a time.", NoEffect: true},
 	HostTestUnknown:     {Status: http.StatusNotFound, Remediation: "List the tests of the machine, and name one of them. They go after 30 days.", NoEffect: true},
 	HostUnknown:         {Status: http.StatusNotFound, Remediation: "Name one of the machines that there are, or add this one first.", NoEffect: true},
 	ProfileUnknown:      {Status: http.StatusNotFound, Remediation: "Name one of the kinds of job that there are, or add this one first.", NoEffect: true},

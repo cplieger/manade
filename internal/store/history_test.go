@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -138,8 +139,6 @@ func TestRetain(t *testing.T) {
 			h.PutRun(&Run{ID: 1, SeenAt: old, EndedAt: young}), h.PutBlob(1, &Blob{StoredAt: old}),
 			h.PutRun(&Run{ID: 2, SeenAt: young}), h.PutBlob(2, &Blob{StoredAt: young}),
 			h.PutExit(&Exit{Host: "nas", Runner: "old", At: old}), h.PutExit(&Exit{Host: "nas", Runner: "young", At: young}),
-			h.PutExit(&Exit{Host: "nas", Runner: "broke-1", Reason: "failed", At: young}), h.PutExit(&Exit{Host: "nas", Runner: "broke-2", Reason: "oom", At: young}),
-			h.PutExit(&Exit{Host: "nas", Runner: "broke-old", Reason: "lost", At: old}), h.PutExit(&Exit{Host: "gone", Runner: "of-another", Reason: "lost", At: young}),
 			h.PutHostEvent(&HostEvent{Host: "nas", At: young, Kind: HostEventState}),
 			h.PutProbe(&Probe{Host: "nas", At: old}), h.PutProbe(&Probe{Host: "nas", At: young}),
 			h.PutHostSeen("nas", &HostSeen{}), h.PutHostSeen("gone", &HostSeen{}),
@@ -151,12 +150,12 @@ func TestRetain(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	r := &Retention{Runs: at, Evidence: at, Exits: at, Broken: 1, Hosts: at, Joins: at, Journal: at, JournalRows: 700, Held: []string{"nas"}}
+	r := &Retention{Runs: at, Evidence: at, Exits: at, Hosts: at, Joins: at, Journal: at, JournalRows: 700, Held: []string{"nas"}}
 	if err := s.Retain(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
 	for table, want := range map[string]int{
-		"runs": 2, "runs where id in (1, 2)": 2, "run_evidence": 1, "run_evidence where run = 2": 1, "early_exits": 3, "early_exits where runner in ('young', 'broke-2', 'of-another')": 3,
+		"runs": 2, "runs where id in (1, 2)": 2, "run_evidence": 1, "run_evidence where run = 2": 1, "early_exits": 1, "early_exits where runner = 'young'": 1,
 		"host_events": 1, "probes": 1, "joins": 1, "joins where hash = x'796f756e67'": 1, "host_seen": 1, "host_seen where host = 'nas'": 1, "journal": 700, "journal where action = 'old'": 0,
 	} {
 		if n := count(t, s, table); n != want {
@@ -166,6 +165,37 @@ func TestRetain(t *testing.T) {
 	r.Held = nil
 	if err := s.Retain(t.Context(), r); err != nil || count(t, s, "host_seen") != 0 {
 		t.Errorf("with no machine held: %v, %d seen", err, count(t, s, "host_seen"))
+	}
+}
+
+// Each end of a runner stays for a day, since the message about its job can come late, and
+// then the newest of those that broke, of each machine that is still there.
+func TestWhatStaysOfBrokenRunners(t *testing.T) {
+	s := newStore(t)
+	history(t, s, func(h *HistoryTx) (err error) {
+		for i, e := range []Exit{
+			{Host: "nas", Runner: "new", Reason: "failed", At: at},
+			{Host: "nas", Runner: "no job yet", Reason: "completed", At: at},
+			{Host: "nas", Runner: "second", Reason: "lifetime", At: at.Add(-time.Hour)},
+			{Host: "nas", Runner: "third", Reason: "oom", At: at.Add(-2 * time.Hour)},
+			{Host: "pi", Runner: "of another", Reason: "lost", At: at.Add(-3 * time.Hour)},
+			{Host: "gone", Runner: "of none", Reason: "lost", At: at.Add(-time.Hour)},
+			{Host: "gone", Runner: "of none, new", Reason: "lost", At: at},
+			{Host: "pi", Runner: "too old", Reason: "lost", At: at.Add(-5 * time.Hour)},
+			{Host: "nas", Runner: "never had one", Reason: "completed", At: at.Add(-time.Hour)},
+		} {
+			e.Image = strconv.Itoa(i)
+			err = errors.Join(err, h.PutExit(&e))
+		}
+		return err
+	})
+	if err := s.Retain(t.Context(), &Retention{Evidence: at.Add(-4 * time.Hour), Exits: at, Broken: 2, Held: []string{"nas", "pi"}}); err != nil {
+		t.Fatal(err)
+	}
+	for runner, want := range map[string]int{"new": 1, "no job yet": 1, "second": 1, "third": 0, "of another": 1, "of none": 0, "of none, new": 1, "too old": 0, "never had one": 0} {
+		if n := count(t, s, `early_exits where runner = '`+runner+`'`); n != want {
+			t.Errorf("%d rows of the runner %q, want %d", n, runner, want)
+		}
 	}
 }
 

@@ -4823,7 +4823,7 @@ Errors of hosts.apply\_now
 
 List a machine's runners that broke without a job
 
-Answers the runners that ended badly before GitHub gave them a job, newest first, such as with an image whose start fails. No job has them, so they are not in runs.list. manade keeps the last 20 of each machine, for as many days as history.evidence\_days says.
+Answers the runners that ended badly before GitHub gave them a job, newest first, such as with an image whose start fails. No job has them, so they are not in runs.list. One whose job GitHub has not told yet stands here until then. manade keeps each for a day, and the last 20 of each machine for as many days as history.evidence\_days says.
 
 Access\: an API key with scope `view`
 
@@ -7856,7 +7856,7 @@ Every error code
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | `beside_open` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take the rule away, or close the network again\: an open network has no rules. |
 | `body_too_large` | 413 | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
-| `broken_runner_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the broken runners of the machine. Each one says what it has left. The last 20 stay, for as many days as history.evidence\_days says. |
+| `broken_runner_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the broken runners of the machine. Each one says what it has left, and they go after a time. |
 | `connection_account_changed` | 409 | yes | no | `forgewire` | [`Envelope.connection_account_changed`](#shape-envelopeconnection_account_changed) | Use a credential of the account the connection acts as, or add the other account as a connection of its own. |
 | `connection_changed` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Read the connection again, check it, then save or remove it. |
 | `connection_forbidden` | 403 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Ask an account that may change the app's forge connections to make this change. |

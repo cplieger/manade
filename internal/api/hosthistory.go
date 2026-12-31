@@ -39,7 +39,7 @@ func hostHistory(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "hosts.broken", Method: http.MethodGet, Path: "/hosts/{name}/broken", Access: scoped(access.RightView), List: true, Changes: []string{store.ListBroken, listHosts},
-			Summary: "List a machine's runners that broke without a job", Description: "Answers the runners that ended badly before GitHub gave them a job, newest first, such as with an image whose start fails. No job has them, so they are not in runs.list. manade keeps the last 20 of each machine, for as many days as history.evidence_days says.",
+			Summary: "List a machine's runners that broke without a job", Description: "Answers the runners that ended badly before GitHub gave them a job, newest first, such as with an image whose start fails. No job has them, so they are not in runs.list. One whose job GitHub has not told yet stands here until then. manade keeps each for a day, and the last 20 of each machine for as many days as history.evidence_days says.",
 			Params: params, Query: reflect.TypeFor[wire.BrokenRunnersQuery](), Response: reflect.TypeFor[httpwire.List[wire.BrokenRunner]](), Codes: unknown, Owners: owners,
 		},
 		{

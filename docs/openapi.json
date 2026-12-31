@@ -41637,7 +41637,7 @@
     },
     "/api/hosts/{name}/broken": {
       "get": {
-        "description": "Answers the runners that ended badly before GitHub gave them a job, newest first, such as with an image whose start fails. No job has them, so they are not in runs.list. manade keeps the last 20 of each machine, for as many days as history.evidence_days says.",
+        "description": "Answers the runners that ended badly before GitHub gave them a job, newest first, such as with an image whose start fails. No job has them, so they are not in runs.list. One whose job GitHub has not told yet stands here until then. manade keeps each for a day, and the last 20 of each machine for as many days as history.evidence_days says.",
         "operationId": "hosts.broken",
         "parameters": [
           {
@@ -68687,7 +68687,7 @@
     },
     "broken_runner_unknown": {
       "no_effect": true,
-      "remediation": "List the broken runners of the machine. Each one says what it has left. The last 20 stay, for as many days as history.evidence_days says.",
+      "remediation": "List the broken runners of the machine. Each one says what it has left, and they go after a time.",
       "status": 404
     },
     "connection_account_changed": {

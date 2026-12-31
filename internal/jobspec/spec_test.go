@@ -62,8 +62,9 @@ func TestDockersOwnCapabilitiesGoByName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := req.HostConfig.CapAdd; len(got) != 15 || !slices.Contains(got, "NET_ADMIN") || slices.Contains(got, "docker-default") {
-		t.Errorf("Docker is asked for %q", got)
+	want := []string{"AUDIT_WRITE", "CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "MKNOD", "NET_ADMIN", "NET_BIND_SERVICE", "NET_RAW", "SETFCAP", "SETGID", "SETPCAP", "SETUID", "SYS_CHROOT"}
+	if got := req.HostConfig.CapAdd; !slices.Equal(got, want) {
+		t.Errorf("Docker is asked for %q, want %q", got, want)
 	}
 }
 

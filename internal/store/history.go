@@ -259,8 +259,9 @@ type Retention struct {
 	Runs time.Time
 	// Never are the runs that GitHub never gave a runner, by their first message.
 	Never time.Time
-	// Evidence of runs and of runners that broke before they had one, of these the newest
-	// Broken of each machine, and Exits of the others that no run has claimed.
+	// Exits that no run has claimed, all of them: the message about a job can come late.
+	// After that those of runners that broke stay until Evidence, as what runs left does,
+	// the newest Broken of each machine.
 	Evidence, Exits time.Time
 	Broken          int64
 	// Hosts are the events and proofs of machines.
@@ -303,7 +304,8 @@ func (s *Store) Retain(ctx context.Context, r *Retention) error {
 			where coalesce(r.ended_at, r.seen_at) < ? and coalesce(r.ended_at, r.seen_at) > ? limit 1)`, []any{ms(r.Runs), spared.UnixMilli()}},
 		{"", `delete from early_exits where id = (select id from early_exits where exited_at < ? and not ` + broke + ` limit 1)`, []any{ms(r.Exits)}},
 		{ListBroken, `delete from early_exits where id = (select id from early_exits where exited_at < ? and exited_at > ? limit 1)`, []any{ms(r.Evidence), spared.UnixMilli()}},
-		{ListBroken, `delete from early_exits where id = (select id from (select id, row_number() over (partition by host order by exited_at desc, id desc) as place from early_exits where ` + broke + `) where place > ? limit 1)`, []any{r.Broken}},
+		{ListBroken, `delete from early_exits where id = (select id from (select id, exited_at, host, row_number() over (partition by host order by exited_at desc, id desc) as place from early_exits where ` + broke + `)
+			where exited_at < ? and (place > ? or host not in (select value from json_each(?))) limit 1)`, []any{ms(r.Exits), r.Broken, held}},
 		{ListRuns, `delete from runs where id in (select id from runs where ended_at is null and runner = '' and seen_at < ? limit 500)`, []any{ms(r.Never)}},
 		{ListRuns, `delete from runs where id in (select id from runs where coalesce(ended_at, seen_at) < ? and coalesce(ended_at, seen_at) > ? order by coalesce(ended_at, seen_at) limit 500)`, []any{ms(r.Runs), spared.UnixMilli()}},
 		{ListHostEvents, `delete from host_events where id in (select id from host_events where happened_at < ? order by happened_at limit 500)`, []any{ms(r.Hosts)}},
