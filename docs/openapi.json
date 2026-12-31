@@ -70,6 +70,124 @@
         ],
         "type": "object"
       },
+      "ActivityEntryView": {
+        "additionalProperties": true,
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "at": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "browser_id": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "former_name": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "key_id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "key_suffix": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "new_browser": {
+            "type": "boolean"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "passkey_id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "seq": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "session_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "user_agent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "occurred_at",
+          "kind",
+          "seq"
+        ],
+        "type": "object"
+      },
+      "ActivityView": {
+        "additionalProperties": true,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityEntryView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "failed_tries": {
+            "items": {
+              "$ref": "#/components/schemas/FailedTriesView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "failed_tries"
+        ],
+        "type": "object"
+      },
       "Allow": {
         "additionalProperties": true,
         "properties": {
@@ -465,6 +583,46 @@
         },
         "required": [
           "names"
+        ],
+        "type": "object"
+      },
+      "BrowserView": {
+        "additionalProperties": true,
+        "properties": {
+          "current": {
+            "type": "boolean"
+          },
+          "first_used": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_ip": {
+            "type": "string"
+          },
+          "last_used": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "signed_in": {
+            "type": "boolean"
+          },
+          "user_agent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_used",
+          "last_used",
+          "id",
+          "signed_in",
+          "current"
         ],
         "type": "object"
       },
@@ -1227,6 +1385,69 @@
           "runner_time",
           "waited",
           "ran"
+        ],
+        "type": "object"
+      },
+      "DeleteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "users": {
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "whole": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "DeletedResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "keys": {
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "users": {
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "users",
+          "keys"
         ],
         "type": "object"
       },
@@ -2510,6 +2731,28 @@
       },
       "Facts": {
         "additionalProperties": {},
+        "type": "object"
+      },
+      "FailedTriesView": {
+        "additionalProperties": true,
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "count",
+          "locked"
+        ],
         "type": "object"
       },
       "Fault": {
@@ -4311,6 +4554,9 @@
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
+          },
+          "username": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -4357,10 +4603,16 @@
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
           },
+          "browser_id": {
+            "type": "string"
+          },
           "class": {
             "type": "string"
           },
           "detail": {
+            "type": "string"
+          },
+          "former_name": {
             "type": "string"
           },
           "ip": {
@@ -4376,6 +4628,9 @@
           },
           "method": {
             "type": "string"
+          },
+          "new_browser": {
+            "type": "boolean"
           },
           "occurred_at": {
             "format": "date-time",
@@ -4415,13 +4670,13 @@
             "type": "string",
             "x-max-bytes": 32
           },
-          "trusted": {
-            "type": "boolean"
-          },
           "user_id": {
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
+          },
+          "username": {
+            "type": "string"
           }
         },
         "required": [
@@ -4455,6 +4710,13 @@
         ],
         "type": "string"
       },
+      "LogOrder": {
+        "enum": [
+          "-seq",
+          "seq"
+        ],
+        "type": "string"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4469,6 +4731,25 @@
           "username",
           "password"
         ],
+        "type": "object"
+      },
+      "MakerView": {
+        "additionalProperties": true,
+        "properties": {
+          "key": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "user": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "MeResponse": {
@@ -4507,32 +4788,12 @@
         ],
         "type": "object"
       },
-      "MethodLockView": {
-        "additionalProperties": true,
-        "properties": {
-          "method": {
-            "type": "string"
-          },
-          "trusted": {
-            "type": "boolean"
-          },
-          "untrusted": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "method",
-          "untrusted",
-          "trusted"
-        ],
-        "type": "object"
-      },
       "MethodsView": {
         "additionalProperties": true,
         "properties": {
           "locks": {
             "items": {
-              "$ref": "#/components/schemas/MethodLockView"
+              "type": "string"
             },
             "type": [
               "array",
@@ -4554,9 +4815,6 @@
             "type": "boolean"
           },
           "password": {
-            "type": "boolean"
-          },
-          "password_login": {
             "type": "boolean"
           },
           "recovery_code": {
@@ -4587,7 +4845,6 @@
           "oidc_linked",
           "oidc_available",
           "passkeys_available",
-          "password_login",
           "recovery_code",
           "second_factor_held"
         ],
@@ -7029,9 +7286,39 @@
         ],
         "type": "object"
       },
+      "SectionLoss": {
+        "additionalProperties": true,
+        "properties": {
+          "count": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "field": {
+            "type": "string"
+          },
+          "oldest_at": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "count"
+        ],
+        "type": "object"
+      },
       "SectionState": {
         "additionalProperties": true,
         "properties": {
+          "deletes": {
+            "items": {
+              "$ref": "#/components/schemas/SectionLoss"
+            },
+            "type": "array"
+          },
           "effects": {
             "items": {
               "$ref": "#/components/schemas/SectionEffect"
@@ -7248,6 +7535,9 @@
             "format": "date-time",
             "maxLength": 35,
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "browser_id": {
             "type": "string"
           },
           "created_at": {
@@ -7549,6 +7839,9 @@
           "oidc_provider": {
             "type": "string"
           },
+          "owner_passwords_only": {
+            "type": "boolean"
+          },
           "passkey_login": {
             "type": "boolean"
           },
@@ -7558,11 +7851,11 @@
           "password_length": {
             "$ref": "#/components/schemas/PasswordLengthView"
           },
-          "password_login": {
-            "type": "boolean"
-          },
           "registration": {
             "type": "string"
+          },
+          "restored": {
+            "type": "boolean"
           },
           "secure": {
             "type": "boolean"
@@ -7589,7 +7882,8 @@
           "password_length",
           "setup_required",
           "setup_token_required",
-          "password_login",
+          "restored",
+          "owner_passwords_only",
           "passkeys",
           "passkey_login",
           "secure",
@@ -8089,6 +8383,11 @@
             "minimum": 1,
             "type": "integer"
           },
+          "issued_by_user": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "issuer_lineage": {
             "items": {
               "maximum": 9007199254740991,
@@ -8226,11 +8525,9 @@
             "minimum": 1,
             "type": "integer"
           },
-          "key_lineage": {
+          "made_by": {
             "items": {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
+              "$ref": "#/components/schemas/MakerView"
             },
             "type": "array"
           },
@@ -10183,6 +10480,334 @@
         }
       }
     },
+    "/api/auth/activity": {
+      "get": {
+        "description": "Answers a page of what happened on the account, and the tries to sign in that failed.",
+        "operationId": "auth.activity",
+        "parameters": [
+          {
+            "explode": true,
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 128,
+                "type": "string",
+                "x-max-bytes": 128,
+                "x-min-bytes": 1
+              },
+              "maxItems": 128,
+              "minItems": 0,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LogOrder"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seq_from",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seq_to",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "bad_query",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "bad_query",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "person_required",
+                        "auth_https_required",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "person_required",
+              "auth_https_required",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Answers a page of what happened on the account, and the tries to sign in that failed",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "auth_session_expired": {
+            "listed": [
+              "old_cookie"
+            ]
+          },
+          "bad_query": {
+            "listed": [
+              "log_kind",
+              "log_limit",
+              "log_range"
+            ]
+          }
+        }
+      }
+    },
     "/api/auth/admin/apikeys": {
       "get": {
         "description": "Lists every account's API keys.",
@@ -11549,6 +12174,285 @@
           "by": "never"
         },
         "x-shown-once": true
+      }
+    },
+    "/api/auth/apikeys/self": {
+      "get": {
+        "description": "Answers the API key the request came with: what it may do and when it ends.",
+        "operationId": "auth.apikeys.self",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_key_required",
+                        "auth_https_required",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "auth_key_required",
+              "auth_https_required",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "key": []
+          }
+        ],
+        "summary": "Answers the API key the request came with: what it may do and when it ends",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "key"
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-reasons": {
+          "auth_session_expired": {
+            "listed": [
+              "old_cookie"
+            ]
+          }
+        }
       }
     },
     "/api/auth/apikeys/{id}": {
@@ -13623,6 +14527,859 @@
         "x-shown-once": true
       }
     },
+    "/api/auth/browsers": {
+      "get": {
+        "description": "Lists the browsers the account knows, since the person has signed in on them.",
+        "operationId": "auth.browsers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BrowserView"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "person_required",
+                        "auth_https_required",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "person_required",
+              "auth_https_required",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Lists the browsers the account knows, since the person has signed in on them",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "auth_session_expired": {
+            "listed": [
+              "old_cookie"
+            ]
+          }
+        }
+      }
+    },
+    "/api/auth/browsers/forget-others": {
+      "post": {
+        "description": "Ends every session of the account but the current one, and forgets every browser but its own.",
+        "operationId": "auth.browsers.forget_others",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. The adapter access reads it where this row acts on the session or the API key of the request: a write by a signed-in session must name its account, a key none, and another account is refused account_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_recent_auth_required",
+                        "person_required",
+                        "auth_https_required",
+                        "auth_cross_origin",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "auth_recent_auth_required",
+              "person_required",
+              "auth_https_required",
+              "auth_cross_origin",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch",
+                        "wire_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch",
+              "wire_mismatch"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Ends every session of the account but the current one, and forgets every browser but its own",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true,
+          "recent_auth": "step_up"
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "auth_session_expired": {
+            "listed": [
+              "old_cookie",
+              "session_gone"
+            ]
+          }
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
+    "/api/auth/browsers/{id}": {
+      "delete": {
+        "description": "Forgets one of the account's browsers and ends its sessions.",
+        "operationId": "auth.browsers.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string",
+              "x-max-bytes": 32,
+              "x-min-bytes": 32
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. The adapter access reads it where this row acts on the session or the API key of the request: a write by a signed-in session must name its account, a key none, and another account is refused account_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "person_required",
+                        "auth_https_required",
+                        "auth_cross_origin",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "person_required",
+              "auth_https_required",
+              "auth_cross_origin",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch",
+                        "wire_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch",
+              "wire_mismatch"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Forgets one of the account's browsers and ends its sessions",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "auth_session_expired": {
+            "listed": [
+              "old_cookie",
+              "session_gone"
+            ]
+          }
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
     "/api/auth/invite/password": {
       "post": {
         "description": "Accepts an invite with a password and answers a session or a pending sign-in.",
@@ -13761,6 +15518,7 @@
                       "enum": [
                         "auth_https_required",
                         "auth_forbidden",
+                        "auth_password_owner_only",
                         "auth_cross_origin",
                         "auth_sso_only",
                         "host_not_allowed",
@@ -13779,6 +15537,7 @@
             "x-error-codes": [
               "auth_https_required",
               "auth_forbidden",
+              "auth_password_owner_only",
               "auth_cross_origin",
               "auth_sso_only",
               "host_not_allowed",
@@ -14939,7 +16698,6 @@
                     "code": {
                       "enum": [
                         "auth_https_required",
-                        "auth_forbidden",
                         "auth_totp_disabled",
                         "auth_cross_origin",
                         "host_not_allowed",
@@ -14957,7 +16715,6 @@
             "description": "Forbidden",
             "x-error-codes": [
               "auth_https_required",
-              "auth_forbidden",
               "auth_totp_disabled",
               "auth_cross_origin",
               "host_not_allowed",
@@ -15170,11 +16927,6 @@
               "code_invalid",
               "code_reused",
               "method_locked"
-            ]
-          },
-          "auth_forbidden": {
-            "listed": [
-              "no_usable_method"
             ]
           },
           "bad_body": {
@@ -16120,7 +17872,7 @@
                       "enum": [
                         "auth_https_required",
                         "auth_forbidden",
-                        "auth_password_login_disabled",
+                        "auth_password_owner_only",
                         "auth_cross_origin",
                         "host_not_allowed",
                         "loopback_only",
@@ -16138,7 +17890,7 @@
             "x-error-codes": [
               "auth_https_required",
               "auth_forbidden",
-              "auth_password_login_disabled",
+              "auth_password_owner_only",
               "auth_cross_origin",
               "host_not_allowed",
               "loopback_only",
@@ -17423,6 +19175,7 @@
                         "auth_recent_auth_required",
                         "person_required",
                         "auth_https_required",
+                        "auth_password_owner_only",
                         "auth_cross_origin",
                         "auth_sso_only",
                         "host_not_allowed",
@@ -17442,6 +19195,7 @@
               "auth_recent_auth_required",
               "person_required",
               "auth_https_required",
+              "auth_password_owner_only",
               "auth_cross_origin",
               "auth_sso_only",
               "host_not_allowed",
@@ -19402,6 +21156,7 @@
                       "enum": [
                         "auth_https_required",
                         "auth_forbidden",
+                        "auth_password_owner_only",
                         "auth_registration_closed",
                         "auth_cross_origin",
                         "auth_sso_only",
@@ -19421,6 +21176,7 @@
             "x-error-codes": [
               "auth_https_required",
               "auth_forbidden",
+              "auth_password_owner_only",
               "auth_registration_closed",
               "auth_cross_origin",
               "auth_sso_only",
@@ -19961,7 +21717,7 @@
           {
             "explode": true,
             "in": "query",
-            "name": "kinds",
+            "name": "kind",
             "required": false,
             "schema": {
               "items": {
@@ -19975,6 +21731,14 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LogOrder"
+            }
           },
           {
             "in": "query",
@@ -20008,7 +21772,7 @@
           },
           {
             "in": "query",
-            "name": "after",
+            "name": "seq_from",
             "required": false,
             "schema": {
               "maximum": 9007199254740991,
@@ -20018,7 +21782,7 @@
           },
           {
             "in": "query",
-            "name": "before",
+            "name": "seq_to",
             "required": false,
             "schema": {
               "maximum": 9007199254740991,
@@ -20034,14 +21798,6 @@
               "maximum": 500,
               "minimum": 1,
               "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oldest_first",
-            "required": false,
-            "schema": {
-              "type": "boolean"
             }
           }
         ],
@@ -20343,6 +22099,291 @@
               "log_range"
             ]
           }
+        }
+      }
+    },
+    "/api/auth/session/present": {
+      "post": {
+        "description": "Reports that a page of the current session is open in front of its person, which counts as a use of it.",
+        "operationId": "auth.session.present",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. The adapter access reads it where this row acts on the session or the API key of the request: a write by a signed-in session must name its account, a key none, and another account is refused account_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "person_required",
+                        "auth_https_required",
+                        "auth_cross_origin",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "person_required",
+              "auth_https_required",
+              "auth_cross_origin",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch",
+                        "wire_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch",
+              "wire_mismatch"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Reports that a page of the current session is open in front of its person, which counts as a use of it",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "auth_session_expired": {
+            "listed": [
+              "old_cookie"
+            ]
+          }
+        },
+        "x-resend": {
+          "by": "never"
         }
       }
     },
@@ -23010,7 +25051,7 @@
                       "enum": [
                         "person_required",
                         "auth_https_required",
-                        "auth_password_login_disabled",
+                        "auth_password_owner_only",
                         "auth_second_factor_required",
                         "auth_cross_origin",
                         "auth_sso_only",
@@ -23030,7 +25071,7 @@
             "x-error-codes": [
               "person_required",
               "auth_https_required",
-              "auth_password_login_disabled",
+              "auth_password_owner_only",
               "auth_second_factor_required",
               "auth_cross_origin",
               "auth_sso_only",
@@ -24764,18 +26805,6 @@
       "get": {
         "description": "Lists the app's accounts with their sign-in methods.",
         "operationId": "auth.users",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "key",
-            "required": false,
-            "schema": {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "content": {
@@ -24815,7 +26844,6 @@
                     "code": {
                       "enum": [
                         "auth_mixed_credentials",
-                        "bad_query",
                         "non_canonical_path",
                         "forwarded_proto_required"
                       ]
@@ -24830,7 +26858,6 @@
             "description": "Bad Request",
             "x-error-codes": [
               "auth_mixed_credentials",
-              "bad_query",
               "non_canonical_path",
               "forwarded_proto_required"
             ]
@@ -25502,21 +27529,11 @@
         }
       }
     },
-    "/api/auth/users/{id}": {
-      "delete": {
-        "description": "Deletes an account.",
+    "/api/auth/users/delete": {
+      "post": {
+        "description": "Deletes the listed accounts and API keys, all of them or none.",
         "operationId": "auth.users.delete",
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
           {
             "in": "header",
             "name": "Wire-Version",
@@ -25540,9 +27557,26 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "204": {
-            "description": "No Content",
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResponse"
+                }
+              }
+            },
+            "description": "OK",
             "headers": {
               "ETag": {
                 "schema": {
@@ -25566,6 +27600,8 @@
                     "code": {
                       "enum": [
                         "auth_mixed_credentials",
+                        "bad_body",
+                        "invalid_body",
                         "non_canonical_path",
                         "forwarded_proto_required"
                       ]
@@ -25580,6 +27616,8 @@
             "description": "Bad Request",
             "x-error-codes": [
               "auth_mixed_credentials",
+              "bad_body",
+              "invalid_body",
               "non_canonical_path",
               "forwarded_proto_required"
             ]
@@ -25706,6 +27744,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "auth_tree_changed",
                         "account_mismatch",
                         "wire_mismatch"
                       ]
@@ -25719,8 +27758,55 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "auth_tree_changed",
               "account_mismatch",
               "wire_mismatch"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
             ]
           },
           "429": {
@@ -25807,7 +27893,7 @@
             ]
           }
         ],
-        "summary": "Deletes an account",
+        "summary": "Deletes the listed accounts and API keys, all of them or none",
         "tags": [
           "auth"
         ],
@@ -25824,6 +27910,7 @@
               "admin_target",
               "key_not_current",
               "last_owner",
+              "owner_alone",
               "owner_target"
             ],
             "open": true
@@ -25832,6 +27919,25 @@
             "listed": [
               "old_cookie",
               "session_gone"
+            ]
+          },
+          "bad_body": {
+            "listed": [
+              "body",
+              "malformed_json",
+              "trailing_data"
+            ]
+          },
+          "invalid_body": {
+            "listed": [
+              "body",
+              "no_change",
+              "unknown_field"
+            ]
+          },
+          "unsupported_media_type": {
+            "listed": [
+              "content_type"
             ]
           }
         },
@@ -63803,6 +65909,12 @@
       "remediation": "A key with this label already exists.",
       "status": 409
     },
+    "auth_key_required": {
+      "no_effect": true,
+      "pre_lookup": true,
+      "remediation": "This route needs an API key.",
+      "status": 403
+    },
     "auth_last_method": {
       "no_effect": false,
       "remediation": "The last sign-in method cannot be removed.",
@@ -63819,9 +65931,9 @@
       "remediation": "Passkeys are not available.",
       "status": 400
     },
-    "auth_password_login_disabled": {
+    "auth_password_owner_only": {
       "no_effect": true,
-      "remediation": "Password sign-in is turned off.",
+      "remediation": "Only the owner may use a password here.",
       "status": 403
     },
     "auth_password_rejected": {
@@ -63892,6 +66004,11 @@
       "no_effect": true,
       "remediation": "Authenticator apps are turned off in this app.",
       "status": 403
+    },
+    "auth_tree_changed": {
+      "no_effect": true,
+      "remediation": "Somebody joined since you looked. Look again before you delete.",
+      "status": 409
     },
     "auth_unknown_credential": {
       "no_effect": false,
