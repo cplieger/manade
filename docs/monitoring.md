@@ -79,12 +79,13 @@ The `id` is `manade` for the settings and the history, or `accounts` for the peo
 | --- | --- | --- |
 | `store_unreadable` | manade cannot read its data, so nobody knows what else is wrong. The API cannot answer | Read the log and check the disk that holds `DATA_DIR` |
 | `store_end_unknown` | manade does not know whether its last save is on the disk. It ends, and Docker starts it again | Nothing, if the code goes away. If it comes back, check the disk |
+| `store_gone` | The folder with the data, or a file in it, was deleted or replaced while manade ran. Nothing can be saved. Reading goes on | Bring the disk or the folder back. Saves then go on by themselves |
 | `store_saves_failing` | The disk has refused every save for 2 minutes or longer | Free some space, and check that the disk is not read-only |
 | `store_damaged` | The nightly check found damage in a file | [Bring back a backup](backups.md#bring-back-a-backup) from before the damage |
 | `store_disk_low` (warning) | The disk has less free space than the file is large, or less than 256 MB. An update or a backup may not fit | Free some space on the disk that holds `DATA_DIR` |
 | `store_log_long` (warning) | The write log of a file is longer than 64 MB. A read stays open, or the disk is slow | If the code stays, restart manade |
 | `backup_folder_gone` | The folder for the backups is not there, so manade makes none | Mount the share again, or choose another folder with [`backups.move`](api-reference.md#post-apibackupsmove-backupsmove) |
-| `backup_failed` | The last backup failed. manade tries a nightly one again after 15 minutes | Read `backup.failed` in the log |
+| `backup_failed` (alert `ManadeWarning`) | The last backup failed. manade tries a nightly one again after 15 minutes | Read `backup.failed` in the log |
 | `backup_late` | The nightly backup is 2 hours late | Read the lines in the log that begin with `backup.`, and check the folder |
 | `backup_old_stay` (warning) | manade could not delete an old backup, so the folder grows | Let manade delete files in the folder, or delete the old ones yourself |
 | `settings_unconfirmed` (warning) | Nobody has looked at the settings since they changed without a person, such as by a backup, a file or a new version. What waits stands in `effects`: `deletes` for the history and the backups, `starts` for new jobs. The code has no `id` | [Look at the settings](backups.md#look-at-the-settings-afterwards), and say that they are right |
