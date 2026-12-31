@@ -37,7 +37,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// startProgram runs the built `manade control-plane` over dataDir until stop, which
+// startProgram runs the built manade over dataDir until stop, which
 // answers how it ended. Its ports are free ones, and its sockets lie in a folder of
 // this test.
 func startProgram(t *testing.T, dataDir string, env ...string) (stdout, stderr *syncBuffer, stop func() error) {

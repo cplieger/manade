@@ -22,8 +22,7 @@ import (
 	"github.com/cplieger/manade/internal/signin/signintest"
 )
 
-// The start file as somebody copies it, which is to be the one beside the README once this
-// version replaces the running one: manade and a machine start, a person sets it up from
+// The start file as somebody copies it: manade and a machine start, a person sets it up from
 // outside with the code that a command on the server prints, and sees the machine there.
 // manade itself has no Docker.
 func TestTheStartFile(t *testing.T) {

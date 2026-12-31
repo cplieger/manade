@@ -15,7 +15,7 @@ import (
 )
 
 // Each line of the log begins with a name of the form area.object.event, so that a rule for
-// an alarm and a search find it in the next version too. The version before has its own.
+// an alarm and a search find it in the next version too.
 func TestEachLogLineHasAName(t *testing.T) {
 	name := regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2}$`)
 	methods := []string{"Debug", "Info", "Warn", "Error", "DebugContext", "InfoContext", "WarnContext", "ErrorContext", "Log", "LogAttrs"}
