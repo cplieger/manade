@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -193,12 +194,7 @@ func servePool(ctx context.Context, r *cpRun) int {
 		return outage(ctx, r, folder, err)
 	}
 	saved.opened(ctx, st, r.log)
-	code := serveStore(ctx, r, st, saved)
-	if err := st.Close(); err != nil {
-		r.log.Error("store.files.close_failed", "folder", folder, "error", err)
-		return 1
-	}
-	return code
+	return serveStore(ctx, r, st, saved)
 }
 
 // outage holds a control plane whose store cannot open, for err, until ctx
@@ -217,11 +213,34 @@ func outage(ctx context.Context, r *cpRun, folder string, err error) int {
 // Test seams for the end of the store's two files.
 var stopped, peopleStopped = (*store.Store).Stopped, (*store.Store).PeopleStopped
 
+// open is what the end closes, the last one first.
+type open []func(context.Context) error
+
+// take hands it over to who closes it from now on.
+func (o *open) take() []func(context.Context) error {
+	all := *o
+	*o = nil
+	return all
+}
+
+// giveUp closes what nobody has taken, for a start that fails.
+func (o *open) giveUp(ctx context.Context, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopWithin)
+	defer cancel()
+	for _, end := range slices.Backward(*o) {
+		if err := end(ctx); err != nil {
+			log.Error("controlplane.service.close_failed", "error", err)
+		}
+	}
+}
+
 // serveStore runs the pool and its loops over st until ctx ends or the store
-// stops.
+// stops, and closes st.
 func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) int {
+	ends := &open{func(context.Context) error { return st.Close() }}
+	defer ends.giveUp(ctx, r.log)
 	keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
-	defer closeKeys(keys, r.log)
+	*ends = append(*ends, func(context.Context) error { closeKeys(keys, r.log); return nil })
 	saved.keys.Store(keys)
 	secrets := secretsOf(keys)
 	source, err := newFeed(r, st, secrets)
@@ -229,7 +248,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		r.log.Error("controlplane.github.failed", "detail", "the way to GitHub could not be built", "error", err)
 		return 1
 	}
-	defer source.close(ctx)
+	*ends = append(*ends, func(ctx context.Context) error { source.close(ctx); return nil })
 	first, err := source.first(ctx)
 	if err != nil {
 		r.log.Error("controlplane.accounts.failed", "detail", "manade could not work out whom it serves", "error", err)
@@ -277,7 +296,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		r.log.Error("api.service.failed", "error", err)
 		return 1
 	}
-	defer ports.end(ctx, r.log)
+	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
 	keeper := history.NewHousekeeper(st, ports.whileServing(source.config.Load), r.log)
 	adm := httpserver.New(accessadmin.Handler(accessadmin.Config{Program: appName, Accounts: ports.accounts, Logger: r.log}))
 	adm.ConnContext = ownersock.ConnContext
@@ -301,7 +320,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		}})
 	}
 	if aln != nil {
-		parts = append(parts, lifecycle.Part{Name: "admin_socket", Last: true, Run: func(ctx context.Context) error { return httpserver.Run(ctx, adm, aln) }})
+		parts = append(parts, lifecycle.Part{Name: "admin_socket", Last: true, Optional: true, Run: func(ctx context.Context) error { return httpserver.Run(ctx, adm, aln) }})
 	}
 	if ports.ports != nil {
 		parts = append(parts, lifecycle.Part{Name: "api", Run: ports.run})
@@ -318,7 +337,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	running = append(running, ports.where()...)
 	r.log.Info("controlplane.service.ready", running...)
 	err = lifecycle.Run(ctx, lifecycle.Config{
-		Logger: r.log, Parts: parts, Within: stopWithin,
+		Logger: r.log, Parts: parts, Close: ends.take(), Within: stopWithin,
 		Drain: func() { r.health.beginDrain(); drainHook() },
 	})
 	if err != nil {

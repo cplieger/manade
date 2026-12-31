@@ -19,6 +19,7 @@ import (
 
 	"github.com/cplieger/go/core/masked/maskedtest"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
@@ -594,6 +595,28 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 			t.Fatalf("the control plane kept running with its ops listener stopped; log:\n%s", out.String())
 		}
 	})
+}
+
+// The jobs run on without the socket for the commands on the server, as they do when it does
+// not open.
+func TestControlPlaneRunsOnWithoutItsAdminSocket(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	useSocket(t)
+	fail := make(chan struct{})
+	old := listenAdmin
+	listenAdmin = func(c ownersock.Config) (net.Listener, error) {
+		ln, err := old(c)
+		return &failingListener{Listener: ln, fail: fail}, err
+	}
+	t.Cleanup(func() { listenAdmin = old })
+	out, stop := startControlPlane(t)
+	awaitHealthy(t, out)
+	close(fail)
+	waitFor(t, "the socket's failure", out, "msg=lifecycle.part.ended stage=admin_socket")
+	awaitHealthy(t, out)
+	if c := stop(); c != 0 {
+		t.Errorf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+	}
 }
 
 func TestControlPlaneRefusesItsOpsSettings(t *testing.T) {
