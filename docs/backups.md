@@ -106,7 +106,7 @@ To bring back the settings alone, without a restart, use [`backups.settings`](ap
 
 You can still sign in, since your account is in a file of its own. manade starts no job, and `status.get` has the code `store_damaged` with the name of the file in `id`.
 
-The restore above is then refused with `today_unreadable`, because what only the file of today has would be lost. That is what happened since the backup. If you agree, name the file in `agreed`:
+`backups.runs` then has `today_unreadable:manade` in `asks`, because what only the file of today has would be lost. That is what happened since the backup. The restore above is refused until you agree to that in `agreed`:
 
 ```sh
 person "$API/backups/restore" -H "Account-Expect: $WHO" \
@@ -223,7 +223,7 @@ manade does not start empty when a backup or its key file is still there. `/heal
 
 ## If the key file is lost
 
-Without the file at `KEY_PATH`, manade cannot open its secrets. Nobody can sign in, and the log says `store.key_file.missing`. Put the file back from a copy and restart manade.
+Without the file at `KEY_PATH`, manade cannot open its secrets. Nobody can sign in, and the log says `store.key_file.missing`. With the key file of another installation it says `store.key_file.foreign`. In both cases put the right file back from a copy and restart manade.
 
 If you have no copy, a backup helps:
 

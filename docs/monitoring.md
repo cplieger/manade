@@ -51,7 +51,7 @@ The `id` is the name of the kind of job, or GitHub's number of a repository for 
 | `runner_outdated` (warning) | GitHub soon sends no more jobs to the runner version in the image, or has stopped already. The warning comes 49 days before | Look for a newer image with [`profiles.pull`](api-reference.md#post-apiprofilesnamepull-profilespull). Rebuild your own image with a newer runner |
 | `jobs_without_profile` (warning) | Jobs have waited over 10 minutes for a kind that does not exist or may not serve the repository | Read the labels in [`jobs.list`](api-reference.md#get-apijobs-jobslist). Correct `runs-on`, add the kind, or give it the repository |
 | `jobs_held` | No job starts, since nobody has looked at the settings after a backup was brought back or a file of settings changed whom manade serves. Running jobs go on. The code has no `id` | [Look at the settings](backups.md#look-at-the-settings-afterwards), and say that they are right |
-| `settings_unreadable` | This version cannot read some settings. What they belong to is stopped. The code has no `id` | Find the lines in the log that begin with `settings.`. Save each thing that they name again |
+| `settings_invalid` | This version does not take some stored settings, such as after an update. What they belong to is stopped. The `id` is the section, such as `hosts` or `profiles` | Find the lines in the log that begin with `settings.`. Save each thing that they name again |
 
 ### GitHub
 
