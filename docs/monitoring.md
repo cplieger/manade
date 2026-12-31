@@ -200,6 +200,6 @@ Search the log for the names on this page, or for `"level":"ERROR"`.
 
 `/readyz` says whether people and machines can use manade. It also fails while nobody can sign in or other computers cannot connect.
 
-Docker checks manade every 30 seconds with `manade control-plane health`, which reads `/healthz`. It checks a machine with `manade host health`, which passes while the machine's firewall rules and its Docker work. A machine that waits for its first settings is unhealthy. Docker marks a container unhealthy after 3 failures. It tells nobody and does not restart the container.
+Docker checks manade every 30 seconds with `manade health`, which reads `/healthz`. It checks a machine with `manade host health`, which passes while the machine's firewall rules and its Docker work. A machine that waits for its first settings is unhealthy. Docker marks a container unhealthy after 3 failures. It tells nobody and does not restart the container.
 
 To check from outside, call `/healthz` every 60 seconds with a timeout of 5 seconds. Pass on status 200 only, and alert after 3 failures.

@@ -64,7 +64,7 @@ func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
 
 // A problem is an alert that wakes somebody, and a warning one that does not.
 func TestTheAlertRulesTellProblemsFromWarnings(t *testing.T) {
-	rules := alertrules.Load(t, "alerts/promql.yaml")
+	rules := alertrules.Load(t, "../../alerts/promql.yaml")
 	for alert, level := range map[string]health.Level{"ManadeProblem": health.LevelProblem, "ManadeWarning": health.LevelWarning} {
 		i := slices.IndexFunc(rules, func(r alertrules.Rule) bool { return r.Alert == alert })
 		if i < 0 {

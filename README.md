@@ -35,7 +35,6 @@ services:
   manade:
     image: ghcr.io/cplieger/manade:dev
     container_name: manade
-    command: ["control-plane"]
     restart: unless-stopped
     # A stop gives idle runners back to GitHub and waits for the last saves.
     stop_grace_period: 60s
@@ -51,11 +50,6 @@ services:
       # nightly backups, which lie on the disk of the data until then.
       # - "/path/to/backups:/backups"
       - "manade-hosts:/run/manade-hosts"
-    healthcheck:
-      test: ["CMD", "/manade", "control-plane", "health"]
-      interval: 30s
-      timeout: 10s
-      start_period: 2m
 
   # The machine that runs the jobs, with a Docker of its own inside. manade has no access to
   # the Docker of this computer, and neither has a job.

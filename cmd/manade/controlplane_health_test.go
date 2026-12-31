@@ -268,11 +268,11 @@ func TestTheHealthcheckOfAControlPlane(t *testing.T) {
 	}
 	t.Setenv("OPS_LISTEN_ADDR", m[1])
 	var said bytes.Buffer
-	if code := runControlPlane([]string{"health"}, &said); code != 0 || said.Len() != 0 {
+	if code := run([]string{"health"}, &said); code != 0 || said.Len() != 0 {
 		t.Errorf("beside a running one: %d, %s; want 0 and nothing said", code, &said)
 	}
 	stop()
-	if code := runControlPlane([]string{"health"}, &said); code != 1 || !strings.Contains(said.String(), "OPS_LISTEN_ADDR") {
+	if code := run([]string{"health"}, &said); code != 1 || !strings.Contains(said.String(), "OPS_LISTEN_ADDR") {
 		t.Errorf("with none: %d, %s; want 1 and the setting named", code, &said)
 	}
 }

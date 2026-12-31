@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# The app image's own test: the binary in the shipped base refuses a missing
-# credential, parses the example config, runs its healthcheck command and
-# carries its licence tree. A real start needs GitHub, so none is attempted.
+# The app image's own test: the binary in the shipped base refuses to start without its
+# data folder, starts with one and no network, passes the image's healthcheck, stops
+# cleanly, and carries its licence tree. GitHub and a machine come with the tests of
+# internal/hostit.
 # Usage: tests/image-test.sh [IMAGE] (default: manade:smoke)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 IMAGE="${1:-manade:smoke}"
 C_EMPTY="smoke-manade-empty-$$"
-C_CONFIG="smoke-manade-config-$$"
+C_RUN="smoke-manade-run-$$"
 C_HEALTH="smoke-manade-health-$$"
+DATA="smoke-manade-data-$$"
 TREE=""
 
 fail() {
   printf 'FAIL: %s\n' "$*" >&2
-  for c in "$C_EMPTY" "$C_CONFIG" "$C_HEALTH"; do
+  for c in "$C_EMPTY" "$C_RUN" "$C_HEALTH"; do
     if docker inspect "$c" >/dev/null 2>&1; then
       printf -- '--- %s logs (tail) ---\n' "$c" >&2
       docker logs "$c" 2>&1 | tail -40 >&2 || true
@@ -25,7 +27,8 @@ fail() {
 
 # shellcheck disable=SC2317,SC2329 # invoked through the EXIT trap
 cleanup() {
-  docker rm -f "$C_EMPTY" "$C_CONFIG" "$C_HEALTH" >/dev/null 2>&1 || true
+  docker rm -f "$C_EMPTY" "$C_RUN" "$C_HEALTH" >/dev/null 2>&1 || true
+  docker volume rm "$DATA" >/dev/null 2>&1 || true
   if [ -n "$TREE" ]; then rm -rf "$TREE"; fi
 }
 trap cleanup EXIT
@@ -52,44 +55,37 @@ user=$(docker image inspect -f '{{.Config.User}}' "$IMAGE")
 
 docker create --name "$C_EMPTY" --network none "$IMAGE" >/dev/null
 run_to_exit "$C_EMPTY"
-[ "$rc" -eq 1 ] || fail "with no environment manade exited $rc, want 1"
+[ "$rc" -eq 1 ] || fail "with no data folder manade exited $rc, want 1"
 case "$out" in
-  *'msg="manade stopped on a failure"'*GITHUB_APP_CLIENT_ID*) ;;
-  *) fail "with no environment manade did not refuse the missing credential: $out" ;;
+  *'the data folder is not mounted'*) ;;
+  *) fail "with no data folder manade did not say what is missing: $out" ;;
 esac
-printf 'manade image: no credential is refused with exit 1\n'
+printf 'manade image: no data folder is refused with exit 1\n'
 
-# The example config with a placeholder token passes the config layer, so
-# the refusal moves to the Docker socket the container lacks.
-docker create --name "$C_CONFIG" --network none \
-  -e GITHUB_TOKEN=not-a-real-token -e CONFIG_FILE=/tmp/config.yaml "$IMAGE" >/dev/null
-docker cp config.example.yaml "$C_CONFIG:/tmp/config.yaml" >/dev/null
-run_to_exit "$C_CONFIG"
-[ "$rc" -eq 1 ] || fail "with the example config manade exited $rc, want 1"
-case "$out" in
-  *'msg="manade starting"'*'msg="manade stopped on a failure"'*'DOCKER_SOCKET:'*) ;;
-  *) fail "the example config did not reach the Docker check: $out" ;;
-esac
-case "$out" in
-  *'error="config:'*) fail "the example config was refused: $out" ;;
-esac
-printf 'manade image: the example config parses and the start stops at the Docker socket\n'
-
-# The image's own HEALTHCHECK command, run with no server. go/health's probe
-# reads healthy when its marker's directory is unusable, so exit 1 here also
-# proves that directory is usable as uid 65532.
+# The image's own HEALTHCHECK command, run with no server beside it.
 mapfile -t probe < <(docker image inspect -f '{{range .Config.Healthcheck.Test}}{{println .}}{{end}}' "$IMAGE" | sed '/^$/d')
 if [ "${#probe[@]}" -lt 2 ] || [ "${probe[0]}" != CMD ]; then
   fail "the HEALTHCHECK is not in exec form: ${probe[*]:-none}"
 fi
 docker create --name "$C_HEALTH" --network none --entrypoint "${probe[1]}" "$IMAGE" "${probe[@]:2}" >/dev/null
 run_to_exit "$C_HEALTH"
-[ "$rc" -eq 1 ] || fail "the healthcheck with no server exited $rc, want 1"
-case "$out" in
-  *"unhealthy: marker absent"*) ;;
-  *) fail "the healthcheck with no server did not report the absent marker: $out" ;;
-esac
-printf 'manade image: the healthcheck reads unhealthy before the server writes its marker\n'
+[ "$rc" -eq 1 ] || fail "the healthcheck with no server exited $rc, want 1: $out"
+
+# A first start needs no network: whoever sets manade up connects GitHub later.
+docker run -d --name "$C_RUN" --network none -v "$DATA:/data" "$IMAGE" >/dev/null
+for _ in $(seq 1 90); do
+  state=$(docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' "$C_RUN")
+  [ "$state" = "running starting" ] || break
+  sleep 1
+done
+[ "$state" = "running healthy" ] || fail "after a first start the container is $state, want running healthy"
+version=$(docker exec "$C_RUN" /manade version)
+token=$(docker exec "$C_RUN" /manade admin setup-token 2>/dev/null) || fail "manade admin setup-token failed"
+[ -n "$token" ] || fail "manade admin setup-token printed nothing"
+timeout 60 docker stop -t 50 "$C_RUN" >/dev/null || fail "manade did not stop within 50 seconds"
+rc=$(docker inspect -f '{{.State.ExitCode}}' "$C_RUN")
+[ "$rc" -eq 0 ] || fail "a stopped manade exited $rc, want 0"
+printf 'manade image: %s starts, is healthy, gives a setup token and stops cleanly\n' "$version"
 
 TREE=$(mktemp -d)
 docker cp "$C_EMPTY:/usr/share/licenses" "$TREE/" >/dev/null || fail "the image has no readable /usr/share/licenses"

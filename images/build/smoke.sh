@@ -1,6 +1,6 @@
 #!/bin/bash
 # The build image's smoke test, run as the container's command by
-# internal/hostit's and internal/r5/jobspec's TestImages.
+# internal/hostit's TestImages.
 set -euo pipefail
 fail() {
   printf 'FAIL: %s\n' "$*" >&2

@@ -645,10 +645,3 @@ func TestControlPlaneRefusesItsOpsSettings(t *testing.T) {
 		})
 	}
 }
-
-func TestControlPlaneUsage(t *testing.T) {
-	var out bytes.Buffer
-	if code := run([]string{"control-plane", "now"}, &out); code != 2 || !strings.Contains(out.String(), controlPlaneUsage) {
-		t.Errorf("run(control-plane now) = %d, %q, want 2 and the usage line", code, out.String())
-	}
-}

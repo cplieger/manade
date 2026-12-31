@@ -4,19 +4,41 @@ services:
     image: ghcr.io/cplieger/manade:dev
     container_name: manade
     restart: unless-stopped
-    # Shutdown closes the GitHub sessions and removes idle runners, which takes
-    # up to 45 seconds. Docker's default of 10 seconds cuts it short.
+    # A stop gives idle runners back to GitHub and waits for the last saves.
     stop_grace_period: 60s
-    # The Docker socket's group, so the non-root pool can start containers. Put
-    # the output of "stat -c %g /var/run/docker.sock" in .env as DOCKER_GID.
-    group_add:
-      - "${DOCKER_GID:?set DOCKER_GID in .env}"
     environment:
-      - GITHUB_APP_CLIENT_ID  # the GitHub App's client ID, from .env
-      - "GITHUB_APP_PRIVATE_KEY_FILE=/config/github-app.pem"
+      ALLOWED_HOSTS: "manade"  # the name a program that reads the metrics uses
+    ports:
+      - "29260:29260"  # HTTPS
+      - "29263:29263"  # plain HTTP, which only sends a caller on to HTTPS
+      - "127.0.0.1:29261:29261"  # metrics and health, without a sign-in
     volumes:
-      # Create ./config with config.yaml and github-app.pem in it. Then run
-      # "sudo chown 65532:65532 config/github-app.pem" and "sudo chmod 600 config/github-app.pem".
-      - "./config:/config:ro"
-      # Mount the socket at the path it has on the host: DOCKER_SOCKET names both.
-      - "/var/run/docker.sock:/var/run/docker.sock"
+      - "manade-data:/data"
+      # A folder on another disk or on a network drive. Below it you choose one for the
+      # nightly backups, which lie on the disk of the data until then.
+      # - "/path/to/backups:/backups"
+      - "manade-hosts:/run/manade-hosts"
+
+  # The machine that runs the jobs, with a Docker of its own inside. manade has no access to
+  # the Docker of this computer, and neither has a job.
+  manade-host:
+    image: ghcr.io/cplieger/manade-runner:host-dev
+    container_name: manade-host
+    restart: unless-stopped
+    privileged: true  # for the Docker inside
+    # What all jobs may have together, and about 0.5 GB for the machine itself. A job of the
+    # kind that is there at first takes 4 GB, so 9g lets two run at once, and 5g one.
+    # The computer has to have that much itself. Without a limit the machine takes no job.
+    mem_limit: 9g
+    depends_on:
+      - manade  # so that a stop ends this one first, and its last jobs are still written down
+    # A stop waits for the running jobs, up to three hours. A restart of the computer does not.
+    stop_grace_period: 3h5m
+    volumes:
+      - "manade-hosts:/run/manade-hosts:ro"
+      - "manade-docker:/var/lib/docker"
+
+volumes:
+  manade-data:
+  manade-hosts:
+  manade-docker:

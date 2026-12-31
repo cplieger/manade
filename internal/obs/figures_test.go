@@ -62,7 +62,7 @@ func logged(t *testing.T, form slogx.Format) (lines []string) {
 // the name of the rule over the figures.
 func TestTheRulesOverTheLogReadWhatIsWritten(t *testing.T) {
 	released := map[string]string{"ManadeScopeNotServing": "ManadeProblem"}
-	for _, r := range alertrules.Load(t, "alerts/logql.yaml") {
+	for _, r := range alertrules.Load(t, "../../alerts/logql.yaml") {
 		released[r.Alert] = ""
 	}
 	alertrules.CheckLogQL(t, "alerts", alertrules.LogQL{

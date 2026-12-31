@@ -1,7 +1,5 @@
-# promtool test rules alerts/promql_test.yaml: one case or more per rule in
-# alerts/promql.yaml, each with a series that fires and one that must not.
-# time() starts at 0 here, so a timestamp series that holds 0 is one that
-# stopped moving at the start.
+# promtool test rules alerts/promql_test.yaml: each rule fires in a
+# case, and each code of manade_condition in the one that has it.
 rule_files:
   - promql.yaml
 evaluation_interval: 1m
@@ -9,7 +7,7 @@ tests:
   - name: ManadeDown on a failing scrape
     interval: 1m
     input_series:
-      - series: up{job="manade", instance="pool:9100"}
+      - series: 'up{job="manade", instance="manade:29261"}'
         values: 1 1 1 0x10
     alert_rule_test:
       - eval_time: 7m
@@ -21,18 +19,19 @@ tests:
           - exp_labels:
               severity: critical
               job: manade
-              instance: pool:9100
+              instance: manade:29261
             exp_annotations:
               summary: "manade is not answering its metrics scrape"
               description: >
                 The scrape of manade failed or found no target, so nothing
-                watches the runner pool. The container stopped, restarts in a
-                loop, or the scrape job name differs from "manade".
+                watches the machines and the jobs. The container stopped,
+                restarts in a loop, or the scrape job has another name than
+                "manade".
 
   - name: ManadeDown on a missing target
     interval: 1m
     input_series:
-      - series: up{job="other", instance="other:9100"}
+      - series: 'up{job="other", instance="other:1"}'
         values: 1x10
     alert_rule_test:
       - eval_time: 4m
@@ -47,116 +46,875 @@ tests:
             exp_annotations:
               summary: "manade is not answering its metrics scrape"
               description: >
-                The scrape of manade failed or found no target, so nothing watches the
-                runner pool. The container stopped, restarts in a loop, or the scrape
-                job name differs from "manade".
+                The scrape of manade failed or found no target, so nothing
+                watches the machines and the jobs. The container stopped,
+                restarts in a loop, or the scrape job has another name than
+                "manade".
 
-  - name: ManadePollStalled
+  - name: ManadeBootStalled over a start that fails again and again
     interval: 1m
     input_series:
-      - series: manade_poll_last_success_timestamp_seconds{scope="acme/app", profile="small"}
-        values: 0x20
-      - series: manade_poll_last_success_timestamp_seconds{scope="acme/app", profile="large"}
-        values: 0+60x20
+      - series: 'manade_booting{job="manade", instance="manade:29261"}'
+        values: 1x20 _x5 1x20
     alert_rule_test:
-      # Over 300 s old from 6m, so the 5-minute hold ends at 11m.
-      - eval_time: 10m
-        alertname: ManadePollStalled
+      - eval_time: 29m
+        alertname: ManadeBootStalled
         exp_alerts: []
-      - eval_time: 12m
-        alertname: ManadePollStalled
+      - eval_time: 31m
+        alertname: ManadeBootStalled
         exp_alerts:
           - exp_labels:
               severity: critical
-              scope: acme/app
-              profile: small
+              job: manade
+              instance: manade:29261
             exp_annotations:
-              summary: "manade has not polled scale set small in acme/app"
+              summary: "manade has not finished starting in 30 minutes"
               description: >
-                The last good poll of this scale set is over 5 minutes old, so
-                GitHub assigns it no jobs. GitHub may be unreachable, the
-                credential refused, or the scope not served.
+                manade has not finished a start in 30 minutes: one start never
+                ends, or each start fails. The log names the cause, such as a
+                store that does not open.
 
-  - name: ManadeScopeNotServing
+  - name: ManadeBootStalled not after a start
     interval: 1m
     input_series:
-      - series: manade_scope_serving{scope="acme/app"}
-        values: 0x15
-      - series: manade_scope_serving{scope="acme/web"}
-        values: 1x15
-      # Stopped for 5 minutes, then served again: shorter than the hold.
-      - series: manade_scope_serving{scope="acme/api"}
-        values: 0x5 1x10
+      - series: 'manade_booting{job="manade", instance="manade:29261"}'
+        values: 1x5 0x60
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: ManadeBootStalled
+        exp_alerts: []
+
+  - name: ManadeProblem for each code
+    interval: 1m
+    input_series:
+      - series: 'manade_condition{code="account_unreadable", id="5", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="account_without_key", id="5", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="api_closed", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="backup_folder_gone", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="backup_late", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="connection_unusable", id="home", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_certificate_not_renewed", id="nas", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_test_failed", id="nas", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_disconnected", id="nas", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_list_empty", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_listener_down", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_room_too_large", id="nas", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_settings_not_applied", id="nas", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_stopped", id="nas", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_without_memory_limit", id="nas", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="name_taken", id="repository:12:small", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="no_connection", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="place_not_served", id="repository:12", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="profile_not_ready", id="small", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="profile_stopped", id="small", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="jobs_held", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="settings_invalid", id="hosts", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="store_end_unknown", id="manade", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="store_damaged", id="manade", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="store_limit_reached", id="manade", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="store_gone", id="manade", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="store_saves_failing", id="manade", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="store_unreadable", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="tls_files_expiring", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="tls_files_failing", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="tls_reissue_failed", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="trusted_proxies_refused", id="proxy:1", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="trusted_proxies_unverifiable", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="account_rights_missing", id="5", job="manade", instance="manade:29261"}'
+        values: 1x100
     alert_rule_test:
       - eval_time: 9m
-        alertname: ManadeScopeNotServing
+        alertname: ManadeProblem
         exp_alerts: []
       - eval_time: 11m
-        alertname: ManadeScopeNotServing
+        alertname: ManadeProblem
         exp_alerts:
           - exp_labels:
               severity: critical
-              scope: acme/app
+              code: account_unreadable
+              id: 5
+              job: manade
+              instance: manade:29261
             exp_annotations:
-              summary: "manade stopped serving acme/app"
+              summary: "manade: account_unreadable 5"
               description: >
-                The pool runs no jobs for this scope. The repository turned public, a
-                visibility or runner group read failed, or another pool holds the
-                scope's sessions. The pool logs which, naming the scope.
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: account_without_key
+              id: 5
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: account_without_key 5"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: api_closed
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: api_closed "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: backup_folder_gone
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: backup_folder_gone "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: backup_late
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: backup_late "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: connection_unusable
+              id: home
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: connection_unusable home"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: host_certificate_not_renewed
+              id: nas
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_certificate_not_renewed nas"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: host_test_failed
+              id: nas
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_test_failed nas"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: host_disconnected
+              id: nas
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_disconnected nas"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: host_list_empty
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_list_empty "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: host_listener_down
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_listener_down "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: host_room_too_large
+              id: nas
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_room_too_large nas"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: host_settings_not_applied
+              id: nas
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_settings_not_applied nas"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: host_stopped
+              id: nas
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_stopped nas"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: host_without_memory_limit
+              id: nas
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_without_memory_limit nas"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: name_taken
+              id: repository:12:small
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: name_taken repository:12:small"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: no_connection
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: no_connection "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: place_not_served
+              id: repository:12
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: place_not_served repository:12"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: profile_not_ready
+              id: small
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: profile_not_ready small"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: profile_stopped
+              id: small
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: profile_stopped small"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: jobs_held
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: jobs_held "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: settings_invalid
+              id: hosts
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: settings_invalid hosts"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: store_end_unknown
+              id: manade
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: store_end_unknown manade"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: store_damaged
+              id: manade
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: store_damaged manade"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: store_limit_reached
+              id: manade
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: store_limit_reached manade"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: store_gone
+              id: manade
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: store_gone manade"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: store_saves_failing
+              id: manade
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: store_saves_failing manade"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: store_unreadable
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: store_unreadable "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: tls_files_expiring
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: tls_files_expiring "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: tls_files_failing
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: tls_files_failing "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: tls_reissue_failed
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: tls_reissue_failed "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: trusted_proxies_refused
+              id: proxy:1
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: trusted_proxies_refused proxy:1"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: trusted_proxies_unverifiable
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: trusted_proxies_unverifiable "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+
+  - name: ManadeWarning for each code
+    interval: 1m
+    input_series:
+      - series: 'manade_condition{code="account_rights_missing", id="5", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="backup_failed", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="backup_old_stay", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="connection_unread", id="home", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="connection_unused", id="home", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="data_reach_wide", id="store:folder", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_limits_not_enforced", id="nas", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_list_refused", id="host:1", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_setting_refused", id="host:1", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="jobs_without_profile", id="12", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="settings_unconfirmed", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="runner_outdated", id="small", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="runner_variable_not_set", id="12", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="store_disk_low", id="manade", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="store_limit_near", id="manade", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="store_log_long", id="manade", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="tls_candidate_root_invalid", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="tls_leaf_file_unwritten", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="tls_root_expiring", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="account_unreadable", id="5", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="host_waits_for_jobs", id="nas", job="manade", instance="manade:29261"}'
+        values: 1x100
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: ManadeWarning
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: ManadeWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              code: account_rights_missing
+              id: 5
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: account_rights_missing 5"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: backup_failed
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: backup_failed "
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: backup_old_stay
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: backup_old_stay "
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: connection_unread
+              id: home
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: connection_unread home"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: connection_unused
+              id: home
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: connection_unused home"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: data_reach_wide
+              id: store:folder
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: data_reach_wide store:folder"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: host_limits_not_enforced
+              id: nas
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_limits_not_enforced nas"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: host_list_refused
+              id: host:1
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_list_refused host:1"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: host_setting_refused
+              id: host:1
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: host_setting_refused host:1"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: jobs_without_profile
+              id: 12
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: jobs_without_profile 12"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: settings_unconfirmed
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: settings_unconfirmed "
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: runner_outdated
+              id: small
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: runner_outdated small"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: runner_variable_not_set
+              id: 12
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: runner_variable_not_set 12"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: store_disk_low
+              id: manade
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: store_disk_low manade"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: store_limit_near
+              id: manade
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: store_limit_near manade"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: store_log_long
+              id: manade
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: store_log_long manade"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: tls_candidate_root_invalid
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: tls_candidate_root_invalid "
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: tls_leaf_file_unwritten
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: tls_leaf_file_unwritten "
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: tls_root_expiring
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: tls_root_expiring "
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+
+  - name: No alert for what is well
+    interval: 1m
+    input_series:
+      - series: 'manade_condition{code="no_connection", job="manade", instance="manade:29261"}'
+        values: 0x100
+      - series: 'manade_condition{code="tls_root_expiring", job="manade", instance="manade:29261"}'
+        values: 0x100
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ManadeProblem
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: ManadeWarning
+        exp_alerts: []
 
   - name: ManadeRunnerStartsFailing
     interval: 1m
     input_series:
-      # Only errors: fires.
-      - series: manade_runner_starts_total{scope="acme/app", profile="small", result="error"}
-        values: 0+1x20
-      - series: manade_runner_starts_total{scope="acme/app", profile="small", result="ok"}
-        values: 0x20
-      # Errors beside good starts: the scale set still starts runners.
-      - series: manade_runner_starts_total{scope="acme/app", profile="large", result="error"}
-        values: 0+1x20
-      - series: manade_runner_starts_total{scope="acme/app", profile="large", result="ok"}
-        values: 0+1x20
-      # No starts at all: an idle scale set.
-      - series: manade_runner_starts_total{scope="acme", profile="small", result="error"}
-        values: 0x20
-      - series: manade_runner_starts_total{scope="acme", profile="small", result="ok"}
-        values: 0x20
+      - series: 'manade_runner_starts_total{host="nas", scope="acme/app", profile="small", result="error", job="manade", instance="manade:29261"}'
+        values: 0x5 1x20
+      - series: 'manade_runner_starts_total{host="nas", scope="acme/app", profile="small", result="ok", job="manade", instance="manade:29261"}'
+        values: 0x25
+      - series: 'manade_runner_starts_total{host="pi", scope="acme/app", profile="small", result="ok", job="manade", instance="manade:29261"}'
+        values: 0+1x25
+      - series: 'manade_runner_starts_total{host="nas", scope="acme/web", profile="small", result="error", job="manade", instance="manade:29261"}'
+        values: 0x5 1x20
+      - series: 'manade_runner_starts_total{host="nas", scope="acme/web", profile="small", result="ok", job="manade", instance="manade:29261"}'
+        values: 0x7 1x18
     alert_rule_test:
-      - eval_time: 16m
+      - eval_time: 5m
+        alertname: ManadeRunnerStartsFailing
+        exp_alerts: []
+      - eval_time: 9m
         alertname: ManadeRunnerStartsFailing
         exp_alerts:
           - exp_labels:
               severity: critical
+              host: nas
               scope: acme/app
               profile: small
+              job: manade
+              instance: manade:29261
             exp_annotations:
-              summary: "manade cannot start small runners in acme/app"
+              summary: "nas cannot start small runners for acme/app"
               description: >
-                Every runner start for this scale set failed in the last 15
-                minutes, so its jobs wait. Docker refused the image or the
-                container, or GitHub refused the runner's registration.
-
-  - name: ManadeRunnerStartsFailing clears after a good start
-    interval: 1m
-    input_series:
-      - series: manade_runner_starts_total{scope="acme/app", profile="small", result="error"}
-        values: 0+1x30
-      - series: manade_runner_starts_total{scope="acme/app", profile="small", result="ok"}
-        values: 0x20 1x10
-    alert_rule_test:
-      - eval_time: 25m
-        alertname: ManadeRunnerStartsFailing
-        exp_alerts: []
+                Every start of a runner of this kind on this machine failed
+                in the last 15 minutes. The machine refused the image or the
+                container, or GitHub refused the runner. The log says which.
 
   - name: ManadeAssignedNotStarted
     interval: 1m
     input_series:
-      - series: manade_jobs_assigned_unstarted{scope="acme/app", profile="small"}
-        values: 1x15
-      # A runner took the job after 5 minutes.
-      - series: manade_jobs_assigned_unstarted{scope="acme/app", profile="large"}
-        values: 1x5 0x10
+      - series: 'manade_jobs_assigned_unstarted{scope="acme/app", profile="small", job="manade", instance="manade:29261"}'
+        values: 2x30
+      - series: 'manade_runner_exits_total{host="nas", scope="acme/app", profile="small", reason="completed", job="manade", instance="manade:29261"}'
+        values: 5x30
+      - series: 'manade_jobs_assigned_unstarted{scope="acme/busy", profile="small", job="manade", instance="manade:29261"}'
+        values: 1x30
+      - series: 'manade_runner_exits_total{host="nas", scope="acme/busy", profile="small", reason="completed", job="manade", instance="manade:29261"}'
+        values: 0+1x30
     alert_rule_test:
       - eval_time: 9m
         alertname: ManadeAssignedNotStarted
@@ -168,17 +926,19 @@ tests:
               severity: critical
               scope: acme/app
               profile: small
+              job: manade
+              instance: manade:29261
             exp_annotations:
-              summary: "GitHub assigned small jobs in acme/app that no runner took"
+              summary: "No runner took jobs of acme/app for small"
               description: >
-                Jobs GitHub assigned to this scale set have waited 10 minutes for a
-                runner, past GitHub's two 5-minute reassignments. Runner starts are
-                failing, or a restart left more assigned jobs than the budget funds.
+                For 10 minutes a job that GitHub gave manade had no runner,
+                and no other one of this kind ended there. Starts fail, or no
+                machine has room for this kind.
 
   - name: ManadeQueueBackedUp
     interval: 1m
     input_series:
-      - series: manade_queue_head_wait_seconds
+      - series: 'manade_queue_head_wait_seconds{job="manade", instance="manade:29261"}'
         values: 0+60x40
     alert_rule_test:
       - eval_time: 30m
@@ -189,63 +949,43 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              job: manade
+              instance: manade:29261
             exp_annotations:
-              summary: "The oldest job in manade's queue has waited over 30 minutes"
+              summary: "The oldest job has waited for a place for over 30 minutes"
               description: >
-                The budget is full and repository jobs wait their turn. Raise
-                the capacity budget or a profile's limits, or look for runners
-                that hang. Jobs of organization and enterprise scopes are not
-                counted.
-
-  - name: ManadeQueueReadsStale
-    interval: 1m
-    input_series:
-      - series: manade_queue_read_last_success_timestamp_seconds{scope="acme/app"}
-        values: 0x20
-      - series: manade_queue_read_last_success_timestamp_seconds{scope="acme/web"}
-        values: 0+60x20
-    alert_rule_test:
-      # Over 300 s old from 6m, so the 10-minute hold ends at 16m.
-      - eval_time: 15m
-        alertname: ManadeQueueReadsStale
-        exp_alerts: []
-      - eval_time: 17m
-        alertname: ManadeQueueReadsStale
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              scope: acme/app
-            exp_annotations:
-              summary: "manade cannot read the queued jobs of acme/app"
-              description: >
-                The last complete read of this repository's queued jobs is over 5
-                minutes old, so the pool funds none of its new jobs. The usual causes
-                are a missing Actions read permission, a rate limit or a GitHub
-                outage.
+                GET /api/jobs says what each job waits for. Most often the
+                machines are full: give them more room or the kinds of job
+                less, add a machine, or look for jobs that hang.
 
   - name: ManadeRunnerOOMKilled
     interval: 1m
     input_series:
-      - series: manade_runner_exits_total{scope="acme/app", profile="small", reason="oom"}
-        values: 0x3 1x80
-      - series: manade_runner_exits_total{scope="acme/app", profile="small", reason="completed"}
-        values: 0+1x80
+      - series: 'manade_runner_exits_total{host="nas", scope="acme/app", profile="small", reason="oom", job="manade", instance="manade:29261"}'
+        values: 0x5 1x70
+      - series: 'manade_runner_exits_total{host="nas", scope="acme/app", profile="small", reason="completed", job="manade", instance="manade:29261"}'
+        values: 0+1x75
     alert_rule_test:
+      - eval_time: 4m
+        alertname: ManadeRunnerOOMKilled
+        exp_alerts: []
       - eval_time: 10m
         alertname: ManadeRunnerOOMKilled
         exp_alerts:
           - exp_labels:
               severity: warning
+              host: nas
               scope: acme/app
               profile: small
               reason: oom
+              job: manade
+              instance: manade:29261
             exp_annotations:
-              summary: "A small runner in acme/app ran out of memory"
+              summary: "A small job of acme/app ran out of memory"
               description: >
-                The kernel killed a runner of this profile at its memory limit
-                in the last hour, so its job ended early. Raise the profile's
-                memory, or make the job use less.
-      # The kill at 3m is out of the hour's window by 70m.
+                A runner of this kind reached its memory limit in the last
+                hour, so its job ended early. Give the kind more memory, or
+                make the job use less.
       - eval_time: 70m
         alertname: ManadeRunnerOOMKilled
         exp_alerts: []
@@ -253,519 +993,219 @@ tests:
   - name: ManadeReconcileStalled
     interval: 1m
     input_series:
-      # Good passes until 5m, then none.
-      - series: manade_reconcile_last_success_timestamp_seconds
-        values: 0+60x5 300x15
+      - series: 'manade_reconcile_deadline_timestamp_seconds{host="nas", job="manade", instance="manade:29261"}'
+        values: 60x30
+      - series: 'manade_reconcile_deadline_timestamp_seconds{host="pi", job="manade", instance="manade:29261"}'
+        values: 60+60x30
+      - series: 'manade_reconcile_deadline_timestamp_seconds{host="gone", job="manade", instance="manade:29261"}'
+        values: 0x30
+      - series: 'manade_host_connected{host="gone", job="manade", instance="manade:29261"}'
+        values: 0x30
+      - series: 'manade_reconcile_deadline_timestamp_seconds{host="new", job="manade", instance="manade:29261"}'
+        values: 0x30
+      - series: 'manade_host_connected{host="new", job="manade", instance="manade:29261"}'
+        values: 0x8 1x20
+      - series: 'manade_reconcile_deadline_timestamp_seconds{host="nas", job="manade", instance="starting:29261"}'
+        values: 0x30
+      - series: 'manade_host_connected{host="nas", job="manade", instance="starting:29261"}'
+        values: 1x30
+      - series: 'manade_booting{job="manade", instance="starting:29261"}'
+        values: 1x30
     alert_rule_test:
-      - eval_time: 10m
+      - eval_time: 3m
         alertname: ManadeReconcileStalled
         exp_alerts: []
-      - eval_time: 12m
+      - eval_time: 10m
         alertname: ManadeReconcileStalled
         exp_alerts:
           - exp_labels:
               severity: warning
+              host: nas
+              job: manade
+              instance: manade:29261
             exp_annotations:
-              summary: "manade's reconciler has not finished a pass in 5 minutes"
+              summary: "manade has not looked after machine nas for minutes"
               description: >
-                The reconciler removes ended runners and frees their budget every 30
-                seconds. While it fails, ended runners keep their reservations and the
-                pool starts fewer jobs. Docker may be unreachable.
+                The loop that removes ended runners of this machine and frees
+                their room did not end in time. While it stands still, ended
+                runners keep their room and fewer jobs start.
+      - eval_time: 18m
+        alertname: ManadeReconcileStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: nas
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade has not looked after machine nas for minutes"
+              description: >
+                The loop that removes ended runners of this machine and frees
+                their room did not end in time. While it stands still, ended
+                runners keep their room and fewer jobs start.
+          - exp_labels:
+              severity: warning
+              host: new
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade has not looked after machine new for minutes"
+              description: >
+                The loop that removes ended runners of this machine and frees
+                their room did not end in time. While it stands still, ended
+                runners keep their room and fewer jobs start.
+
+  - name: ManadeHousekeepingStalled
+    interval: 1m
+    input_series:
+      - series: 'manade_housekeeping_deadline_timestamp_seconds{job="manade", instance="manade:29261"}'
+        values: 60x90
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: ManadeHousekeepingStalled
+        exp_alerts: []
+      - eval_time: 68m
+        alertname: ManadeHousekeepingStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade has not cleaned up its history in time"
+              description: >
+                The run that deletes old jobs from the history did not end in
+                time, so the store grows. The log says why.
+
+  - name: ManadeHousekeepingStalled not before its first run
+    interval: 1m
+    input_series:
+      - series: 'manade_housekeeping_deadline_timestamp_seconds{job="manade", instance="manade:29261"}'
+        values: 0x90
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ManadeHousekeepingStalled
+        exp_alerts: []
 
   - name: ManadeImageStale
     interval: 1m
     input_series:
-      # Never pulled: the gauge holds 0.
-      - series: manade_image_checked_timestamp_seconds{profile="small"}
-        values: 0x4600
-      # Checked every minute.
-      - series: manade_image_checked_timestamp_seconds{profile="large"}
-        values: 0+60x4600
-      # Checked once at 2h, then never again: stale from 74h.
-      - series: manade_image_checked_timestamp_seconds{profile="browser"}
-        values: 0+60x120 7200x4480
+      - series: 'manade_host_image_check_deadline_timestamp_seconds{host="nas", profile="small", job="manade", instance="manade:29261"}'
+        values: 60x3000
+      - series: 'manade_host_image_check_deadline_timestamp_seconds{host="pi", profile="small", job="manade", instance="manade:29261"}'
+        values: 0x45 6000000x2955
     alert_rule_test:
-      # 72 hours is 4320 minutes; the 15-minute hold ends at 72h16m.
-      - eval_time: 72h10m
+      - eval_time: 2881m
         alertname: ManadeImageStale
         exp_alerts: []
-      - eval_time: 72h20m
+      - eval_time: 2950m
         alertname: ManadeImageStale
         exp_alerts:
           - exp_labels:
               severity: warning
+              host: nas
               profile: small
+              job: manade
+              instance: manade:29261
             exp_annotations:
-              summary: "manade has no recent good check of profile small's image"
+              summary: "nas cannot check the small image"
               description: >
-                The profile's image had no good pull or check in 72 hours, or none
-                since manade started. Its jobs run on an old image, or cannot run
-                at all. Check the registry, its credentials and the image
-                reference.
-      - eval_time: 74h10m
-        alertname: ManadeImageStale
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              profile: small
-            exp_annotations:
-              summary: "manade has no recent good check of profile small's image"
-              description: >
-                The profile's image had no good pull or check in 72 hours, or none
-                since manade started. Its jobs run on an old image, or cannot run
-                at all. Check the registry, its credentials and the image
-                reference.
-      - eval_time: 74h20m
-        alertname: ManadeImageStale
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              profile: small
-            exp_annotations:
-              summary: "manade has no recent good check of profile small's image"
-              description: >
-                The profile's image had no good pull or check in 72 hours, or none
-                since manade started. Its jobs run on an old image, or cannot run
-                at all. Check the registry, its credentials and the image
-                reference.
-          - exp_labels:
-              severity: warning
-              profile: browser
-            exp_annotations:
-              summary: "manade has no recent good check of profile browser's image"
-              description: >
-                The profile's image had no good pull or check in 72 hours, or none
-                since manade started. Its jobs run on an old image, or cannot run
-                at all. Check the registry, its credentials and the image
-                reference.
+                The machine had no good look at this image for two days, or
+                none yet. Jobs run with an old one, or none run. The registry
+                does not answer, or the image is none for manade: GET
+                /api/profiles says which.
 
-  - name: ManadeImageStale after a restart
+  - name: ManadePollStalled
     interval: 1m
     input_series:
-      # Checked every minute for 80 hours, then a restart: the gauge holds 0
-      # for 2 minutes until the check right after the start, as it does for
-      # a tag Docker already has.
-      - series: manade_image_checked_timestamp_seconds{profile="small"}
-        values: 0+60x4800 0x1 288180+60x60
-      # The same restart with a registry that refuses every check.
-      - series: manade_image_checked_timestamp_seconds{profile="large"}
-        values: 0+60x4800 0x62
+      - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/app", profile="small", job="manade", instance="manade:29261"}'
+        values: 0x30
+      - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/api", profile="small", job="manade", instance="manade:29261"}'
+        values: 0+60x30
     alert_rule_test:
-      - eval_time: 80h20m
-        alertname: ManadeImageStale
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              profile: large
-            exp_annotations:
-              summary: "manade has no recent good check of profile large's image"
-              description: >
-                The profile's image had no good pull or check in 72 hours, or none
-                since manade started. Its jobs run on an old image, or cannot run
-                at all. Check the registry, its credentials and the image
-                reference.
-
-  - name: ManadeBootStalled
-    interval: 1m
-    input_series:
-      # A start stuck on a pull: the boot never ends.
-      - series: manade_booting
-        values: 1x40
-    alert_rule_test:
-      - eval_time: 29m
-        alertname: ManadeBootStalled
+      - eval_time: 10m
+        alertname: ManadePollStalled
         exp_alerts: []
-      - eval_time: 31m
-        alertname: ManadeBootStalled
+      - eval_time: 12m
+        alertname: ManadePollStalled
         exp_alerts:
           - exp_labels:
               severity: critical
+              scope: acme/app
+              profile: small
+              job: manade
+              instance: manade:29261
             exp_annotations:
-              summary: "manade has not finished starting in 30 minutes"
+              summary: "manade does not ask GitHub for small jobs of acme/app"
               description: >
-                manade has not finished a start in 30 minutes: one start never
-                ends, or each start fails and restarts. A stalled registry pull or
-                a setting GitHub or Docker refuses is the usual cause, which the log
-                names.
+                manade serves this repository or organization, and its last
+                good question to GitHub is over 5 minutes old, so it gets no
+                new jobs. GitHub does not answer, or manade hangs. The log
+                names a failure.
 
-  # A first start that pulls for 15 minutes, at 100h, so a seed of 0 reads as
-  # older than 72 hours as it does on a real clock. Every series holds its
-  # seed until the step that first moves it: images come into service at 12m
-  # and 15m, the visibility proof at 14m, boot's closing reconciler pass at
-  # 15m, the first poll at 16m and the first complete queue read at 17m. The
-  # browser image's pull fails.
-  - name: A cold boot of 15 minutes
+  - name: ManadeQueueReadsStale after its time, and never read at all
     interval: 1m
     input_series:
-      - series: manade_booting
-        values: _x6000 1x14 0x25
-      - series: manade_poll_last_success_timestamp_seconds{scope="acme/app", profile="small"}
-        values: _x6000 360000x15 360960+60x24
-      - series: manade_scope_serving{scope="acme/app"}
-        values: _x6000 0x13 1x26
-      - series: manade_queue_read_last_success_timestamp_seconds{scope="acme/app"}
-        values: _x6000 360000x16 361020+60x23
-      - series: manade_reconcile_last_success_timestamp_seconds
-        values: _x6000 360000x14 360900+60x25
-      - series: manade_image_checked_timestamp_seconds{profile="small"}
-        values: _x6000 0x11 360720+60x28
-      - series: manade_image_checked_timestamp_seconds{profile="large"}
-        values: _x6000 0x14 360900+60x25
-      - series: manade_image_checked_timestamp_seconds{profile="browser"}
-        values: _x6000 0x40
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/app", job="manade", instance="manade:29261"}'
+        values: 60x30
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/web", job="manade", instance="manade:29261"}'
+        values: 0x30
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/api", job="manade", instance="manade:29261"}'
+        values: 60+60x30
+      - series: 'manade_booting{job="manade", instance="manade:29261"}'
+        values: 0x30
     alert_rule_test:
-      - eval_time: 100h14m
-        alertname: ManadeReconcileStalled
-        exp_alerts: []
-      - eval_time: 100h12m
-        alertname: ManadeScopeNotServing
-        exp_alerts: []
-      - eval_time: 100h14m
-        alertname: ManadePollStalled
-        exp_alerts: []
-      - eval_time: 100h15m
-        alertname: ManadeImageStale
-        exp_alerts: []
-      - eval_time: 100h16m
+      - eval_time: 14m
         alertname: ManadeQueueReadsStale
         exp_alerts: []
-      - eval_time: 100h20m
-        alertname: ManadePollStalled
-        exp_alerts: []
-      - eval_time: 100h20m
-        alertname: ManadeBootStalled
-        exp_alerts: []
-      - eval_time: 100h31m
-        alertname: ManadeBootStalled
-        exp_alerts: []
-      # The failed pull still fires, 15 minutes after the start finished.
-      - eval_time: 100h29m
-        alertname: ManadeImageStale
-        exp_alerts: []
-      - eval_time: 100h31m
-        alertname: ManadeImageStale
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              profile: browser
-            exp_annotations:
-              summary: "manade has no recent good check of profile browser's image"
-              description: >
-                The profile's image had no good pull or check in 72 hours, or none
-                since manade started. Its jobs run on an old image, or cannot run
-                at all. Check the registry, its credentials and the image
-                reference.
-
-  # Two pools under one scrape job: pool b is still starting, and pool a has
-  # started with every one of its loops stopped. Pool b's start must not hide
-  # pool a's alerts, while pool b's own alerts wait.
-  - name: One pool starting beside a stalled pool
-    interval: 1m
-    input_series:
-      - series: manade_booting{job="manade", instance="a:9100"}
-        values: 0x4400
-      - series: manade_booting{job="manade", instance="b:9100"}
-        values: 1x4400
-      - series: manade_poll_last_success_timestamp_seconds{job="manade", instance="a:9100", scope="acme/app", profile="small"}
-        values: 0x4400
-      - series: manade_poll_last_success_timestamp_seconds{job="manade", instance="b:9100", scope="acme/app", profile="small"}
-        values: 0x4400
-      - series: manade_scope_serving{job="manade", instance="a:9100", scope="acme/app"}
-        values: 0x4400
-      - series: manade_scope_serving{job="manade", instance="b:9100", scope="acme/app"}
-        values: 0x4400
-      - series: manade_queue_read_last_success_timestamp_seconds{job="manade", instance="a:9100", scope="acme/app"}
-        values: 0x4400
-      - series: manade_queue_read_last_success_timestamp_seconds{job="manade", instance="b:9100", scope="acme/app"}
-        values: 0x4400
-      - series: manade_reconcile_last_success_timestamp_seconds{job="manade", instance="a:9100"}
-        values: 0x4400
-      - series: manade_reconcile_last_success_timestamp_seconds{job="manade", instance="b:9100"}
-        values: 0x4400
-      - series: manade_image_checked_timestamp_seconds{job="manade", instance="a:9100", profile="small"}
-        values: 0x4400
-      - series: manade_image_checked_timestamp_seconds{job="manade", instance="b:9100", profile="small"}
-        values: 0x4400
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: ManadePollStalled
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              job: manade
-              instance: a:9100
-              scope: acme/app
-              profile: small
-            exp_annotations:
-              summary: "manade has not polled scale set small in acme/app"
-              description: >
-                The last good poll of this scale set is over 5 minutes old, so
-                GitHub assigns it no jobs. GitHub may be unreachable, the
-                credential refused, or the scope not served.
-      - eval_time: 20m
-        alertname: ManadeScopeNotServing
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              job: manade
-              instance: a:9100
-              scope: acme/app
-            exp_annotations:
-              summary: "manade stopped serving acme/app"
-              description: >
-                The pool runs no jobs for this scope. The repository turned public, a
-                visibility or runner group read failed, or another pool holds the
-                scope's sessions. The pool logs which, naming the scope.
-      - eval_time: 20m
-        alertname: ManadeQueueReadsStale
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              job: manade
-              instance: a:9100
-              scope: acme/app
-            exp_annotations:
-              summary: "manade cannot read the queued jobs of acme/app"
-              description: >
-                The last complete read of this repository's queued jobs is over 5
-                minutes old, so the pool funds none of its new jobs. The usual causes
-                are a missing Actions read permission, a rate limit or a GitHub
-                outage.
-      - eval_time: 20m
-        alertname: ManadeReconcileStalled
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              job: manade
-              instance: a:9100
-            exp_annotations:
-              summary: "manade's reconciler has not finished a pass in 5 minutes"
-              description: >
-                The reconciler removes ended runners and frees their budget every 30
-                seconds. While it fails, ended runners keep their reservations and the
-                pool starts fewer jobs. Docker may be unreachable.
-      - eval_time: 72h20m
-        alertname: ManadeImageStale
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              job: manade
-              instance: a:9100
-              profile: small
-            exp_annotations:
-              summary: "manade has no recent good check of profile small's image"
-              description: >
-                The profile's image had no good pull or check in 72 hours, or none
-                since manade started. Its jobs run on an old image, or cannot run
-                at all. Check the registry, its credentials and the image
-                reference.
-
-  # Every start fails within one scrape: Docker starts the container again a
-  # minute later, so each process is scraped once and goes stale. The streak
-  # counts from its first start at 0m, never from the current process, and the
-  # scrape alone never stays down for ManadeDown's 5 minutes.
-  - name: ManadeBootStalled through a loop of failed starts
-    interval: 1m
-    input_series:
-      - series: manade_booting{job="manade", instance="pool:9100"}
-        values: 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale
-      - series: up{job="manade", instance="pool:9100"}
-        values: 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0
-    alert_rule_test:
-      - eval_time: 29m
-        alertname: ManadeBootStalled
-        exp_alerts: []
-      - eval_time: 31m
-        alertname: ManadeBootStalled
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              job: manade
-              instance: pool:9100
-            exp_annotations:
-              summary: "manade has not finished starting in 30 minutes"
-              description: >
-                manade has not finished a start in 30 minutes: one start never
-                ends, or each start fails and restarts. A stalled registry pull or
-                a setting GitHub or Docker refuses is the usual cause, which the log
-                names.
-      - eval_time: 31m
-        alertname: ManadeDown
-        exp_alerts: []
-
-  # A pool that served for 10 minutes, then every start fails from 11m: the
-  # streak counts from 11m.
-  - name: ManadeBootStalled after a serving pool falls into a loop of failed starts
-    interval: 1m
-    input_series:
-      - series: manade_booting{job="manade", instance="pool:9100"}
-        values: 0x10 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale 1 stale stale
-    alert_rule_test:
-      - eval_time: 40m
-        alertname: ManadeBootStalled
-        exp_alerts: []
-      - eval_time: 42m
-        alertname: ManadeBootStalled
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              job: manade
-              instance: pool:9100
-            exp_annotations:
-              summary: "manade has not finished starting in 30 minutes"
-              description: >
-                manade has not finished a start in 30 minutes: one start never
-                ends, or each start fails and restarts. A stalled registry pull or
-                a setting GitHub or Docker refuses is the usual cause, which the log
-                names.
-
-  # A pool that served for 10 minutes, then stopped: its scrape fails and its
-  # series go stale. ManadeDown pages and the boot rule stays quiet.
-  - name: A serving pool that stops
-    interval: 1m
-    input_series:
-      - series: up{job="manade", instance="pool:9100"}
-        values: 1x10 0x40
-      - series: manade_booting{job="manade", instance="pool:9100"}
-        values: 0x10 stale
-    alert_rule_test:
-      - eval_time: 15m
-        alertname: ManadeDown
-        exp_alerts: []
-      - eval_time: 17m
-        alertname: ManadeDown
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              job: manade
-              instance: pool:9100
-            exp_annotations:
-              summary: "manade is not answering its metrics scrape"
-              description: >
-                The scrape of manade failed or found no target, so nothing
-                watches the runner pool. The container stopped, restarts in a
-                loop, or the scrape job name differs from "manade".
-      - eval_time: 45m
-        alertname: ManadeBootStalled
-        exp_alerts: []
-
-  # A pool that served for 11 minutes, then restarted, and the new process
-  # stopped during its start. The start must not hold ManadeDown back.
-  - name: A serving pool that stops during a restart
-    interval: 1m
-    input_series:
-      - series: up{job="manade", instance="pool:9100"}
-        values: 1x11 0x30
-      - series: manade_booting{job="manade", instance="pool:9100"}
-        values: 0x10 1 stale
-    alert_rule_test:
       - eval_time: 16m
-        alertname: ManadeDown
-        exp_alerts: []
-      - eval_time: 17m
-        alertname: ManadeDown
+        alertname: ManadeQueueReadsStale
         exp_alerts:
           - exp_labels:
               severity: critical
+              scope: acme/web
               job: manade
-              instance: pool:9100
+              instance: manade:29261
             exp_annotations:
-              summary: "manade is not answering its metrics scrape"
+              summary: "manade cannot read the waiting jobs of acme/web"
               description: >
-                The scrape of manade failed or found no target, so nothing
-                watches the runner pool. The container stopped, restarts in a
-                loop, or the scrape job name differs from "manade".
-      - eval_time: 40m
-        alertname: ManadeBootStalled
-        exp_alerts: []
+                The waiting jobs of this repository could not be read in time,
+                so manade starts nothing new for it. The usual causes are a
+                missing right of the key, a rate limit or an outage of GitHub.
+      - eval_time: 18m
+        alertname: ManadeQueueReadsStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              scope: acme/app
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade cannot read the waiting jobs of acme/app"
+              description: >
+                The waiting jobs of this repository could not be read in time,
+                so manade starts nothing new for it. The usual causes are a
+                missing right of the key, a rate limit or an outage of GitHub.
+          - exp_labels:
+              severity: critical
+              scope: acme/web
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade cannot read the waiting jobs of acme/web"
+              description: >
+                The waiting jobs of this repository could not be read in time,
+                so manade starts nothing new for it. The usual causes are a
+                missing right of the key, a rate limit or an outage of GitHub.
 
-  # A first start of 25 minutes on a loaded host, where the scrape at 10m
-  # fails. Nothing pages, during the start or after it.
-  - name: A first start of 25 minutes pages nothing
+  - name: ManadeQueueReadsStale not while manade starts
     interval: 1m
     input_series:
-      - series: up{job="manade", instance="pool:9100"}
-        values: 1x9 0 1x44
-      - series: manade_booting{job="manade", instance="pool:9100"}
-        values: 1x9 stale 1x13 0x30
-      - series: manade_scope_serving{job="manade", instance="pool:9100", scope="acme/app"}
-        values: 0x9 stale 0x13 1x30
-      - series: manade_poll_last_success_timestamp_seconds{job="manade", instance="pool:9100", scope="acme/app", profile="small"}
-        values: 0x9 stale 0x13 1500+60x30
-      - series: manade_queue_read_last_success_timestamp_seconds{job="manade", instance="pool:9100", scope="acme/app"}
-        values: 0x9 stale 0x13 1500+60x30
-      - series: manade_reconcile_last_success_timestamp_seconds{job="manade", instance="pool:9100"}
-        values: 0x9 stale 0x13 1500+60x30
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/app", job="manade", instance="manade:29261"}'
+        values: 0x30
+      - series: 'manade_booting{job="manade", instance="manade:29261"}'
+        values: 1x15 0x15
     alert_rule_test:
-      - eval_time: 24m
-        alertname: ManadeBootStalled
-        exp_alerts: []
-      - eval_time: 24m
-        alertname: ManadeScopeNotServing
-        exp_alerts: []
-      - eval_time: 24m
-        alertname: ManadePollStalled
-        exp_alerts: []
-      - eval_time: 24m
+      - eval_time: 20m
         alertname: ManadeQueueReadsStale
         exp_alerts: []
-      - eval_time: 24m
-        alertname: ManadeReconcileStalled
-        exp_alerts: []
-      - eval_time: 24m
-        alertname: ManadeDown
-        exp_alerts: []
-      - eval_time: 31m
-        alertname: ManadeBootStalled
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: ManadeBootStalled
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: ManadeScopeNotServing
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: ManadePollStalled
-        exp_alerts: []
-
-  # Every start fails, and only one scrape in seven reaches a process. The
-  # scrape stays down long enough for ManadeDown, and each hit still holds
-  # the boot state across the gap, so ManadeBootStalled fires too.
-  - name: A loop of failed starts scraped every 7 minutes
-    interval: 1m
-    input_series:
-      - series: manade_booting{job="manade", instance="pool:9100"}
-        values: 1 stale _x5 1 stale _x5 1 stale _x5 1 stale _x5 1 stale _x5 1 stale _x5
-      - series: up{job="manade", instance="pool:9100"}
-        values: 1 0x5 1 0x5 1 0x5 1 0x5 1 0x5 1 0x5
-    alert_rule_test:
-      - eval_time: 6m
-        alertname: ManadeDown
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              job: manade
-              instance: pool:9100
-            exp_annotations:
-              summary: "manade is not answering its metrics scrape"
-              description: >
-                The scrape of manade failed or found no target, so nothing
-                watches the runner pool. The container stopped, restarts in a
-                loop, or the scrape job name differs from "manade".
-      - eval_time: 29m
-        alertname: ManadeBootStalled
-        exp_alerts: []
-      - eval_time: 31m
-        alertname: ManadeBootStalled
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              job: manade
-              instance: pool:9100
-            exp_annotations:
-              summary: "manade has not finished starting in 30 minutes"
-              description: >
-                manade has not finished a start in 30 minutes: one start never
-                ends, or each start fails and restarts. A stalled registry pull or
-                a setting GitHub or Docker refuses is the usual cause, which the log
-                names.

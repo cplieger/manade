@@ -36,7 +36,7 @@ func TestTheStartFile(t *testing.T) {
 	}
 	project := "manadetest-" + randHex(t)
 	compose := func(args ...string) []string {
-		return append([]string{"compose", "-p", project, "-f", "testdata/start/compose.yaml", "-f", own}, args...)
+		return append([]string{"compose", "-p", project, "-f", "../../compose.yaml", "-f", own}, args...)
 	}
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -111,7 +111,7 @@ func TestNoStartWithoutTheDataFolder(t *testing.T) {
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", "-v", name).Run() })
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "docker", "run", "--name", name, appImage(), "control-plane").CombinedOutput()
+	out, err := exec.CommandContext(ctx, "docker", "run", "--name", name, appImage()).CombinedOutput()
 	if e, ok := errors.AsType[*exec.ExitError](err); !ok || e.ExitCode() != 1 || !strings.Contains(string(out), "the data folder is not mounted") {
 		t.Errorf("without a data folder it ends with %v and says %s; want 1, and what is missing", err, out)
 	}

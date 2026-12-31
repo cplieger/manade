@@ -13,7 +13,7 @@ func TestHelp(t *testing.T) {
 	if code := help(nil, &list, &list); code != 0 {
 		t.Fatalf("manade help = %d: %s", code, &list)
 	}
-	for _, name := range []string{"control-plane", "host", "store", "admin", "version", "help"} {
+	for _, name := range []string{"health", "host", "store", "admin", "version", "help"} {
 		if !strings.Contains(list.String(), "\n  "+name) {
 			t.Errorf("the list has no %s:\n%s", name, &list)
 		}

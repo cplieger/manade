@@ -25,7 +25,6 @@ require (
 	github.com/cplieger/go/storewire v1.0.0-dev.32
 	github.com/cplieger/go/textfold v1.0.0-dev.2
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.109
-	github.com/cplieger/go/yamlenv v1.2.0-dev.3
 )
 
 require (

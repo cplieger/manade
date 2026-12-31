@@ -169,7 +169,7 @@ func TestControlPlaneImageSocket(t *testing.T) {
 				_ = exec.Command("docker", "volume", "rm", sock, data).Run()
 			})
 			runCP := func() {
-				docker(t, "run", "-d", "--name", cpCtr, "-v", sock+":"+filepath.Dir(hostlink.SocketPath), "-v", data+":/data", appImage(), "control-plane")
+				docker(t, "run", "-d", "--name", cpCtr, "-v", sock+":"+filepath.Dir(hostlink.SocketPath), "-v", data+":/data", appImage())
 			}
 			runHost := func() {
 				docker(t, "run", "-d", "--name", hostCtr, "--privileged", cgroupns(t), "-v", sock+":"+filepath.Dir(hostlink.SocketPath), "-v", "/var/lib/docker", baked("host"))

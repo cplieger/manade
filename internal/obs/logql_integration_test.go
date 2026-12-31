@@ -87,7 +87,7 @@ func TestEachRuleOverTheLogFires(t *testing.T) {
 		over, at := map[string]int64{late.figure: late.most + 1}, map[string]int64{late.figure: late.most}
 		cases[alert] = struct{ wrong, right []wrote }{[]wrote{measured(4*time.Minute, at), measured(time.Minute, over)}, []wrote{measured(4*time.Minute, over), measured(time.Minute, at)}}
 	}
-	for _, r := range alertrules.Load(t, "alerts/logql.yaml") {
+	for _, r := range alertrules.Load(t, "../../alerts/logql.yaml") {
 		c, ok := cases[r.Alert]
 		if !ok {
 			t.Errorf("no case in which %s fires", r.Alert)

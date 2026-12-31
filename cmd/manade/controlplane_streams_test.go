@@ -47,7 +47,7 @@ func startProgram(t *testing.T, dataDir string, env ...string) (stdout, stderr *
 		t.Fatal(err)
 	}
 	sockets := t.TempDir()
-	cmd := exec.Command(bin, "control-plane")
+	cmd := exec.Command(bin)
 	cmd.Env = append(os.Environ(), "DATA_DIR="+dataDir, "LISTEN_ADDR=127.0.0.1:0", "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0", "HOSTS_LISTEN_ADDR=127.0.0.1:0",
 		"HOSTS_SOCKET="+filepath.Join(sockets, "hosts.sock"), "ADMIN_SOCKET="+filepath.Join(sockets, "admin", "admin.sock"))
 	cmd.Env = append(cmd.Env, env...)

@@ -8,7 +8,7 @@ import (
 
 // commands are the ones that people type, in the order of the list.
 var commands = []struct{ name, args, does string }{
-	{verbControlPlane, "[health]", "Runs the control plane: it takes the jobs from GitHub, gives them to the runners and answers the API. With health it answers the health check of its container."},
+	{verbHealth, "", "Answers the health check of the container."},
 	{verbHost, "[health]", "Runs the runner host of a machine: it runs the jobs that the control plane gives it. With health it answers the health check of its container."},
 	{verbStore, "<command>", "Lists the backups, brings one back, goes back to the state before that, or begins with an empty file, while the control plane is stopped."},
 	{verbAdmin, "<command>", "Helps on the server when nobody can sign in, and makes the first API key."},
@@ -21,7 +21,7 @@ var commands = []struct{ name, args, does string }{
 func help(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		var b strings.Builder
-		b.WriteString("usage: manade [command]\n\nWithout a command it runs the pool that config.yaml sets up.\n\n")
+		b.WriteString("usage: manade [command]\n\nWithout a command it runs the control plane: it takes the jobs from GitHub, gives them to the machines and answers the API.\n\n")
 		for _, c := range commands {
 			_, _ = fmt.Fprintf(&b, "  %s\n    %s\n", strings.TrimRight(c.name+" "+c.args, " "), c.does)
 		}

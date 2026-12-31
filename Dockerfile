@@ -9,7 +9,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY docs/ docs/
-# The release passes its tag; a stable tag makes the pool run the stable
+# The release passes its tag; a stable tag makes the machines run the stable
 # runner images, any other value their dev tags.
 ARG BUILD_VERSION=dev
 RUN --mount=type=cache,target=/go/pkg/mod \
@@ -34,13 +34,7 @@ COPY --chmod=1777 --from=builder /out/data /data
 COPY --chown=65532:65532 --chmod=0700 --from=builder /out/run/manade-hosts /run/manade-hosts
 COPY --chown=65532:65532 --chmod=0700 --from=builder /out/run/manade /run/manade
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
-# The pool reaches the Docker socket through the socket's group, which the
-# deployment adds; it never needs root.
 USER 65532:65532
-# Boot pulls the runner images and can wait out a crashed predecessor's
-# session claim, so the start period is ManadeBootStalled's 30-minute bound.
-# A passing check ends it early, so a booted pool is judged at once
-# (https://docs.docker.com/reference/dockerfile/#healthcheck).
-HEALTHCHECK --interval=30s --timeout=6s --retries=3 --start-period=30m \
+HEALTHCHECK --interval=30s --timeout=6s --retries=3 --start-period=2m \
     CMD ["/manade", "health"]
 ENTRYPOINT ["/manade"]

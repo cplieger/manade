@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	stdlog "log"
 	"log/slog"
@@ -39,19 +38,13 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
-const controlPlaneUsage = "usage: manade control-plane [health]"
+// controlPlaneHealth is the healthcheck of the control plane's container.
+func controlPlaneHealth(stderr io.Writer) int {
+	stdlog.SetOutput(io.Discard) // net/http writes what it read there
+	return probe.CheckSetting(stderr, probe.Budget, "OPS_LISTEN_ADDR", config.OpsAddr(), "/healthz")
+}
 
-// runControlPlane runs `manade control-plane`, or `manade control-plane health`, its
-// container healthcheck.
-func runControlPlane(args []string, stderr io.Writer) int {
-	if len(args) == 1 && args[0] == verbHealth {
-		stdlog.SetOutput(io.Discard) // net/http writes what it read there
-		return probe.CheckSetting(stderr, probe.Budget, "OPS_LISTEN_ADDR", config.OpsAddr(), "/healthz")
-	}
-	if len(args) != 0 {
-		_, _ = fmt.Fprintln(stderr, controlPlaneUsage)
-		return 2
-	}
+func runControlPlane(stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	return serveControlPlane(ctx, stderr)
