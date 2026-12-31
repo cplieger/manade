@@ -115,7 +115,7 @@ func Connection(proxy func(*http.Request) (*url.URL, error), log *slog.Logger) (
 	// runners.
 	opts := []forgeapi.Option{forgeapi.WithLogger(log), forgeapi.WithPrivateAddresses(true)}
 	if _, err := forgeapi.DestinationOf(conn, opts...); err != nil { // at the start, not with the first key
-		return conn, nil, errors.New("github: HTTPS_PROXY: want an http, https or socks5 proxy, and a name before its password")
+		return conn, nil, errors.New("github: HTTPS_PROXY or https_proxy: want an http, https or socks5 proxy, and a name before its password")
 	}
 	return conn, opts, nil
 }
