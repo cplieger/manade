@@ -513,6 +513,51 @@ func TestAShorterHistoryNeedsTheRightToDelete(t *testing.T) {
 	}
 }
 
+// Whoever makes the history shorter hears how much goes, and has a day to think again.
+func TestAShorterHistoryGoesADayLater(t *testing.T) {
+	a := newApp(t)
+	now := time.Now()
+	old := now.Add(-60 * 24 * time.Hour).UTC().Truncate(time.Millisecond)
+	if err := a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
+		return h.PutRun(&store.Run{ID: 1, SeenAt: old, EndedAt: old})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const body = `{"value":{"runs_days":30,"evidence_days":7,"evidence_of_all":false,"journal_days":400}}`
+	if w := a.serve(a.person(t, http.MethodPost, "/settings/history/check", body)); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), `"count":1`) || !strings.Contains(w.Body.String(), `"oldest_at":"`+old.Format("2006-01-02T15:04:05")) {
+		t.Errorf("the check answers %d %s, want one job that goes and how old it is", w.Code, w.Body)
+	}
+	tag := tagOf(t, a.serve(a.person(t, http.MethodGet, "/settings/history", "")))
+	r := a.person(t, http.MethodPut, "/settings/history", body)
+	r.Header.Set("If-Match", `"`+tag+`"`)
+	if w := a.serve(r); w.Code != http.StatusOK {
+		t.Fatalf("the save answers %d %s", w.Code, w.Body)
+	}
+	kept := func() bool {
+		if err := a.store.Retain(t.Context(), &store.Retention{Runs: now.Add(-30 * 24 * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		_, _, found, err := a.store.Run(t.Context(), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	if !kept() {
+		t.Error("the old job goes at once")
+	}
+	if err := a.store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `update settingsapi_shorter set saved_at = ?`, now.Add(-settingsapi.SpareTime-time.Minute).UnixMilli())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if kept() {
+		t.Error("the old job stays though the day is over")
+	}
+}
+
 // After a restore the settings wait for somebody to confirm them, and the pool hears of it.
 func TestSomebodyConfirmsTheSettings(t *testing.T) {
 	a := newApp(t)

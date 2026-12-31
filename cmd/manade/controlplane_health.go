@@ -69,6 +69,7 @@ var outageReasons = []struct {
 	{sqlitestore.ErrNewer, "the store cannot open: its file was written by a newer version of manade"},
 	{sqlitestore.ErrNetworkFolder, "the store cannot open: its folder is on a network share, so it has to move to a local disk"},
 	{sqlitestore.ErrMissing, "the store cannot open: one of its files is missing"},
+	{sqlitestore.ErrLost, "the store is gone, and a backup or the key is still there, so somebody has to say how it goes on"},
 	{sqlitestore.ErrCopied, "the store cannot open: its file was copied while manade ran, so a backup has to take its place"},
 	{sqlitestore.ErrLogMissing, "the store cannot open: manade.db-wal, which holds its newest saves, is missing or empty"},
 	{sqlitestore.ErrNoRoom, "the store cannot open: the disk has too little room for its update"},
@@ -137,7 +138,7 @@ func (h *cpHealth) checks() []health.Check {
 			return p != nil && p.pool().Booted
 		}), Reason: "the control plane is starting: its store has not opened or its first pool generation has not booted"},
 		{Signal: health.SignalFunc(func() bool { return !h.draining.Load() }), Reason: "the control plane is shutting down"},
-		{Signal: set(func(p *cpParts) bool { return p.store.Healthy() }), Reason: "the store's writes have kept failing for 2 minutes"},
+		{Signal: set(func(p *cpParts) bool { return p.store.Healthy() }), Reason: "nothing can be saved: the disk has refused every save for 2 minutes, or the store is no longer in its place"},
 		{Signal: set(func(p *cpParts) bool { return p.hosts.Healthy() }), Reason: "the hosts listener has stopped accepting connections"},
 		{Signal: booted(func(ph pool.Health) bool { return ph.Passing }), Reason: "the pool's pass loop has stalled"},
 		{Signal: booted(func(ph pool.Health) bool { return ph.Reconciling }), Reason: "a host's reconcile loop has stalled"},

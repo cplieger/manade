@@ -61,7 +61,7 @@ func aBackup(t *testing.T, dataDir string) (*copies, []string) {
 	t.Helper()
 	t.Setenv("DATA_DIR", dataDir)
 	useSocket(t)
-	saved, err := newCopies(dataDir, slog.New(slog.DiscardHandler))
+	saved, err := newCopies(dataDir, &store.Options{Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer st.Close()
-			saved, err := newCopies(dir, slog.New(slog.DiscardHandler))
+			saved, err := newCopies(dir, &store.Options{Log: slog.New(slog.DiscardHandler)})
 			if err != nil {
 				t.Fatal(err)
 			}

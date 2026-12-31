@@ -35,9 +35,9 @@ type copies struct {
 	keys    atomic.Pointer[sealed.KeyFile]
 }
 
-func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
+func newCopies(dataDir string, o *store.Options) (*copies, error) {
 	c := &copies{}
-	conf, err := store.BackupConfig(dataDir, &store.Options{Log: log, Build: version})
+	conf, err := store.BackupConfig(dataDir, o)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 		return nil, err
 	}
 	c.calls, err = api.NewBackups(c.Backups, &conf, &api.BackupsOn{
-		Place: backupPlace, Log: log,
+		Place: backupPlace, Log: o.Log,
 		Restart: func() {
 			if end := c.restart.Load(); end != nil {
 				(*end)()
@@ -118,7 +118,7 @@ func runStore(args []string, stdout, stderr io.Writer) int {
 	var conf backup.Config
 	if err == nil { // the command itself says what it does, and the log only what it cannot
 		log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: log, Build: version})
+		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: log, Build: version, KeyFile: cfg.KeyPath})
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "manade store:", err)

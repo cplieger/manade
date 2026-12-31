@@ -20,7 +20,7 @@ import (
 const (
 	reasonStarting    = "the control plane is starting: its store has not opened or its first pool generation has not booted"
 	reasonDraining    = "the control plane is shutting down"
-	reasonStore       = "the store's writes have kept failing for 2 minutes"
+	reasonStore       = "nothing can be saved: the disk has refused every save for 2 minutes, or the store is no longer in its place"
 	reasonHosts       = "the hosts listener has stopped accepting connections"
 	reasonPool        = "the pool's pass loop has stalled"
 	reasonReconcile   = "a host's reconcile loop has stalled"

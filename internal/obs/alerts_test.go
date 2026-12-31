@@ -1,6 +1,7 @@
 package obs
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -18,6 +19,11 @@ import (
 var notAlerted = map[string]string{
 	"host_waits_for_jobs": "it ends by itself with the jobs that it waits for",
 	"queue_unread":        "ManadeQueueReadsStale reads the time by which it had to be read, which also passes while the loop hangs",
+}
+
+// alertedAs are the codes whose alert is another one than their level says.
+var alertedAs = map[string]health.Level{
+	"backup_failed": health.LevelWarning, // it is tried again in a quarter of an hour, and backup_late tells a night without one
 }
 
 // Every series and code that a rule reads is on the page, every code has a rule, and each
@@ -68,7 +74,7 @@ func TestTheAlertRulesTellProblemsFromWarnings(t *testing.T) {
 		list, _, _ = strings.Cut(list, `"`)
 		codes := strings.Split(list, "|")
 		for _, c := range status.Codes {
-			want := c.Level == level && notAlerted[c.Name] == ""
+			want := cmp.Or(alertedAs[c.Name], c.Level) == level && notAlerted[c.Name] == ""
 			if got := slices.Contains(codes, c.Name); got != want {
 				t.Errorf("%s has %s: %v, want %v", alert, c.Name, got, want)
 			}

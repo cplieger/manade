@@ -8,11 +8,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"log/slog"
-	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/cplieger/access/accessdb"
@@ -43,6 +40,9 @@ type Options struct {
 	Log *slog.Logger
 	// Build is the running build, named when a file is refused.
 	Build string
+	// KeyFile is what a first start makes after the store, so without one it says that a
+	// store is lost.
+	KeyFile string
 }
 
 // Store is the open database.
@@ -58,9 +58,9 @@ type Store struct {
 	settings *settings.Sections
 }
 
-// Open opens the store under dataDir. It makes a new one only where nothing of
-// one is left and no backup lies: otherwise a missing file is a loss, and the
-// error is sqlitestore.ErrMissing. An error leaves the files as they were.
+// Open opens the store under dataDir. It makes a new one only where nothing of one is
+// left: a missing file beside others of it is sqlitestore.ErrMissing, and a backup or a key
+// without a store is sqlitestore.ErrLost. An error leaves the files as they were.
 func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	sections, err := settings.NewSections()
 	if err != nil {
@@ -68,8 +68,12 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	}
 	c := configOf(dataDir, &o, sections)
 	set, err := sqlitestore.Open(ctx, c)
-	if errors.Is(err, sqlitestore.ErrMissing) {
-		set, err = first(ctx, &c, filepath.Join(dataDir, backups), err)
+	if missing := err; errors.Is(err, sqlitestore.ErrMissing) {
+		if set, err = sqlitestore.Create(ctx, c); errors.Is(err, sqlitestore.ErrExists) { // something of a store is still there
+			err = missing
+		} else if err == nil {
+			c.Logger.Info("store.files.created", "folder", c.Dir)
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -83,34 +87,21 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	return s, nil
 }
 
+func signs(keyFile string) []string {
+	if keyFile == "" {
+		return nil
+	}
+	return []string{keyFile}
+}
+
 func configOf(dataDir string, o *Options, sections *settings.Sections) sqlitestore.Config {
 	return sqlitestore.Config{
-		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: cmp.Or(o.Log, slog.Default()),
+		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: cmp.Or(o.Log, slog.Default()), Signs: signs(o.KeyFile),
 		Files: []sqlitestore.File{
 			{Name: accountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part}},
 			{Name: file, Parts: []sqlitestore.Part{sections.Part(), settingsapi.Part(), part}},
 		},
 	}
-}
-
-// first makes the store of a first start; missing is why it did not open. A file in the
-// folder of the backups says that there was one: it is a backup, or names the folder that
-// somebody has chosen for them. A folder in it, such as lost+found, says nothing.
-func first(ctx context.Context, c *sqlitestore.Config, backups string, missing error) (*sqlitestore.Set, error) {
-	switch kept, err := os.ReadDir(backups); {
-	case err != nil && !errors.Is(err, fs.ErrNotExist):
-		return nil, err
-	case slices.ContainsFunc(kept, func(e fs.DirEntry) bool { return !e.IsDir() }):
-		return nil, missing
-	}
-	set, err := sqlitestore.Create(ctx, *c)
-	switch {
-	case errors.Is(err, sqlitestore.ErrExists): // something of a store is still there
-		return nil, missing
-	case err == nil:
-		c.Logger.Info("store.files.created", "folder", c.Dir)
-	}
-	return set, err
 }
 
 // closeWait is how long Close waits for saves and reads to end.
