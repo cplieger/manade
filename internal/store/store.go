@@ -80,8 +80,8 @@ type Store struct {
 // file alone does not open there is a Store all the same, and Fault or People says why.
 func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	sections, err := settings.NewSections()
-	if err = errors.Join(err, o.complete()); err != nil {
-		return nil, err
+	if e := errors.Join(err, o.complete()); e != nil {
+		return nil, e
 	}
 	c := configOf(dataDir, &o, sections)
 	set, err := sqlitestore.Open(ctx, c)

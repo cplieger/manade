@@ -85,8 +85,8 @@ func Open(ctx context.Context, o *Options) (_ *Service, err error) {
 	authn, err2 := access.New(account.AuthStore(people), access.Config{
 		Cookie: access.CookieConfig{Name: "manade_session"}, TimeoutSource: o.Settings.set.Timeouts, ActivityThrottle: time.Minute, Logger: o.Log,
 	})
-	if err = errors.Join(err1, err2); err != nil {
-		return nil, err
+	if e := errors.Join(err1, err2); e != nil {
+		return nil, e
 	}
 	// Close ends what these two started, and not the end of ctx.
 	ctx = context.WithoutCancel(ctx)

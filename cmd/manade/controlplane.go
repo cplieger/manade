@@ -460,6 +460,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	}
 	running = append(running, ports.where()...)
 	r.log.Info("controlplane.service.ready", running...)
+	ports.sayFirst(ctx, st, r.log)
 	return r.run(ctx, parts, ends)
 }
 

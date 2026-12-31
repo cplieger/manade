@@ -4599,7 +4599,7 @@ Errors of connections.start\_app
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`key_file_missing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/connections/{key}/take-account` connections.take\_account
@@ -4913,7 +4913,7 @@ Errors of forge.connect
 | 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors), [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`key_file_missing`](#errors), [`accounts_unavailable`](#errors) |
 
 ### `DELETE /api/forges/{key}` forge.delete
 
@@ -5032,7 +5032,7 @@ Errors of forge.test
 | 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors) |
-| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`key_file_missing`](#errors), [`accounts_unavailable`](#errors) |
 
 ## Area `hosts`
 
@@ -8927,6 +8927,7 @@ Every error code
 | `job_not_started` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Cancel its workflow run at GitHub, or try again once the job runs. |
 | `job_out_of_reach` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Bring the machine back, or cancel the workflow run at GitHub. |
 | `job_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the jobs that run or wait, or read the finished job of this number. |
+| `key_file_missing` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Put the right key file back, or mount the disk that it is on, and restart manade. Without it no key for GitHub can be kept. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `name_not_taken` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Read status.get again\: it names what is in the way now, if anything is. |

@@ -84,14 +84,14 @@ func (s *Settings) names(ctx context.Context) (address, further []string, err er
 		return nil, nil, err
 	}
 	err = db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		at, err := s.set.Address(ctx, tx)
+		at, e := s.set.Address(ctx, tx)
 		if at.Address != "" {
 			address = []string{string(at.Address)}
 		}
 		for _, a := range at.Aliases {
 			further = append(further, string(a))
 		}
-		return err
+		return e
 	})
 	return address, further, err
 }

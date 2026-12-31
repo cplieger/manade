@@ -37069,6 +37069,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "key_file_missing",
                         "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
@@ -37083,6 +37084,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "key_file_missing",
               "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
@@ -39547,6 +39549,7 @@
                       "enum": [
                         "store_unavailable",
                         "store_failed",
+                        "key_file_missing",
                         "accounts_unavailable"
                       ]
                     },
@@ -39561,6 +39564,7 @@
             "x-error-codes": [
               "store_unavailable",
               "store_failed",
+              "key_file_missing",
               "accounts_unavailable"
             ]
           }
@@ -40096,6 +40100,7 @@
                       "enum": [
                         "store_unavailable",
                         "store_failed",
+                        "key_file_missing",
                         "accounts_unavailable"
                       ]
                     },
@@ -40110,6 +40115,7 @@
             "x-error-codes": [
               "store_unavailable",
               "store_failed",
+              "key_file_missing",
               "accounts_unavailable"
             ]
           }
@@ -77862,6 +77868,11 @@
       "no_effect": true,
       "remediation": "List the jobs that run or wait, or read the finished job of this number.",
       "status": 404
+    },
+    "key_file_missing": {
+      "no_effect": true,
+      "remediation": "Put the right key file back, or mount the disk that it is on, and restart manade. Without it no key for GitHub can be kept.",
+      "status": 503
     },
     "loopback_only": {
       "no_effect": true,

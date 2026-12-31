@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"time"
 
+	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpserver/v3"
@@ -146,6 +148,19 @@ func (p *apiPorts) facts(ctx context.Context, st *store.Store, keys *keyFile, f 
 		}
 	}
 	return f
+}
+
+// sayFirst logs how the first person gets in, while nobody has an account.
+func (p *apiPorts) sayFirst(ctx context.Context, st *store.Store, log *slog.Logger) {
+	if !p.serving() {
+		return
+	}
+	at := st.SignIn().Address(ctx)
+	if at == "" {
+		_, port, _ := net.SplitHostPort(p.ports.Addrs().HTTPS)
+		at = "https://<address of this machine>:" + port
+	}
+	accessadmin.LogSetup(ctx, log, p.people.Service, "docker exec "+appName+" /"+appName, at)
 }
 
 // where is the ports for the log.

@@ -41,43 +41,23 @@ const (
 )
 
 // keysOf answers the keys of the sign-in, made of those that db keeps. The first start makes
-// one, and so does one after which none opens: the owner has given the key file up that
-// sealed the older ones. They stay, for the day on which it turns up. Without a key file
-// nothing is made.
+// one, and so does one after which the newest does not open: the owner has given the key file
+// up that it was sealed with. The older ones stay, for the day on which that turns up. Without
+// a key file nothing is made.
 func keysOf(ctx context.Context, db *sqlitestore.DB, secrets *settings.Secrets) (*keys, error) {
 	k := &keys{failures: make([]byte, keyLen)}
 	if secrets.Sealer().KeyIDs().Current == "" {
 		_, _ = rand.Read(k.failures) // it never fails
 		return k, nil
 	}
-	kept, err := keptKeys(ctx, db)
+	held, newest, err := heldKeys(ctx, db, secrets)
+	if err == nil && !newest {
+		var made []byte
+		made, err = newKey(ctx, db, secrets)
+		held = slices.Insert(held, 0, made)
+	}
 	if err != nil {
 		return nil, err
-	}
-	held := make([][]byte, 0, len(kept)+1)
-	for i, one := range kept {
-		text, err := secrets.OpenText(settings.PurposeSignInKey, one)
-		switch {
-		case errors.Is(err, sealed.ErrInvalid):
-			if i == 0 {
-				kept = nil
-			}
-			continue
-		case err != nil:
-			return nil, err
-		}
-		key, err := base64.StdEncoding.DecodeString(text.Reveal())
-		if err != nil {
-			return nil, errors.New("signin: a sealed key of the sign-in is no key")
-		}
-		held = append(held, key)
-	}
-	if len(kept) == 0 {
-		key, err := newKey(ctx, db, secrets)
-		if err != nil {
-			return nil, err
-		}
-		held = slices.Insert(held, 0, key)
 	}
 	if k.failures, err = derived(held[0], "manade failures"); err != nil {
 		return nil, err
@@ -90,6 +70,27 @@ func keysOf(ctx context.Context, db *sqlitestore.DB, secrets *settings.Secrets) 
 	}
 	k.codes, err = access.NewSealer(held...)
 	return k, err
+}
+
+// heldKeys are the keys in db that open, the newest first, and whether the newest of all is
+// among them.
+func heldKeys(ctx context.Context, db *sqlitestore.DB, secrets *settings.Secrets) (held [][]byte, newest bool, err error) {
+	kept, err := keptKeys(ctx, db)
+	if err != nil {
+		return nil, false, err
+	}
+	for i, one := range kept {
+		text, err := secrets.OpenText(settings.PurposeSignInKey, one)
+		if errors.Is(err, sealed.ErrInvalid) {
+			continue
+		}
+		key, fault := base64.StdEncoding.DecodeString(text.Reveal())
+		if err = errors.Join(err, fault); err != nil {
+			return nil, false, fmt.Errorf("signin: a key of the sign-in: %w", err)
+		}
+		held, newest = append(held, key), newest || i == 0
+	}
+	return held, newest, nil
 }
 
 func keptKeys(ctx context.Context, db *sqlitestore.DB) (kept []string, err error) {

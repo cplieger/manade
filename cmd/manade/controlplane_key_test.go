@@ -90,6 +90,7 @@ func TestWithoutItsKeyFile(t *testing.T) {
 			if a.status == http.StatusOK || !strings.Contains(string(a.body), "auth_second_factor_unavailable") {
 				t.Errorf("a code answers %d %s, want that nobody can check it now", a.status, a.body)
 			}
+			refusal(t, asks.call(t, http.MethodPost, "/api/connections/start-app", map[string]string{"return_to": person.base + "/apps"}), http.StatusServiceUnavailable, "key_file_missing")
 			if now, err := os.ReadFile(key); string(now) != string(tc.file) || tc.file == nil && !os.IsNotExist(err) {
 				t.Error("the start has made or changed the key file")
 			}
