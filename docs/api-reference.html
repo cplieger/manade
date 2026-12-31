@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="daa97112e8ad078d">
+<meta name="document-digest" content="6750cf1683b3aea4">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -8431,7 +8431,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>connection_account_changed</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#shapeEnvelopeConnectionAccountChanged"><code>Envelope.connection_account_changed</code></a></td><td>Use a credential of the account the connection acts as, or add the other account as a connection of its own.</td></tr>
 <tr><td><code>connection_changed</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the connection again, check it, then save or remove it.</td></tr>
 <tr><td><code>connection_forbidden</code></td><td>403</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an account that may change the app&#39;s forge connections to make this change.</td></tr>
-<tr><td><code>connection_invalid</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the connection the reason names, then check it again.</td></tr>
+<tr><td><code>connection_invalid</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the details of the connection, then check it again.</td></tr>
 <tr><td><code>connection_refused</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This app does not take the connection, for the reason it names.</td></tr>
 <tr><td><code>cross_origin_refused</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td><code>cursor_invalid</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again from its first page, without a cursor.</td></tr>
@@ -8440,10 +8440,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>forge_device_denied</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Start the sign-in again and approve it on the forge.</td></tr>
 <tr><td><code>forge_device_expired</code></td><td>410</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Start the sign-in again.</td></tr>
 <tr><td><code>forge_device_pending</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Approve the sign-in on the forge, then send the request again.</td></tr>
-<tr><td><code>forge_rate_limited</code></td><td>429</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The forge limits this credential&#39;s requests; send the request again after the Retry-After delay.</td></tr>
-<tr><td><code>forge_refused</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The forge refused the request the reason names; fix the credential&#39;s access, then check it again.</td></tr>
-<tr><td><code>forge_token_invalid</code></td><td>400</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use a token the forge accepts: this one was refused as not signed in.</td></tr>
-<tr><td><code>forge_unknown_product</code></td><td>400</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the address: it names no forge this app can connect.</td></tr>
+<tr><td><code>forge_rate_limited</code></td><td>429</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again after the Retry-After delay.</td></tr>
+<tr><td><code>forge_refused</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the address and what the credential may do, then check the connection again.</td></tr>
+<tr><td><code>forge_token_invalid</code></td><td>400</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use a credential the forge accepts: this one was refused as not signed in.</td></tr>
+<tr><td><code>forge_unknown_product</code></td><td>400</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the address and the kind of forge, then send the request again.</td></tr>
 <tr><td><code>forge_unreachable</code></td><td>502</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check that the forge is reachable from the app, then send the request again.</td></tr>
 <tr><td><code>forwarded_proto_required</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client&#39;s HTTPS.</td></tr>
 <tr><td><code>grant_consumed</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the connection: an earlier request saved this sign-in.</td></tr>

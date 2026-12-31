@@ -7207,7 +7207,7 @@ Every error code
 | `connection_account_changed` | 409 | yes | no | `forgewire` | [`Envelope.connection_account_changed`](#shape-envelopeconnection_account_changed) | Use a credential of the account the connection acts as, or add the other account as a connection of its own. |
 | `connection_changed` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Read the connection again, check it, then save or remove it. |
 | `connection_forbidden` | 403 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Ask an account that may change the app's forge connections to make this change. |
-| `connection_invalid` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Fix the connection the reason names, then check it again. |
+| `connection_invalid` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Fix the details of the connection, then check it again. |
 | `connection_refused` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | This app does not take the connection, for the reason it names. |
 | `cross_origin_refused` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | `cursor_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
@@ -7216,10 +7216,10 @@ Every error code
 | `forge_device_denied` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Start the sign-in again and approve it on the forge. |
 | `forge_device_expired` | 410 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Start the sign-in again. |
 | `forge_device_pending` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Approve the sign-in on the forge, then send the request again. |
-| `forge_rate_limited` | 429 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | The forge limits this credential's requests; send the request again after the Retry-After delay. |
-| `forge_refused` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | The forge refused the request the reason names; fix the credential's access, then check it again. |
-| `forge_token_invalid` | 400 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Use a token the forge accepts\: this one was refused as not signed in. |
-| `forge_unknown_product` | 400 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Check the address\: it names no forge this app can connect. |
+| `forge_rate_limited` | 429 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Send the request again after the Retry-After delay. |
+| `forge_refused` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Check the address and what the credential may do, then check the connection again. |
+| `forge_token_invalid` | 400 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Use a credential the forge accepts\: this one was refused as not signed in. |
+| `forge_unknown_product` | 400 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Check the address and the kind of forge, then send the request again. |
 | `forge_unreachable` | 502 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Check that the forge is reachable from the app, then send the request again. |
 | `forwarded_proto_required` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client's HTTPS. |
 | `grant_consumed` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Read the connection\: an earlier request saved this sign-in. |

@@ -63543,7 +63543,7 @@
     "connection_invalid": {
       "adapter": "forgewire",
       "no_effect": true,
-      "remediation": "Fix the connection the reason names, then check it again.",
+      "remediation": "Fix the details of the connection, then check it again.",
       "status": 422
     },
     "connection_refused": {
@@ -63597,25 +63597,25 @@
     "forge_rate_limited": {
       "adapter": "forgewire",
       "no_effect": true,
-      "remediation": "The forge limits this credential's requests; send the request again after the Retry-After delay.",
+      "remediation": "Send the request again after the Retry-After delay.",
       "status": 429
     },
     "forge_refused": {
       "adapter": "forgewire",
       "no_effect": true,
-      "remediation": "The forge refused the request the reason names; fix the credential's access, then check it again.",
+      "remediation": "Check the address and what the credential may do, then check the connection again.",
       "status": 422
     },
     "forge_token_invalid": {
       "adapter": "forgewire",
       "no_effect": true,
-      "remediation": "Use a token the forge accepts: this one was refused as not signed in.",
+      "remediation": "Use a credential the forge accepts: this one was refused as not signed in.",
       "status": 400
     },
     "forge_unknown_product": {
       "adapter": "forgewire",
       "no_effect": true,
-      "remediation": "Check the address: it names no forge this app can connect.",
+      "remediation": "Check the address and the kind of forge, then send the request again.",
       "status": 400
     },
     "forge_unreachable": {
