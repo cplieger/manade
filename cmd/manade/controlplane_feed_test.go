@@ -110,11 +110,11 @@ func serveIn(t *testing.T, st *store.Store, ids ...int64) {
 	}
 }
 
-// keyIn puts a key with no text into st, for readings that a test makes up.
+// keyIn puts a key into st whose text nobody can open, for readings that a test makes up.
 func keyIn(t *testing.T, st *store.Store) {
 	t.Helper()
-	if err := st.PutCredential(t.Context(), &store.Credential{Key: "key", Name: "key", Kind: store.CredentialToken, Binding: 7}); err != nil {
-		t.Fatal(err)
+	if ok, err := st.SaveConnection(t.Context(), &store.Actor{}, &store.Credential{Key: "key", Name: "key", Kind: store.CredentialToken, Binding: 7, Sealed: "sealed"}, 0); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
 }
 

@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/accounts/accountstest"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
@@ -211,11 +212,11 @@ type failing struct {
 
 var errSave = errors.New("test: the save failed")
 
-func (f *failing) PutCredential(ctx context.Context, c *store.Credential) error {
+func (f *failing) SaveConnection(ctx context.Context, by *store.Actor, c *store.Credential, expected int64) (bool, error) {
 	if f.fail.Load() {
-		return errSave
+		return false, errSave
 	}
-	return f.Store.PutCredential(ctx, c)
+	return f.Store.SaveConnection(ctx, by, c, expected)
 }
 
 func (f *failing) ResealCredential(ctx context.Context, key string, binding int64, text string) (bool, error) {
@@ -247,9 +248,10 @@ func TestTheKeeper(t *testing.T) {
 			},
 			Remove: func(ctx context.Context, key string) error { return drop(ctx, f.Store, key) },
 			Spoil: func(ctx context.Context, key string) error {
-				c, _, err := f.Credential(ctx, key)
-				c.Sealed = ""
-				return errors.Join(err, f.Store.PutCredential(ctx, &c))
+				return f.DB().Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+					_, err := tx.ExecContext(ctx, `update connections set sealed_text = null where key = ?`, key)
+					return err
+				})
 			},
 			FailSaves: func(fail bool) error { f.fail.Store(fail); return nil },
 			Reopen: func() (creds.Keeper, error) {

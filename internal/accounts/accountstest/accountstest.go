@@ -3,6 +3,7 @@ package accountstest
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/cplieger/forgeapi/v3/creds"
@@ -12,7 +13,8 @@ import (
 )
 
 type keeps interface {
-	PutCredential(ctx context.Context, c *store.Credential) error
+	Credential(ctx context.Context, key string) (c store.Credential, found bool, err error)
+	SaveConnection(ctx context.Context, by *store.Actor, c *store.Credential, expected int64) (ok bool, err error)
 }
 
 // Save saves c with text sealed by secrets, in the place of any other of its key.
@@ -20,7 +22,15 @@ func Save(ctx context.Context, st keeps, secrets *settings.Secrets, c *store.Cre
 	if c.Sealed, err = secrets.SealText(settings.PurposeGitHubKey, text); err != nil {
 		return err
 	}
-	return st.PutCredential(ctx, c)
+	was, _, err := st.Credential(ctx, c.Key)
+	if err != nil {
+		return err
+	}
+	ok, err := st.SaveConnection(ctx, &store.Actor{}, c, was.Binding)
+	if err == nil && !ok {
+		err = errors.New("accountstest: another key came between")
+	}
+	return err
 }
 
 // Put saves rec as c, as if somebody had connected it.
