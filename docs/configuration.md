@@ -15,7 +15,6 @@ You need none of them to start. The container of manade reads these:
 
 | Variable | Description | Default |
 | --- | --- | --- |
-| `ALLOWED_HOSTS` | Names by which a program may call the port for metrics and health, with a comma between. An IP address and `localhost` always work | _(unset)_ |
 | `DATA_DIR` | The folder for all data. It needs a local disk, not a network share | `/data` |
 | `KEY_PATH` | The file with the key that seals your secrets. Set it to keep the key away from the data | `DATA_DIR/keys/manade.key` |
 | `LISTEN_ADDR` | The address and port of the API, over HTTPS | `:29260` |
@@ -128,6 +127,64 @@ You need it only for [a machine on another computer](machines.md#a-machine-on-an
 | `by_key` | `3` | How many backups stay that an API key made |
 
 Each number goes from 0 to 1000, and 0 means that manade makes none of that kind. After you save a smaller number, the backups that are too many stay for one more day. Only you can save this section, [signed in](setup-by-api.md#sign-in-again) within the last 10 minutes. An API key cannot. [Backups](backups.md) shows how to choose the folder.
+
+## The sign-in and the way in
+
+Four more sections say how people get into manade. Only you can save them, [signed in](setup-by-api.md#sign-in-again) within the last 10 minutes. An API key cannot. Their calls begin with `signin`. The example uses `person` and `WHO` from that page:
+
+```sh
+save() {
+  TAG=$(person "$API/signin/$1" | jq -r .tag)
+  person -X PUT "$API/signin/$1" -H "Account-Expect: $WHO" -H "If-Match: \"$TAG\"" -d "$2" | jq .
+}
+save reach '{"value": {"trusted_proxies": [], "monitoring_names": ["manade"], "certificate_path": "", "key_path": ""}}'
+```
+
+A save counts at once, and manade refuses one that would shut you out. These settings belong to the installation, so a backup or a file of settings changes none of them.
+
+### Address
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `address` | _(empty)_ | The address you open manade by, such as `https://manade.example.org`. Passkeys belong to it. Empty means that you open manade by the number of the computer |
+| `aliases` | _(empty)_ | Up to 32 other addresses that manade answers to |
+
+You save an address from the page or the terminal that has opened manade by it. For the first one, use this command on the server:
+
+```sh
+docker exec manade /manade admin set-address https://manade.example.org
+```
+
+### Reach
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `trusted_proxies` | _(empty)_ | The reverse proxies in front of manade, by IP address or as a network such as `172.20.0.0/16`. Every device in such a network can claim any address |
+| `monitoring_names` | _(empty)_ | Names by which a program may call the port for metrics and health. An IP address and `localhost` always work |
+| `certificate_path` | _(empty)_ | The certificate file that another program renews, such as certbot. manade takes a new one by itself |
+| `key_path` | _(empty)_ | The key file of that certificate |
+
+Mount the two files into the container of manade first. manade uses its own certificate for an IP address in any case.
+
+#### Put a reverse proxy in front
+
+1. Send your proxy to the port `29260` of manade over HTTPS, and have it pass on the `Host` header.
+2. Set the address with the command from above.
+3. Open manade by the number of the computer, and save the address of the proxy under `trusted_proxies`.
+
+### Factors
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `second_factor` | `true` | Whether the sign-in asks for a second factor beside the password |
+| `owner_passwords_only` | `false` | It changes nothing, since manade has one person |
+
+### Stay
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `trusted_days` | `7` | How long you stay signed in on a device that you have called trusted, since the last use. In days |
+| `other_minutes` | `30` | The same on any other device, in minutes |
 
 ## Take the settings away as a file
 

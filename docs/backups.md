@@ -223,10 +223,14 @@ manade does not start empty when a backup or its key file is still there. `/heal
 
 ## If the key file is lost
 
-Without the file at `KEY_PATH`, manade cannot open its secrets. Nobody can sign in, and the log says `store.key_file.missing`. With the key file of another installation it says `store.key_file.foreign`. In both cases put the right file back from a copy and restart manade.
+Without the file at `KEY_PATH`, manade cannot open its secrets. It goes on, but it starts no job, and it is unhealthy with the code [`key_file_missing`](monitoring.md#sign-in-and-certificates). Put the file back from a copy and restart manade. Then everything works as before.
 
-If you have no copy, a backup helps:
+If you have no copy, make a new key file:
 
-1. Run `docker compose stop manade`.
-2. Move the folders `sqlite-live` and `keys` out of the volume `manade-data`, to another place.
-3. Go on with step 2 of [With a backup alone](#with-a-backup-alone). If the backups are in the volume itself, leave out `--from`.
+1. Run `docker exec manade /manade admin new-key`. It says how many secrets are lost.
+2. Restart manade.
+3. Sign in with your password and your recovery code, and set up your authenticator app again. If you have no recovery code, run `docker exec manade /manade admin temporary-password --reset-second-factor NAME` with your name.
+4. [Connect GitHub](setup-by-api.md) again under the same names.
+5. Make a [new join code](machines.md#a-machine-on-another-computer) for each machine on another computer.
+
+Your settings, the finished jobs and the backups stay. If the old file turns up later, keep it.
