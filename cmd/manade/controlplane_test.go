@@ -556,7 +556,7 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 		t.Cleanup(func() { listenHosts = old })
 		out, stop := startControlPlane(t)
 		close(fail)
-		waitFor(t, "the hosts listener's failure", out, `msg=controlplane.part.failed part="hosts listener"`)
+		waitFor(t, "the hosts listener's failure", out, "msg=controlplane.service.failed stage=hosts_listener")
 		if c := stop(); c != 1 {
 			t.Errorf("serveControlPlane = %d, want 1; log:\n%s", c, out.String())
 		}

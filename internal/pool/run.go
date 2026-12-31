@@ -21,7 +21,7 @@ const applyLease = 10 * time.Minute
 
 // shutdownTimeout bounds the shutdown inside the shipped compose file's
 // 60-second stop_grace_period; a test seam.
-var shutdownTimeout = 45 * time.Second
+var shutdownTimeout = 35 * time.Second
 
 // boot is the boot path's pass: every connected host's runner list is
 // judged against the records the generation holds or took over, which

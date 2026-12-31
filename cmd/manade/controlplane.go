@@ -13,7 +13,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -250,17 +249,12 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		defer aln.Close()
 	}
 
-	// The pool's shutdown removes idle runners over the host links and
-	// records their exits, so the host listeners and the recorder stop only
-	// once it has returned.
-	poolCtx, stopPool := context.WithCancel(ctx)
-	defer stopPool()
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	saved.restart.Store(new(func() {
 		r.log.Info("controlplane.service.restarting", "detail", "somebody has asked to bring something back, which the next start tries")
-		stopPool()
+		stop()
 	}))
-	after, stopAfter := context.WithCancel(context.WithoutCancel(ctx))
-	defer stopAfter()
 	hosts, err := startHosts(ctx, r, st, secrets)
 	if err != nil {
 		r.log.Error("enrol.service.failed", "error", err)
@@ -290,44 +284,30 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.All, Housekeeping: keeper.Due})
 	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper, accounts: source})
 
-	run := loops{stop: stopPool, log: r.log}
-	run.start("hosts listener", func() error {
-		defer stopPool()
-		return srv.Serve(after, ln)
-	})
+	// The pool's shutdown removes idle runners over the host links and records their exits, so
+	// what it needs for that comes last.
+	parts := []lifecycle.Part{
+		part("pool", reg.Run), part("status", watch.Run), part("accounts", source.run), part("housekeeping", keeper.Run),
+		part("backups", func(ctx context.Context) { saved.Nights(ctx, saved.calls.Night) }),
+		{Name: "store", Last: true, Run: func(ctx context.Context) error { return storeEnds(ctx, st) }},
+		{Name: "recorder", Last: true, Run: func(ctx context.Context) error { rec.Run(ctx); return nil }},
+		{Name: "hosts_listener", Last: true, Run: func(ctx context.Context) error { return srv.Serve(ctx, ln) }},
+	}
 	if r.tls != nil {
-		run.start("TLS host listener", func() error {
-			err := srv.ServeTLS(after, r.tls, hosts.enrol)
-			hosts.tlsFailed.Store(err != nil)
-			return err
-		})
+		parts = append(parts, lifecycle.Part{Name: "hosts_tls_listener", Last: true, Run: func(ctx context.Context) error {
+			failed := srv.ServeTLS(ctx, r.tls, hosts.enrol)
+			hosts.tlsFailed.Store(failed != nil)
+			return failed
+		}})
 	}
 	if aln != nil {
-		run.start("admin socket", func() error { return httpserver.Run(after, adm, aln) })
+		parts = append(parts, lifecycle.Part{Name: "admin_socket", Last: true, Run: func(ctx context.Context) error { return httpserver.Run(ctx, adm, aln) }})
 	}
-	run.start("API", func() error { return ports.run(poolCtx) })
-	run.start("store", func() error {
-		select {
-		case <-stopped(st):
-			return errStoreStopped
-		case <-peopleStopped(st):
-			return errStoreStopped
-		case <-after.Done():
-			return nil
-		}
-	})
-	run.start("status", func() error { watch.Run(poolCtx); return nil })
-	run.start("recorder", func() error { rec.Run(after); return nil })
-	run.start("backups", func() error { saved.Nights(poolCtx, saved.calls.Night); return nil })
-	run.start("housekeeping", func() error { keeper.Run(after); return nil })
+	if ports.ports != nil {
+		parts = append(parts, lifecycle.Part{Name: "api", Run: ports.run})
+	}
 	source.apply = reg.Apply
-	defer source.follow(poolCtx)()
-	run.start("reading of the accounts", func() error { source.run(poolCtx); return nil })
-	poolDone := make(chan struct{})
-	go func() {
-		reg.Run(poolCtx)
-		close(poolDone)
-	}()
+	defer source.follow(ctx)()
 	running := []any{"version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket}
 	if aln != nil {
 		running = append(running, "admin_socket", adminSocket)
@@ -337,61 +317,38 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	}
 	running = append(running, ports.where()...)
 	r.log.Info("controlplane.service.ready", running...)
-	<-poolCtx.Done()
-	r.health.beginDrain()
-	drainHook()
-	<-poolDone
-	stopAfter()
-	return run.wait()
+	err = lifecycle.Run(ctx, lifecycle.Config{
+		Logger: r.log, Parts: parts, Within: stopWithin,
+		Drain: func() { r.health.beginDrain(); drainHook() },
+	})
+	if err != nil {
+		r.log.Error("controlplane.service.failed", "stage", lifecycle.Stage(err), "error", err)
+		return 1
+	}
+	return 0
+}
+
+// stopWithin is less than the 60 seconds that the start file gives a stop. A pool that
+// removes its idle runners asks each machine and GitHub, for which the usual 8 are too few.
+const stopWithin = 50 * time.Second
+
+// storeEnds returns once ctx ends, or with an error once one of the store's files has stopped.
+func storeEnds(ctx context.Context, st *store.Store) error {
+	select {
+	case <-stopped(st):
+		return errStoreStopped
+	case <-peopleStopped(st):
+		return errStoreStopped
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+// part is a part of the control plane that ends with its context and has no error.
+func part(name string, run func(context.Context)) lifecycle.Part {
+	return lifecycle.Part{Name: name, Run: func(ctx context.Context) error { run(ctx); return nil }}
 }
 
 // errStoreStopped ends a control plane that does not know whether its last save is on
 // the disk.
 var errStoreStopped = errors.New("nobody knows whether the last save is on the disk; a new start finds out, and running jobs go on")
-
-// loops are what a control plane runs beside its pool. One that fails stops all.
-type loops struct {
-	stop   func()
-	log    *slog.Logger
-	wg     sync.WaitGroup
-	open   sync.Map // the names of those that run
-	failed atomic.Bool
-}
-
-func (l *loops) start(what string, run func() error) {
-	l.open.Store(what, true)
-	l.wg.Go(func() {
-		defer l.open.Delete(what)
-		if err := run(); err != nil {
-			l.log.Error("controlplane.part.failed", "part", what, "error", err)
-			l.failed.Store(true)
-			l.stop()
-		}
-	})
-}
-
-// endWait is how long the end waits for a loop, such as the backups on a share that does
-// not answer. Nobody else ends a control plane that ends by itself to bring a backup back.
-var endWait = time.Minute
-
-// wait answers the exit code once every loop has ended, or after endWait.
-func (l *loops) wait() int {
-	done := make(chan struct{})
-	go func() {
-		l.wg.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(endWait):
-		l.open.Range(func(what, _ any) bool {
-			l.log.Error("controlplane.part.not_ended", "detail", "the control plane ends without waiting for it any longer", "part", what, "after", endWait)
-			return true
-		})
-		return 1
-	}
-	if l.failed.Load() {
-		return 1
-	}
-	return 0
-}

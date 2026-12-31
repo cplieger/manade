@@ -183,21 +183,6 @@ func resetStore() error {
 	return nil
 }
 
-// A share that does not answer holds the backups up, and the end does not wait for them.
-func TestTheEndWaitsForNoShare(t *testing.T) {
-	was := endWait
-	defer func() { endWait = was }()
-	endWait = 20 * time.Millisecond
-	out, never := &syncBuffer{}, make(chan struct{})
-	defer close(never)
-	run := loops{stop: func() {}, log: slog.New(slog.NewTextHandler(out, nil))}
-	run.start("API", func() error { return nil })
-	run.start("backups", func() error { <-never; return nil })
-	if code := run.wait(); code != 1 || !strings.Contains(out.String(), "part=backups") || strings.Contains(out.String(), "part=API") {
-		t.Errorf("the end answers %d and says %s; want 1, and the backups named", code, out)
-	}
-}
-
 // A start makes the backup that is due, and carries out what somebody has asked for
 // before it opens the store.
 func TestABackupIsMadeAndComesBack(t *testing.T) {
