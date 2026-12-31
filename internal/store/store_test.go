@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/manade/internal/serving"
+	"github.com/cplieger/manade/internal/settings/settingstest"
 )
 
 func open(t *testing.T, dir string) *Store {
@@ -29,6 +30,7 @@ func newStore(t *testing.T) *Store {
 	t.Helper()
 	s := open(t, t.TempDir())
 	t.Cleanup(func() { mustClose(t, s) })
+	settingstest.Confirm(t, s.db)
 	return s
 }
 

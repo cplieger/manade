@@ -106,6 +106,8 @@ type Settings struct {
 	Revision uint64
 	// Turn counts what the pool was given, and Settle names it.
 	Turn uint64
+	// Unconfirmed says that Sides is empty because nobody has confirmed the settings.
+	Unconfirmed bool
 }
 
 // Deps is what the pool drives; every field but Log, which may be nil for

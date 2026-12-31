@@ -180,6 +180,12 @@ CREATE TABLE settings_changes(id integer primary key autoincrement, at int not n
 CREATE TABLE settings_secrets(section text not null, name text not null, binding int not null, text text, at int not null, primary key(section, name)) strict, without rowid;
 CREATE TABLE settings_sections(name text primary key, body text not null, tag text not null, was text not null, mark text not null, who text not null, at int not null, offered text) strict, without rowid;
 CREATE TABLE settings_unsaved(one int not null primary key check(one = 1), tag text not null) strict;
+CREATE TABLE settingsapi_confirmed(
+  one integer not null primary key check(one = 1),
+  confirmed_at integer not null,
+  confirmed_by text not null,
+  basis text not null
+) strict;
 CREATE INDEX host_events_happened on host_events(happened_at);
 CREATE INDEX host_events_host on host_events(host, happened_at);
 CREATE INDEX journal_done on journal(done_at);

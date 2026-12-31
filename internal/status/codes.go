@@ -46,6 +46,7 @@ const (
 	codeRunnerVariableNotSet ConditionCode = "runner_variable_not_set"
 	codeJobsUnmatched        ConditionCode = "jobs_without_profile"
 	codeSettingsUnreadable   ConditionCode = "settings_unreadable"
+	codeSettingsUnconfirmed  ConditionCode = "settings_unconfirmed"
 	codeStoreUnreadable      ConditionCode = "store_unreadable"
 	codeAPIClosed            ConditionCode = "api_closed"
 	codeStoreEndUnknown      ConditionCode = sqlitestore.CondUnknown
@@ -186,6 +187,7 @@ var Codes = slices.Concat(health.Codes{
 		health.FactSpec{Name: factState, Kind: health.FactText, Values: []string{"names_no_profile", "forbidden", "failed"}, Meaning: "Somebody has set it to a kind that the repository may not use, the key may not write it, or the writing failed."}),
 	code(codeJobsUnmatched, subjectRepository, health.LevelWarning, "Jobs of a repository have waited for more than ten minutes for a kind of job that there is not, or that may not serve it. jobs.list names them.",
 		reading(number(factWaiting, "How many jobs."))),
+	urgent(code(codeSettingsUnconfirmed, "", health.LevelProblem, "Nobody has confirmed the settings since a backup was brought back or since a version began with other ones. Until then manade starts no job, changes nothing at GitHub and deletes no finished job. Look at the settings, and call settings.confirm.")),
 	code(codeSettingsUnreadable, "", health.LevelProblem, "This version cannot read some of the settings. What they belong to is stopped until somebody saves it.",
 		number(factFields, "How many fields.")),
 	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. The jobs run on. The log says which one to repair before manade is started anew. Only the metric has this, since the API cannot answer then.")),

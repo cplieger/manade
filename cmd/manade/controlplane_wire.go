@@ -76,7 +76,7 @@ func poolSettings(set *config.Settings, at *served, stopped stops) (*pool.Settin
 		}
 		sections[cfg.Hosts[i].Name] = pool.Section{Hash: hash, Body: sec}
 	}
-	return &pool.Settings{Config: cfg, Sides: at.sides, Sections: sections, Out: at.out, Revision: at.revision}, nil
+	return &pool.Settings{Config: cfg, Sides: at.sides, Sections: sections, Out: at.out, Revision: at.revision, Unconfirmed: !at.confirmed}, nil
 }
 
 // hostLinks answers the pool each connected host's API.

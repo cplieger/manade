@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/cplieger/manade/internal/settings/settingstest"
 )
 
 func TestARunComesBackAsItWasWritten(t *testing.T) {
@@ -162,6 +164,22 @@ func TestRetain(t *testing.T) {
 	r.Held = nil
 	if err := s.Retain(t.Context(), r); err != nil || count(t, s, "host_seen") != 0 {
 		t.Errorf("with no machine held: %v, %d seen", err, count(t, s, "host_seen"))
+	}
+}
+
+// While nobody has confirmed the settings, as after a restore, nothing goes by its age.
+func TestNothingGoesBeforeSomebodyHasConfirmed(t *testing.T) {
+	s := newStore(t)
+	settingstest.Unconfirm(t, s.db)
+	history(t, s, func(h *HistoryTx) error {
+		return h.PutRun(&Run{ID: 1, SeenAt: at.Add(-time.Hour), EndedAt: at.Add(-time.Hour)})
+	})
+	if err := s.Retain(t.Context(), &Retention{Runs: at}); err != nil || count(t, s, "runs") != 1 {
+		t.Errorf("before: %v, %d jobs; want the job kept", err, count(t, s, "runs"))
+	}
+	settingstest.Confirm(t, s.db)
+	if err := s.Retain(t.Context(), &Retention{Runs: at}); err != nil || count(t, s, "runs") != 0 {
+		t.Errorf("after: %v, %d jobs; want the job gone", err, count(t, s, "runs"))
 	}
 }
 

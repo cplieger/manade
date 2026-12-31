@@ -35,10 +35,12 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/settings/settingstest"
 	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/signin/signintest"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
+	"github.com/cplieger/manade/internal/wire"
 )
 
 // app is the API over a store of its own, with an owner who has a key.
@@ -164,7 +166,7 @@ func (a *app) start(t *testing.T) {
 		}, Log: log})
 	}
 	if err == nil {
-		err = a.backups.Apply(t.Context())
+		err = errors.Join(api.Begin(t.Context(), a.store, a.backups), a.backups.Apply(t.Context()))
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -508,6 +510,31 @@ func TestAShorterHistoryNeedsTheRightToDelete(t *testing.T) {
 	}
 	if w := save(deletes, 30, 7, 400); w.Code != http.StatusOK {
 		t.Errorf("a shorter time with the right answers %d %s, want it saved", w.Code, w.Body)
+	}
+}
+
+// After a restore the settings wait for somebody to confirm them, and the pool hears of it.
+func TestSomebodyConfirmsTheSettings(t *testing.T) {
+	a := newApp(t)
+	waits := func() bool {
+		return slices.ContainsFunc(want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions, func(c health.Condition) bool { return c.Code == "settings_unconfirmed" })
+	}
+	if waits() {
+		t.Error("a new manade waits for its settings to be confirmed")
+	}
+	settingstest.Unconfirm(t, a.store.DB())
+	if err := errors.Join(a.store.NoteAsked(t.Context(), &store.Actor{Kind: store.ActorPerson, ID: "1"}, "tested", "nas"), api.Begin(t.Context(), a.store, a.backups)); err != nil {
+		t.Fatal(err)
+	}
+	if !waits() {
+		t.Error("the status does not say that the settings wait to be confirmed")
+	}
+	told := a.pool.asked
+	if w := a.serve(a.person(t, http.MethodPost, "/settings/confirm", "")); w.Code != http.StatusOK && w.Code != http.StatusNoContent {
+		t.Fatalf("confirming answers %d %s", w.Code, w.Body)
+	}
+	if waits() || a.pool.asked == told {
+		t.Errorf("after it the settings wait: %v, and the pool was asked %d times; want them to count and the pool to hear of it", waits(), a.pool.asked-told)
 	}
 }
 

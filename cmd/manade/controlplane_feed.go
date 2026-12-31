@@ -111,6 +111,9 @@ type served struct {
 	repos    []config.Repo
 	out      []serving.Out
 	revision uint64
+	// confirmed is false while nobody has looked at the settings: then the pool gets no key,
+	// so it lets running jobs end, starts none and leaves GitHub as it is.
+	confirmed bool
 }
 
 func newFeed(r *cpRun, st *store.Store, secrets *settings.Secrets) (*feed, error) {
@@ -223,7 +226,7 @@ func (a *feed) saveEnded(ctx context.Context) (saved bool, err error) {
 	a.endedMu.Lock()
 	e := a.ended
 	a.endedMu.Unlock()
-	if e.turn != a.turn || len(e.ran)+len(e.gone) == 0 {
+	if e.turn != a.turn || len(e.ran)+len(e.gone) == 0 || !a.last.confirmed { // without a key everything counts as gone
 		return false, nil
 	}
 	if err := a.store.Settle(ctx, e.ran, e.gone, time.Now()); err != nil {
@@ -443,9 +446,12 @@ func (a *feed) settings(ctx context.Context) (s *pool.Settings, changed bool, er
 	}
 	set := known.Settings.Settings
 	places := serving.NewPlaces(list, known.Repositories, set.Pool.Name)
-	now := &served{revision: known.Settings.Revision}
+	now := &served{revision: known.Settings.Revision, confirmed: known.Settings.Confirmed}
 	if now.sides, err = a.sidesOf(ctx, &known); err != nil {
 		return nil, false, err
+	}
+	if !now.confirmed {
+		now.sides = nil
 	}
 	now.scopes, now.repos = places.Serve(known.Serves, set)
 	now.out = places.Out(known.Serves)
@@ -454,7 +460,7 @@ func (a *feed) settings(ctx context.Context) (s *pool.Settings, changed bool, er
 		a.r.level.Set(set.Log.Level.Slog())
 		a.stopped = stoppedBy(known.Settings, a.r.log)
 	}
-	changed = a.last == nil || a.last.revision != now.revision || !maps.Equal(a.last.sides, now.sides) || !reflect.DeepEqual(a.last.scopes, now.scopes) || !reflect.DeepEqual(a.last.repos, now.repos) || !slices.Equal(a.last.out, now.out)
+	changed = a.last == nil || a.last.revision != now.revision || a.last.confirmed != now.confirmed || !maps.Equal(a.last.sides, now.sides) || !reflect.DeepEqual(a.last.scopes, now.scopes) || !reflect.DeepEqual(a.last.repos, now.repos) || !slices.Equal(a.last.out, now.out)
 	if s, err = poolSettings(set, now, a.stopped); err != nil {
 		return nil, false, err
 	}

@@ -98,6 +98,9 @@ func (c *copies) opened(ctx context.Context, st *store.Store, log *slog.Logger) 
 	if _, _, err := c.Last(ctx); err != nil {
 		log.Warn("backup.restore.unknown", "detail", "nobody can say whether what somebody asked to bring back was brought back", "error", err)
 	}
+	if err := api.Begin(ctx, st, c.calls); err != nil {
+		log.Error("settings.confirmation.failed", "detail", "nobody can say whether somebody has confirmed the settings", "error", err)
+	}
 	if err := c.calls.Apply(ctx); err != nil {
 		log.Error("backup.settings.read_failed", "detail", "the usual number of backups stays", "error", err)
 	}

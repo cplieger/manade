@@ -211,6 +211,9 @@ func derive(f *Facts) conditions {
 	cs.hosts(f)
 	cs.gitHub(f.Known)
 	cs.settings(f.Known, stopped)
+	if !f.Known.Settings.Confirmed {
+		cs.add(codeSettingsUnconfirmed, "", time.Time{})
+	}
 	cs.files(f.Files)
 	cs.folders(f.Reach)
 	cs.backups(&f.Backups)
@@ -527,7 +530,7 @@ func unreadyOn(h *pool.HostView, name string) string {
 func (cs *conditions) places(snap *pool.Snapshot) {
 	for i := range snap.Scopes {
 		sc := &snap.Scopes[i]
-		if !sc.Serving && !sc.Pending && !slices.Contains([]string{pool.DetailPoolStopping, pool.DetailNotConnected, pool.DetailNameTaken}, sc.Detail) {
+		if !sc.Serving && !sc.Pending && !slices.Contains([]string{pool.DetailPoolStopping, pool.DetailNotConnected, pool.DetailUnconfirmed, pool.DetailNameTaken}, sc.Detail) {
 			cs.add(codePlaceNotServed, placeID(sc.Scope), time.Time{}).SetText(factReason, health.Text(sc.Detail))
 		}
 		for _, t := range sc.Taken {

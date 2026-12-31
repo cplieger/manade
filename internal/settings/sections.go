@@ -65,6 +65,10 @@ type State struct {
 	Lost []config.Finding
 	// Revision is 1 before the first save and grows with each.
 	Revision uint64
+	// Confirmed is false while the settings can be other ones than somebody has seen, as
+	// after a restore. Then manade deletes no history, starts no job and leaves GitHub as
+	// it is.
+	Confirmed bool
 }
 
 // Read answers the settings of q.
@@ -86,9 +90,13 @@ func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, err
 		}
 	}
 	newest, err := s.All.Changes(ctx, q, 0, 1)
-	if err == nil && len(newest) > 0 {
+	if err != nil {
+		return nil, err
+	}
+	if len(newest) > 0 {
 		st.Revision += uint64(newest[0].ID) //nolint:gosec // G115: SQLite counts it from 1
 	}
+	st.Confirmed, err = settingsapi.Confirmed(ctx, q)
 	return st, err
 }
 
