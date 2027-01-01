@@ -567,9 +567,14 @@ func TestWhatIsKnownWithoutTheStore(t *testing.T) {
 	if got, want := codes(), []string{"host_disconnected:nas", "store_damaged:manade", "store_gone:manade", "store_unreadable:"}; !slices.Equal(got, want) {
 		t.Errorf("%q are wrong without the folder, want %q", got, want)
 	}
-	f = &Facts{Files: map[string]sqlitestore.State{"manade": {}}}
-	if got, want := codes(), []string{"host_disconnected:nas", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
-		t.Errorf("%q are wrong with the folder back and no answer yet, want %q", got, want)
+	hurt := health.Condition{Code: sqlitestore.CondDamaged, ID: "accounts", Level: health.LevelProblem, Since: at}
+	f, broken = &Facts{Files: map[string]sqlitestore.State{"manade": {}, "accounts": {Conditions: []health.Condition{hurt}}}}, sqlitestore.ErrDamaged
+	if got, want := codes(), []string{"host_disconnected:nas", "store_damaged:accounts", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
+		t.Errorf("%q are wrong with both files damaged, want %q", got, want)
+	}
+	f, broken = &Facts{Files: map[string]sqlitestore.State{"manade": {}}}, sqlitestore.ErrBusy
+	if got, want := codes(), []string{"host_disconnected:nas", "store_damaged:accounts", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
+		t.Errorf("%q are wrong while nothing can be read again, want %q", got, want)
 	}
 	f, broken = well(), nil
 	if got := codes(); len(got) != 0 {
@@ -593,7 +598,10 @@ func TestWhatTurnsTheContainerRed(t *testing.T) {
 		}, sqlitestore.CondGone},
 		"the data folder gone, and nothing can be read": {func(f *Facts) {
 			*f = Facts{Files: map[string]sqlitestore.State{"manade": {Conditions: []health.Condition{gone}}}}
-		}, sqlitestore.CondGone},
+		}, "store_unreadable " + sqlitestore.CondGone},
+		"a file damaged, and nothing can be read": {func(f *Facts) {
+			*f = Facts{Files: map[string]sqlitestore.State{"manade": {}}}
+		}, "store_unreadable"},
 		"the accounts do not open": {func(f *Facts) { f.APIClosed = true }, "api_closed"},
 		"a machine away": {func(f *Facts) {
 			f.Pool.Hosts[0].State, f.Pool.Hosts[0].Status = pool.HostState(pool.HostDisconnected), nil
@@ -605,7 +613,7 @@ func TestWhatTurnsTheContainerRed(t *testing.T) {
 				tc.change(f)
 				w := &Watch{Said: NewLog(slog.New(slog.DiscardHandler)), Read: func(context.Context) (*Facts, error) {
 					if f.Known == nil {
-						return f, sqlitestore.ErrGone
+						return f, sqlitestore.ErrDamaged
 					}
 					return f, nil
 				}}
@@ -628,10 +636,12 @@ func TestWhatTurnsTheContainerRed(t *testing.T) {
 	}
 }
 
-// A look that hangs leaves the conditions as they were, so it is told by itself.
+// A look that hangs leaves the conditions as they were, so it is told by itself, the first one
+// too.
 func TestALookThatHangsIsTold(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		hangs, goesOn := atomic.Bool{}, make(chan struct{})
+		hangs.Store(true)
 		w := &Watch{Said: NewLog(slog.New(slog.DiscardHandler)), Read: func(context.Context) (*Facts, error) {
 			if hangs.Load() {
 				<-goesOn
@@ -644,18 +654,21 @@ func TestALookThatHangsIsTold(t *testing.T) {
 				t.Errorf("%s: healthy is %v", what, !want)
 			}
 		}
-		is("before it runs", true)
 		go w.Run(t.Context())
+		is("in the first look", false)
+		goesOn <- struct{}{}
+		is("after it", true)
+		hangs.Store(false)
 		time.Sleep(time.Hour)
 		is("after an hour", true)
 		hangs.Store(true)
 		time.Sleep(lookLease)
 		is("in a slow look", true)
-		time.Sleep(2 * lookEvery)
+		time.Sleep(lookEvery)
 		is("in one that hangs", false)
-		hangs.Store(false)
-		close(goesOn)
+		goesOn <- struct{}{}
 		is("when it goes on", true)
+		close(goesOn)
 	})
 }
 

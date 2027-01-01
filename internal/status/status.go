@@ -74,7 +74,7 @@ type Watch struct {
 	things map[string][]string
 	known  health.LastKnown
 	mu     sync.Mutex
-	// looked is when Run last got an answer, nil before it runs.
+	// looked is when a look of Run last ended, nil before the first.
 	looked atomic.Pointer[time.Time]
 }
 
@@ -83,7 +83,7 @@ type key struct{ code, id string }
 // lookEvery is how often Run looks, and so how wrong the beginning of a condition can be.
 const lookEvery = 15 * time.Second
 
-// lookLease is how long one look may take, on a disk that answers slowly too.
+// lookLease is how old the last look may be, on a disk that answers slowly too.
 const lookLease = 2 * time.Minute
 
 // saidEvery is how often one that stands is written again. The LogQL rules read ranges of 15
@@ -102,7 +102,6 @@ func NewLog(log *slog.Logger) *health.ConditionLog {
 func (w *Watch) Run(ctx context.Context) {
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
-	w.goesOn()
 	for first := true; ; first = false {
 		wrong, _ := w.Now(ctx)
 		if first { // a start still opens its ports then, and the machines connect
@@ -111,7 +110,8 @@ func (w *Watch) Run(ctx context.Context) {
 		if ctx.Err() == nil {
 			w.Said.Record(wrong)
 		}
-		w.goesOn()
+		now := time.Now()
+		w.looked.Store(&now)
 		select {
 		case <-ctx.Done():
 			return
@@ -120,15 +120,11 @@ func (w *Watch) Run(ctx context.Context) {
 	}
 }
 
-func (w *Watch) goesOn() {
-	now := time.Now()
-	w.looked.Store(&now)
-}
-
-// Healthy reports false once a look of Run hangs, since the conditions are old ones then.
+// Healthy reports false before the first look of Run has ended and while a later one hangs,
+// since what Said holds is no answer then.
 func (w *Watch) Healthy() bool {
 	at := w.looked.Load()
-	return at == nil || time.Since(*at) <= lookEvery+lookLease
+	return at != nil && time.Since(*at) <= lookLease
 }
 
 // Now answers what is wrong, by code and id, and the ids of all things by what a code is
@@ -166,7 +162,8 @@ func (w *Watch) found(f *Facts) []health.Condition {
 func (w *Watch) unread(f *Facts, err error) []health.Condition {
 	all := beside(f)
 	all.add(codeStoreUnreadable, "", time.Time{})
-	damaged := func(c health.Condition) bool { return c.Code == sqlitestore.CondDamaged }
+	all[len(all)-1].Unhealthy = true // no job starts
+	damaged := func(c health.Condition) bool { return c.Code == sqlitestore.CondDamaged && c.ID == store.File }
 	if errors.Is(err, sqlitestore.ErrDamaged) && !slices.ContainsFunc(all, damaged) {
 		all.add(sqlitestore.CondDamaged, store.File, time.Time{})
 	}

@@ -83,7 +83,7 @@ func TestTheStoreGoesAwayWhileManadeRuns(t *testing.T) {
 	if err := os.Rename(filepath.Join(dir, store.Folder), filepath.Join(dir, "away")); err != nil {
 		t.Fatal(err)
 	}
-	f, _ := factsNow(t.Context(), st, &status.Facts{}) // the settings can be read or not, by what is open
+	f := (&apiPorts{}).facts(t.Context(), st, nil, &status.Facts{})
 	gone := func(c health.Condition) bool { return c.Code == sqlitestore.CondGone && c.Unhealthy }
 	if !slices.ContainsFunc(f.Files["manade"].Conditions, gone) {
 		t.Errorf("wrong is %+v; want the store gone, which is red", f.Files["manade"].Conditions)

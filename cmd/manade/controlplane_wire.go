@@ -96,7 +96,6 @@ func (h hostLinks) LetGo(ctx context.Context, name string) {
 
 // factsNow is f with what the store knows, and f alone with an error.
 func factsNow(ctx context.Context, st *store.Store, f *status.Facts) (*status.Facts, error) {
-	f.Files, _ = st.Files(ctx) // of a file that cannot be asked it has what is known, and names the rest
 	known, err := st.Overview(ctx)
 	if err != nil {
 		return f, err

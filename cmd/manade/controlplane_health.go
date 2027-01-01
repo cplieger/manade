@@ -149,6 +149,6 @@ func (h *cpHealth) checks() []health.Check {
 		{Signal: set(func(p *cpParts) bool { return p.recorder.Healthy() }), Reason: "the history has not written its queued messages for 2 minutes"},
 		{Signal: set(func(p *cpParts) bool { return p.housekeeper.Healthy() }), Reason: "the housekeeper has not finished a run for 2 hours"},
 		{Signal: set(func(p *cpParts) bool { return p.accounts.Healthy() }), Reason: "the loop that reads the accounts at GitHub has made no step for an hour"},
-		{Signal: set(func(p *cpParts) bool { return p.looks.Healthy() }), Reason: "manade cannot say how it is: the look at its own state has hung for 2 minutes"},
+		{Signal: set(func(p *cpParts) bool { return p.looks.Healthy() }), Reason: "manade does not know how it is: no look at its own state has ended in the last 2 minutes"},
 	}, slices.Concat(outage, h.said)...)
 }

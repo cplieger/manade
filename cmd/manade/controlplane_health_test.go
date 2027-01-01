@@ -29,7 +29,7 @@ const (
 	reasonRecorder    = "the history has not written its queued messages for 2 minutes"
 	reasonHousekeeper = "the housekeeper has not finished a run for 2 hours"
 	reasonAccounts    = "the loop that reads the accounts at GitHub has made no step for an hour"
-	reasonLooks       = "manade cannot say how it is: the look at its own state has hung for 2 minutes"
+	reasonLooks       = "manade does not know how it is: no look at its own state has ended in the last 2 minutes"
 )
 
 // The readiness checks' fixed reasons.
