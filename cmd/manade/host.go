@@ -37,7 +37,7 @@ func runHost(args []string, stderr io.Writer) int {
 const restartCode = 75
 
 func serveHost(stderr io.Writer) int {
-	level := logTo(stderr)
+	level := logTo(stderr, nil)
 	log := slog.Default()
 	lifecycle.Begin(log, "manade-host", version)
 	self, err := config.LoadSelf()

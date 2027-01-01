@@ -72,7 +72,7 @@ Give each program its own key, with only the rights that it needs. [`auth.apikey
 | `view` | See everything in manade, but never a stored password or key |
 | `jobs` | Stop a job, and pause a machine |
 | `logs` | Read the logs that GitHub's runner wrote for a failed job |
-| `settings` | Change settings, kinds of job and the served repositories, and start a backup |
+| `settings` | Change settings, kinds of job and the served repositories, start a backup, and choose the hour and the folder of the nightly one |
 | `runners` | Change and remove machines, and set what their jobs can reach |
 | `add_runners` | Add a machine and make its join code |
 | `connections` | Change the keys for GitHub |
@@ -86,7 +86,7 @@ Three rights are as good as your secrets:
 - `commands`: whoever has it can take over a machine.
 - `settings`: it can serve more repositories and start their jobs on your machines.
 
-No API key can bring a backup back or delete one.
+No API key can bring a backup back, delete one or let fewer of them stay.
 
 ## What a job gets
 

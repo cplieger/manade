@@ -10,8 +10,8 @@ This page says "machine" for a computer that runs your jobs. The app calls it a 
 
 | You run | You get | You set up |
 | --- | --- | --- |
-| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 13 alerts, `up` and graphs | A scrape job named `manade`, `alerts/promql.yaml` |
-| Loki and Alertmanager, no metric store | The same 13 alerts, and the log lines to search | `alerts/logql.yaml`. See [If you collect only logs](#if-you-collect-only-logs) |
+| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 14 alerts, `up` and graphs | A scrape job named `manade`, `alerts/promql.yaml` |
+| Loki and Alertmanager, no metric store | The same 14 alerts, and the log lines to search | `alerts/logql.yaml`. See [If you collect only logs](#if-you-collect-only-logs) |
 | Grafana-managed alerting only | The rules imported into Grafana | A data source for Prometheus, the rules |
 | Docker or Unraid only | Docker health, and the codes from the API | An uptime prober on `/healthz`, or something that watches Docker health |
 
@@ -135,6 +135,7 @@ Load [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus, the Mimir ru
 | `ManadeReconcileStalled` | manade has not looked after a machine for about 5 minutes | warning |
 | `ManadeHousekeepingStalled` | manade has not finished cleaning its history for over 3 hours | warning |
 | `ManadeImageStale` | A machine's check of an image is over 2 days late, or none was good yet, for 1 hour | warning |
+| `ManadeErrorsLogged` | manade wrote a line at `ERROR` in the last 15 minutes that no other alert tells | warning |
 
 `ManadeProblem` and `ManadeWarning` carry the code and the `id`. Two codes have no alert of their own. `host_waits_for_jobs` ends by itself, and `ManadeQueueReadsStale` covers `queue_unread`.
 
@@ -148,6 +149,7 @@ For the other alerts:
 - `ManadeRunnerOOMKilled`: give the kind of job more memory.
 - `ManadeReconcileStalled` and `ManadeHousekeepingStalled`: read the log, then restart manade.
 - `ManadeImageStale`: `profiles.get` says what each machine has against the image.
+- `ManadeErrorsLogged`: search the log for the name in the label `event`. The line says what failed. `other` stands for a line that has no name. It does not tell you that manade restarts again and again. For that, take the alert `ContainerRestarting` of the [rules for every container](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#container-rules).
 
 Thresholds and the `severity` labels are starting points.
 
@@ -186,6 +188,7 @@ The label `scope` is a repository as `owner/name`, or an organization. Each seri
 | `manade_job_queue_seconds` | histogram | `profile` | How long jobs waited for a runner |
 | `manade_job_duration_seconds` | histogram | `profile`, `result` | How long jobs ran |
 | `manade_github_errors_total` | counter | `op` | Failed calls to GitHub |
+| `manade_errors_logged_total` | counter | `event` | Lines at `ERROR` in manade's log, by their name |
 | `manade_host_data_free_bytes` | gauge | `host` | Free space for images and jobs on the machine |
 | `manade_store_size_bytes`, `manade_store_free_bytes` | gauge | | The size of manade's data, and the free space on its disk |
 
@@ -205,7 +208,16 @@ Search the log for the names on this page, or for `"level":"ERROR"`.
 | `/readyz` | `GET`, `HEAD` | the same | the same | the same |
 | `/metrics` | `GET`, `HEAD` | the same | the same | Prometheus text format |
 
-`/healthz` says whether manade works: it has started, its disk takes saves and none of its loops hangs. Each reason is a sentence. A machine or GitHub that does not answer never makes it unhealthy. If a file of its data cannot be opened, manade keeps running and `/healthz` gives the reason.
+`/healthz` says whether manade itself works. It answers 503 in these cases:
+
+- manade is starting or stopping.
+- A file of its data cannot be opened.
+- It cannot save: the disk is full or broken, or the folder with its data is gone.
+- It could not write a backup into the folder for backups.
+- The [key file](backups.md#if-the-key-file-is-lost) is missing at the start, or it is the wrong one.
+- One of its loops hangs.
+
+manade keeps running in all of these cases, so you can look at it and repair it. A machine or GitHub that does not answer, or a key that GitHub refuses, never makes it unhealthy. Each reason is a sentence. If manade has a code for it, the code comes first, as in `store_gone: The file is no longer in its place`.
 
 `/readyz` says whether people and machines can use manade. It also fails while nobody can sign in or other computers cannot connect.
 

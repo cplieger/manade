@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/core/filesafe"
@@ -63,8 +64,8 @@ type Facts struct {
 type Watch struct {
 	// Read reads the facts. With an error it answers what is known without the store.
 	Read func(context.Context) (*Facts, error)
-	// Log gets a line when a condition begins, changes and ends, nil for slog.Default().
-	Log *slog.Logger
+	// Said hears what each look of Run finds.
+	Said *health.ConditionLog
 	// began holds when each condition that does not know it itself was first there.
 	began map[key]time.Time
 	// judged is what was wrong by the pool when it last worked by the newest settings, and
@@ -73,6 +74,8 @@ type Watch struct {
 	things map[string][]string
 	known  health.LastKnown
 	mu     sync.Mutex
+	// looked is when a look of Run last ended, nil before the first.
+	looked atomic.Pointer[time.Time]
 }
 
 type key struct{ code, id string }
@@ -80,27 +83,48 @@ type key struct{ code, id string }
 // lookEvery is how often Run looks, and so how wrong the beginning of a condition can be.
 const lookEvery = 15 * time.Second
 
+// lookLease is how old the last look may be, on a disk that answers slowly too.
+const lookLease = 2 * time.Minute
+
 // saidEvery is how often one that stands is written again. The LogQL rules read ranges of 15
 // minutes, so one line that is lost ends no alert.
 const saidEvery = 5 * time.Minute
 
+// NewLog writes into log when a condition begins, changes and ends, and its Checks are those
+// of /healthz. log is nil for slog.Default().
+func NewLog(log *slog.Logger) *health.ConditionLog {
+	said, _ := health.NewConditionLog(Codes, health.ConditionLogOptions{Logger: log, Detail: Detail, Repeat: saidEvery}) // it refuses only a Repeat below 0
+	return said
+}
+
 // Run looks again and again until ctx ends, so that a condition's beginning does not wait
-// for somebody to ask, and writes what has changed into the log.
+// for somebody to ask.
 func (w *Watch) Run(ctx context.Context) {
-	said, _ := health.NewConditionLog(Codes, health.ConditionLogOptions{Logger: w.Log, Detail: Detail, Repeat: saidEvery}) // it refuses only a Repeat below 0
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
 	for first := true; ; first = false {
 		wrong, _ := w.Now(ctx)
-		if ctx.Err() == nil && !first { // in its first seconds a start opens its ports, and the machines connect
-			said.Record(wrong)
+		if first { // a start still opens its ports then, and the machines connect
+			wrong = slices.DeleteFunc(wrong, func(c health.Condition) bool { return !c.Unhealthy && !strings.HasPrefix(c.Code, "key_file_") })
 		}
+		if ctx.Err() == nil {
+			w.Said.Record(wrong)
+		}
+		now := time.Now()
+		w.looked.Store(&now)
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
 		}
 	}
+}
+
+// Healthy reports false before the first look of Run has ended and while a later one hangs,
+// since what Said holds is no answer then.
+func (w *Watch) Healthy() bool {
+	at := w.looked.Load()
+	return at != nil && time.Since(*at) <= lookLease
 }
 
 // Now answers what is wrong, by code and id, and the ids of all things by what a code is
@@ -138,10 +162,21 @@ func (w *Watch) found(f *Facts) []health.Condition {
 func (w *Watch) unread(f *Facts, err error) []health.Condition {
 	all := beside(f)
 	all.add(codeStoreUnreadable, "", time.Time{})
-	if errors.Is(err, sqlitestore.ErrDamaged) {
+	all[len(all)-1].Unhealthy = true // no job starts
+	damaged := func(c health.Condition) bool { return c.Code == sqlitestore.CondDamaged && c.ID == store.File }
+	if errors.Is(err, sqlitestore.ErrDamaged) && !slices.ContainsFunc(all, damaged) {
 		all.add(sqlitestore.CondDamaged, store.File, time.Time{})
 	}
 	asked := slices.Concat(httpserver.ConditionCodes(), backup.ConditionCodes()).Names()
+	if len(f.Files) > 0 {
+		asked = append(asked, sqlitestore.ConditionCodes().Names()...)
+	}
+	// Only a read that works again says that the file is not damaged.
+	unasked := []string{sqlitestore.CondDamaged}
+	for _, s := range f.Files {
+		unasked = append(unasked, s.Unasked...)
+	}
+	asked = slices.DeleteFunc(asked, func(code string) bool { return slices.Contains(unasked, code) })
 	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed), health.KeyFileMissing().Name, health.KeyFileForeign().Name, health.KeyFileOlder().Name, health.KeyFileUnusable().Name, health.KeyFileGone().Name)
 	return w.known.Fill(all, slices.DeleteFunc(Codes.Names(), func(code string) bool { return slices.Contains(asked, code) })...)
 }
@@ -251,9 +286,6 @@ func derive(f *Facts) conditions {
 	if f.Known.Settings.Held {
 		cs.add(codeJobsHeld, "", time.Time{})
 	}
-	for _, s := range f.Files {
-		cs = append(cs, s.Conditions...)
-	}
 	cs.folders(f.Reach)
 	return cs
 }
@@ -261,6 +293,9 @@ func derive(f *Facts) conditions {
 // beside answers what is wrong by what f knows without the store.
 func beside(f *Facts) conditions {
 	cs := conditions(slices.Concat(f.Ports, f.Backups.Conditions, f.SignIn))
+	for _, s := range f.Files {
+		cs = append(cs, s.Conditions...)
+	}
 	if k := f.KeyFile; k.Code != "" {
 		facts := cs.add(ConditionCode(k.Code), "", time.Time{})
 		facts.SetText("path", health.Text(k.Path))
@@ -276,6 +311,7 @@ func beside(f *Facts) conditions {
 	}
 	if f.APIClosed {
 		cs.add(codeAPIClosed, "", time.Time{})
+		cs[len(cs)-1].Unhealthy = true // manade's own data does not open
 	}
 	return cs
 }

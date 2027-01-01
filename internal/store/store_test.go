@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/manade/internal/serving"
@@ -188,8 +190,8 @@ func TestALostStoreIsNoFirstStart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the file alone gone: %v, want the accounts open", err)
 	}
-	if _, err := s.Settings(t.Context()); !errors.Is(s.Fault(), sqlitestore.ErrMissing) || !errors.Is(err, sqlitestore.ErrMissing) || !errors.Is(err, ErrClosed) || s.Healthy() {
-		t.Errorf("the file alone gone: Fault = %v and a read %v, want ErrMissing, which is ErrClosed too, and no healthy store", s.Fault(), err)
+	if _, err := s.Settings(t.Context()); !errors.Is(s.Fault(), sqlitestore.ErrMissing) || !errors.Is(err, sqlitestore.ErrMissing) || !errors.Is(err, ErrClosed) {
+		t.Errorf("the file alone gone: Fault = %v and a read %v, want ErrMissing, which is ErrClosed too", s.Fault(), err)
 	}
 	mustClose(t, s)
 	if err := errors.Join(os.RemoveAll(filepath.Join(dir, Folder)), os.Mkdir(filepath.Join(dir, backups), 0o700), os.WriteFile(filepath.Join(dir, backups, "manade-1.db"), nil, 0o600)); err != nil {
@@ -222,18 +224,28 @@ func TestWriteHealth(t *testing.T) {
 			t.Errorf("a save whose caller left = %v with %d failures, want an error that counts as none", err, failed(t, s))
 		}
 		undo := storetest.RefuseSaves(t, s.db, sqlitestore.ErrFull)
-		if err := save(t.Context()); !errors.Is(err, sqlitestore.ErrFull) || failed(t, s) != 1 || !s.Healthy() {
-			t.Errorf("a full disk = %v, %d failures, healthy %v; want one failure that is no fault yet", err, failed(t, s), s.Healthy())
+		if err := save(t.Context()); !errors.Is(err, sqlitestore.ErrFull) || failed(t, s) != 1 || red(t, s) {
+			t.Errorf("a full disk = %v, %d failures, healthy %v; want one failure that is no fault yet", err, failed(t, s), !red(t, s))
 		}
 		time.Sleep(2 * time.Minute)
-		if s.Healthy() {
+		if !red(t, s) {
 			t.Error("healthy after two minutes on a full disk")
 		}
 		undo()
-		if err := save(t.Context()); err != nil || !s.Healthy() || failed(t, s) != 1 {
-			t.Errorf("a save after the fault = %v, healthy %v, %d failures", err, s.Healthy(), failed(t, s))
+		if err := save(t.Context()); err != nil || red(t, s) || failed(t, s) != 1 {
+			t.Errorf("a save after the fault = %v, healthy %v, %d failures", err, !red(t, s), failed(t, s))
 		}
 	})
+}
+
+// red reports that a condition of manade's own file turns the container red.
+func red(t *testing.T, s *Store) bool {
+	t.Helper()
+	files, err := s.Files(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.ContainsFunc(files[File].Conditions, func(c health.Condition) bool { return c.Unhealthy })
 }
 
 // failed counts the saves that the disk has refused.

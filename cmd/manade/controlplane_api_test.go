@@ -200,7 +200,7 @@ func TestAPIFromTheFirstStart(t *testing.T) {
 	next.Value.Name = "shed"
 	refusal(t, looks.call(t, http.MethodPut, poolPath, map[string]any{"value": next.Value}, "If-Match", `"`+was.Tag+`"`), http.StatusForbidden, "auth_right_required")
 	saved := read[poolView](t, program.call(t, http.MethodPut, poolPath, map[string]any{"value": next.Value}, "If-Match", `"`+was.Tag+`"`), http.StatusOK)
-	if saved.Value.Name != "shed" || saved.Tag == was.Tag || saved.Saved.By != "alice@home.example (setup script)" {
+	if saved.Value.Name != "shed" || saved.Tag == was.Tag || saved.Saved.By != "alice@home.example (API key setup script)" {
 		t.Errorf("saved %+v, want the new name under a new tag, by the key", saved)
 	}
 	waitFor(t, "the pool to take over the change", out, `msg=pool.settings.taken_over revision=2`)
@@ -289,7 +289,15 @@ func TestTheJobsRunWithoutTheAPI(t *testing.T) {
 			}
 			tc.breaks(t, dir)
 			_, out, stop := startProgram(t, dir)
-			awaitHealthy(t, out)
+			for wait := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+				code, body := opsGet(t, out, http.MethodGet, "/healthz", "")
+				if code == http.StatusServiceUnavailable && strings.Contains(body, `"api_closed: `) && !strings.Contains(body, "starting") {
+					break
+				}
+				if time.Now().After(wait) {
+					t.Fatalf("/healthz = %d %s, want it to say that nobody can sign in", code, body)
+				}
+			}
 			if code, body := opsGet(t, out, http.MethodGet, "/readyz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, "the API is closed") {
 				t.Errorf("/readyz = %d %s, want it to say that the API is closed", code, body)
 			}

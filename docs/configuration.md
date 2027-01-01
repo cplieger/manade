@@ -126,7 +126,7 @@ You need it only for [a machine on another computer](machines.md#a-machine-on-an
 | `by_hand` | `7` | How many backups stay that you made yourself |
 | `by_key` | `3` | How many backups stay that an API key made |
 
-Each number goes from 0 to 1000, and 0 means that manade makes none of that kind. After you save a smaller number, the backups that are too many stay for one more day. Only you can save this section, [signed in](setup-by-api.md#sign-in-again) within the last 10 minutes. An API key cannot. [Backups](backups.md) shows how to choose the folder.
+Each number goes from 0 to 1000, and 0 means that manade makes none of that kind. After you save a smaller number, the backups that are too many stay for one more day. An API key with the right `settings` can save this section. Only you, [signed in](setup-by-api.md#sign-in-again) within the last 10 minutes, can let fewer backups stay, or switch a kind off or on again. [Backups](backups.md) shows how to choose the folder.
 
 ## The sign-in and the way in
 

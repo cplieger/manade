@@ -59,7 +59,7 @@ func (g *generation) admit(s *set, ss github.ScaleSet, poll *github.Poll) {
 		if s.scope.has(e.Repository) {
 			continue
 		}
-		g.log.Error("pool.job.foreign", "detail", "the repository is not served there, so the profile starts nothing until GitHub has taken the job back",
+		g.log.Warn("pool.job.foreign", "detail", "the repository is not served there, so the profile starts nothing until GitHub has taken the job back",
 			"scope", ss.Name, "profile", ss.Profile, "repository", textsafe.SanitizeSingleLineBounded(e.Repository, 140), "run_id", e.RunID)
 		// It can have another name now, or somebody changed the group.
 		g.d.Reread()

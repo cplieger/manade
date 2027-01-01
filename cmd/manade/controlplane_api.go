@@ -141,6 +141,9 @@ func (p *apiPorts) facts(ctx context.Context, st *store.Store, keys *keyFile, f 
 	if keys != nil {
 		f.KeyFile = keys.wrong()
 	}
+	if st != nil {
+		f.Files, _ = st.Files(ctx) // of a file that cannot be asked it has what is known, and names the rest
+	}
 	if p.people != nil {
 		var err error
 		if f.SignIn, err = st.SignIn().Conditions(ctx); err != nil {

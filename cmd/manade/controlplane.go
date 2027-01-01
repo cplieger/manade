@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storecmd"
@@ -71,24 +72,26 @@ const storeFiles = 2
 // listener binds first and stops last, so /healthz and /readyz answer
 // starting while the store opens and draining until the pool has shut down.
 func serveControlPlane(ctx context.Context, stderr io.Writer) int {
-	level := logTo(stderr)
+	failed := measure.NewErrorsLogged()
+	level := logTo(stderr, func(event string) { failed.Inc(event) })
 	log := slog.Default()
 	memlimit.Set(memlimit.Config{Logger: log, Beside: storeFiles * sqlitestore.MemoryPerFile})
-	hc := &cpHealth{}
+	said := status.NewLog(log)
+	hc := &cpHealth{said: said.Checks()}
 	defer sayStart(ctx, log, hc)()
 	cfg, err := config.LoadControlPlane()
 	if err != nil {
 		log.Error("controlplane.env.invalid", "error", err)
 		return 1
 	}
-	m, err := obs.New(version, log)
+	m, err := obs.New(version, log, failed)
 	if err != nil {
 		log.Error("controlplane.metrics.failed", "error", err)
 		return 1
 	}
 	opsCtx, stopOps := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopOps()
-	r := &cpRun{cfg: cfg, metrics: m, health: hc, log: log, level: level}
+	r := &cpRun{cfg: cfg, metrics: m, health: hc, said: said, log: log, level: level}
 	ops, err := httpserver.ListenOps(opsCtx, httpserver.OpsConfig{
 		Metrics: m.Handler(), Healthz: hc.handler(), Readyz: hc.readyz(), Logger: log,
 		Setting: "OPS_LISTEN_ADDR", Addr: cfg.OpsAddr, HostPolicy: r.monitoring,
@@ -170,6 +173,8 @@ type cpRun struct {
 	// tls is the bound TLS host listener, nil with HOSTS_LISTEN_ADDR empty.
 	tls net.Listener
 	log *slog.Logger
+	// said has the conditions as they were last looked at.
+	said *health.ConditionLog
 	// level is what log writes at least, info until the settings say.
 	level *slog.LevelVar
 	// ports are the API's, once they are open.
@@ -247,7 +252,7 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 	defer stop()
 	saved.restartBy(stop, r.log)
 	var ports *apiPorts
-	watch := &status.Watch{Log: r.log, Read: func(context.Context) (*status.Facts, error) {
+	watch := &status.Watch{Said: r.said, Read: func(context.Context) (*status.Facts, error) {
 		return ports.facts(ctx, st, keys, &status.Facts{Backups: saved.State(time.Now())}), why
 	}}
 	ports, err := openAPI(ctx, r, st, secrets, saved, &api.Options{Status: watch, Started: time.Now()})
@@ -332,7 +337,6 @@ func (r *cpRun) keys(ctx context.Context, st *store.Store, saved *copies, ends *
 	}
 	*ends = append(*ends, func(context.Context) error { return keys.Close() })
 	saved.keys.Store(keys)
-	r.health.keyAway(keys.away.Code)
 	return keys, nil
 }
 
@@ -421,7 +425,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: source.signal, Log: r.log,
 	})
 	var ports *apiPorts
-	watch := &status.Watch{Log: r.log, Read: func(ctx context.Context) (*status.Facts, error) {
+	watch := &status.Watch{Said: r.said, Read: func(ctx context.Context) (*status.Facts, error) {
 		return factsNow(ctx, st, ports.facts(ctx, st, keys, &status.Facts{
 			Backups: saved.State(time.Now()), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving(),
 		}))
@@ -434,7 +438,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
 	keeper := history.NewHousekeeper(st, ports.whileServing(source.config.Load), r.log)
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.Now, Housekeeping: keeper.Due})
-	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper, accounts: source})
+	r.health.ready(&cpParts{hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper, accounts: source, looks: watch})
 
 	// The pool's shutdown removes idle runners over the host links and records their exits, so
 	// what it needs for that comes last.

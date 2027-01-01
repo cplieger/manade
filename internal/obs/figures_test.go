@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -31,6 +32,7 @@ func logged(t *testing.T, form slogx.Format) (lines []string) {
 		for _, msg := range startLines {
 			log.Info(msg)
 		}
+		log.Error("backup.restore.failed", "error", "made up")                          // by cmd/manade
 		log.Warn("pool.runner.ended", "reason", string(pool.ExitOOM), "exit_code", 137) // by internal/pool
 		said, err := health.NewConditionLog(status.Codes, health.ConditionLogOptions{Logger: log, Detail: status.Detail})
 		if err != nil {
@@ -38,7 +40,7 @@ func logged(t *testing.T, form slogx.Format) (lines []string) {
 		}
 		said.Record([]health.Condition{{Code: "no_connection"}, {Code: "backup_failed"}, {Code: "runner_outdated", ID: "default"}})
 		snap := fixture()
-		m, err := New("v1.0.0-test", log)
+		m, err := New("v1.0.0-test", log, measure.NewErrorsLogged())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,6 +70,23 @@ func TestTheRulesOverTheLogReadWhatIsWritten(t *testing.T) {
 	alertrules.CheckLogQL(t, "../../alerts", alertrules.LogQL{
 		Lines: append(logged(t, slogx.JSON), logged(t, slogx.Text)...), Codes: status.Codes, Released: released, Alternative: true,
 	})
+}
+
+// The rule over the log leaves out the same lines at ERROR as the one over the figures.
+func TestBothRulesLeaveOutTheSameErrors(t *testing.T) {
+	rules := alertrules.Load(t, "alerts/logql.yaml")
+	i := slices.IndexFunc(rules, func(r alertrules.Rule) bool { return r.Alert == "ManadeErrorsLogged" })
+	if i < 0 {
+		t.Fatal("no rule over the log for the lines at ERROR")
+	}
+	var names []string
+	for name := range quietErrors {
+		names = append(names, strings.ReplaceAll(name, ".", "[.]"))
+	}
+	slices.Sort(names)
+	if list := "(" + strings.Join(names, "|") + ")"; strings.Count(rules[i].Expr, list) != 2 {
+		t.Errorf("the rule does not leave out %s in both forms of the log", list)
+	}
 }
 
 func sample(v float64, labels ...string) measure.Sample {

@@ -39,7 +39,7 @@ func settingsSet(o *Options) settingsapi.Set {
 			section(o.Store, s.Profiles, func(c *config.Settings) *map[string]config.Profile { return &c.Profiles }, settingsapi.Section[map[string]config.Profile, settingsapi.NoSecrets]{OwnCalls: true, SaveRight: access.RightCommands, Codes: store.Codes()}),
 			section(o.Store, s.Repositories, func(c *config.Settings) *map[string]config.Repository { return &c.Repositories }, settingsapi.Section[map[string]config.Repository, settingsapi.NoSecrets]{OwnCalls: true, Effects: starts(), Codes: store.Codes()}),
 			section(o.Store, s.Accounts, func(c *config.Settings) *map[string]config.Repository { return &c.Accounts }, settingsapi.Section[map[string]config.Repository, settingsapi.NoSecrets]{OwnCalls: true, Effects: starts(), Codes: store.Codes()}),
-			backupsRow(o.Backups),
+			o.Backups.Row(),
 		},
 		Tables: []settingsapi.Table{{
 			Name: listConnections, SaveRight: access.RightConnections, IsSet: store.HasConnection,
@@ -143,17 +143,6 @@ func shorter(was, now config.History) (fields []string) {
 func historyLoss(ctx context.Context, q sqlitestore.Queryer, now config.History, field string) (settingsapi.Loss, error) {
 	days := daysOf(now)[slices.Index(historyFields, field)]
 	return store.HistoryLoss(ctx, q, field, time.Now().Add(settingsapi.SpareTime-days.Duration()))
-}
-
-// backupsRow is the settings of the backups, which the owner alone saves, as they alone
-// bring one back: whoever chooses the hour and how many stay can have the good ones go.
-// Reading them takes the right to bring one back too, as in every app.
-func backupsRow(calls *backupapi.Calls) settingsapi.Row {
-	row := calls.Row()
-	if s, ok := row.(*settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]); ok {
-		s.SaveAccess, s.ReadRight = byPerson(access.RightSettings), access.RightSettings
-	}
-	return row
 }
 
 // section is row over sec, whose place in the settings is at, under the rules that

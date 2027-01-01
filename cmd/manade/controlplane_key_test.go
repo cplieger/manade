@@ -76,21 +76,22 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		return all
 	}
 	for _, tc := range []struct {
-		name, code, reason string
-		file               []byte
+		name, code string
+		file       []byte
 	}{
-		{"missing", "key_file_missing", "the key file is missing", nil},
-		{"foreign", "key_file_foreign", "the key file is that of another installation", foreign},
-		{"damaged", "key_file_unusable", "cannot read a key out of it", []byte("no key")},
-		{"empty", "key_file_unusable", "cannot read a key out of it", []byte{}},
+		{"missing", "key_file_missing", nil},
+		{"foreign", "key_file_foreign", foreign},
+		{"damaged", "key_file_unusable", []byte("no key")},
+		{"empty", "key_file_unusable", []byte{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			person, asks := again(t, tc.file)
-			if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, tc.reason) {
-				t.Errorf("/healthz = %d %s, want it to say that %s", code, body, tc.reason)
-			}
+			awaitRed(t, out, tc.code)
 			if got := wrong(t, asks); len(got) != 1 || got[0] != tc.code {
 				t.Errorf("the status names %q, want %s", got, tc.code)
+			}
+			if _, page := opsGet(t, out, http.MethodGet, "/metrics", ""); !strings.Contains(page, `manade_errors_logged_total{event="enrol.authority.open_failed"} 1`) {
+				t.Error("the page of the figures does not count the lines at ERROR")
 			}
 			person.Jar, _ = cookiejar.New(nil) // never fails
 			in := read[accesshttp.SignInOutcome](t, person.call(t, http.MethodPost, "/api/auth/login/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase"}, "Account-Expect", ""), http.StatusOK)
@@ -156,9 +157,7 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		if got := wrong(t, asks); !slices.Equal(got, []string{"key_file_older"}) {
 			t.Errorf("with the file from before the status names %q, want key_file_older", got)
 		}
-		if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, "one from before") {
-			t.Errorf("/healthz = %d %s, want it to say that the key file is an older one", code, body)
-		}
+		awaitRed(t, out, "key_file_older")
 		if err := os.WriteFile(key, made, 0o600); err != nil { // which only the next start sees
 			t.Fatal(err)
 		}
