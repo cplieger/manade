@@ -280,7 +280,7 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 		}
 		t.Setenv("HOSTS_SOCKET", filepath.Join(file, "hosts.sock"))
 		var out bytes.Buffer
-		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "controlplane.hosts_socket.open_failed") {
+		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "msg=app.start.failed stage=hosts_socket") {
 			t.Errorf("serveControlPlane = %d, want 1 naming the socket; log:\n%s", code, out.String())
 		}
 		st, err := openStoreAt(dir)
@@ -605,7 +605,7 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 		t.Cleanup(func() { listenHosts = old })
 		out, stop := startControlPlane(t)
 		close(fail)
-		waitFor(t, "the hosts listener's failure", out, "msg=controlplane.service.failed stage=hosts_listener")
+		waitFor(t, "the hosts listener's failure", out, "msg=app.run.failed stage=hosts_listener")
 		if c := stop(); c != 1 {
 			t.Errorf("serveControlPlane = %d, want 1; log:\n%s", c, out.String())
 		}

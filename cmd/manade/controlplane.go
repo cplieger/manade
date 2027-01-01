@@ -75,6 +75,14 @@ var (
 // storeFiles is how many files the store has: manade's own rows, and the accounts.
 const storeFiles = 2
 
+const stageStore = "store"
+
+// notStarted writes that the program ends at stage, before it serves, and answers its exit code.
+func notStarted(log *slog.Logger, stage string, err error, more ...any) int {
+	log.Error("app.start.failed", append([]any{"stage", stage, "error", err}, more...)...)
+	return 1
+}
+
 // serveControlPlane runs the control plane until ctx ends. The ops
 // listener binds first and stops last, so /healthz and /readyz answer
 // starting while the store opens and draining until the pool has shut down.
@@ -88,13 +96,11 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	defer sayStart(ctx, log, hc)()
 	cfg, err := config.LoadControlPlane()
 	if err != nil {
-		log.Error("controlplane.env.invalid", "error", err)
-		return 1
+		return notStarted(log, "env", err)
 	}
 	m, err := obs.New(version, log, failed)
 	if err != nil {
-		log.Error("controlplane.metrics.failed", "error", err)
-		return 1
+		return notStarted(log, "figures", err)
 	}
 	opsCtx, stopOps := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopOps()
@@ -104,14 +110,12 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 		Setting: "OPS_LISTEN_ADDR", Addr: cfg.OpsAddr, HostPolicy: r.monitoring,
 	})
 	if err != nil {
-		log.Error("controlplane.ops_listener.open_failed", "error", err)
-		return 1
+		return notStarted(log, "ops_listener", err)
 	}
 	var tln net.Listener
 	if cfg.HostsAddr != "" {
 		if tln, err = listenTLS(ctx, httpserver.ListenSetting{Name: "HOSTS_LISTEN_ADDR", Addr: cfg.HostsAddr}); err != nil {
-			log.Error("controlplane.host_listener.open_failed", "error", err)
-			return 1
+			return notStarted(log, "host_listener", err)
 		}
 		// ServeTLS closes it too; a second Close is harmless.
 		defer tln.Close()
@@ -127,7 +131,7 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	code := servePool(runCtx, r)
 	stopOps()
 	if err := <-opsDone; err != nil {
-		log.Error("controlplane.ops_listener.failed", "error", err)
+		log.Error("app.run.failed", "stage", "ops_listener", "error", err)
 		code = 1
 	}
 	return code
@@ -204,24 +208,20 @@ func servePool(ctx context.Context, r *cpRun) int {
 	var saved *copies
 	way, err := signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, r.log)
 	if err != nil {
-		r.log.Error("signin.setup.failed", "error", err)
-		return 1
+		return notStarted(r.log, "sign_in", err)
 	}
 	o := store.Options{Log: r.log, Build: version, KeyFile: r.cfg.KeyPath, Place: backupPlace, SignIn: way}
 	saved, err = newCopies(r.cfg.DataDir, &o)
 	if err != nil {
-		r.log.Error("backup.setup.failed", "error", err)
-		return 1
+		return notStarted(r.log, "backups", err)
 	}
 	saved.carryOut(ctx, r.log)
 	st, err := store.Open(ctx, r.cfg.DataDir, o)
 	switch {
 	case errors.Is(err, sqlitestore.ErrLocked):
-		r.log.Error("store.files.in_use", "detail", "another program has the store open, so this one does not start", "folder", folder, "error", err)
-		return 1
+		return notStarted(r.log, stageStore, err, "folder", folder, "detail", "another program has the store open, so this one does not start")
 	case errors.Is(err, sqlitestore.ErrNotMounted):
-		r.log.Error("store.folder.not_mounted", "folder", r.cfg.DataDir, "detail", storecmd.Explain(appName, err))
-		return 1
+		return notStarted(r.log, stageStore, err, "folder", r.cfg.DataDir, "detail", storecmd.Explain(appName, err))
 	case err != nil && ctx.Err() != nil: // a stop says nothing about the files
 		return 0
 	case err != nil:
@@ -354,7 +354,7 @@ func (r *cpRun) run(ctx context.Context, parts []lifecycle.Part, ends *open) int
 		Drain: func() { r.health.beginDrain(); drainHook() },
 	})
 	if err != nil {
-		r.log.Error("controlplane.service.failed", "stage", lifecycle.Stage(err), "error", err)
+		r.log.Error("app.run.failed", "stage", lifecycle.Stage(err), "error", err)
 		return 1
 	}
 	return 0
@@ -396,20 +396,17 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	secrets := keys.secrets()
 	source, err := newFeed(r, st, secrets)
 	if err != nil {
-		r.log.Error("controlplane.github.failed", "detail", "the way to GitHub could not be built", "error", err)
-		return 1
+		return notStarted(r.log, "github", err)
 	}
 	*ends = append(*ends, func(ctx context.Context) error { source.close(ctx); return nil })
 	first, err := source.first(ctx)
 	if err != nil {
-		r.log.Error("controlplane.accounts.failed", "detail", "manade could not work out whom it serves", "error", err)
-		return 1
+		return notStarted(r.log, "accounts", err, "detail", "manade could not work out whom it serves")
 	}
 	hostsSocket := cmp.Or(r.cfg.HostsSocket, hostlink.SocketPath)
 	ln, err := listenHosts(hostsSocket)
 	if err != nil {
-		r.log.Error("controlplane.hosts_socket.open_failed", "socket", hostsSocket, "error", err)
-		return 1
+		return notStarted(r.log, "hosts_socket", err, "socket", hostsSocket)
 	}
 	aln := r.admin()
 	if aln != nil {

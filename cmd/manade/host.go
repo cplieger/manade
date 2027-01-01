@@ -42,17 +42,15 @@ func serveHost(stderr io.Writer) int {
 	lifecycle.Begin(log, "manade-host", version)
 	self, err := config.LoadSelf()
 	if err != nil {
-		log.Error("host.env.invalid", "error", err)
-		return 1
+		return notStarted(log, "env", err)
 	}
 	level.Set(self.LogLevel)
 	if self.LogLevelInvalid {
-		log.Warn("log.level.unknown", "detail", "LOG_LEVEL is not a known level, so the host logs at info")
+		log.Warn("settings.value.refused", "setting", "LOG_LEVEL", "detail", "it is no level that manade knows, so the host logs at info")
 	}
 	for _, w := range self.Ceiling.Warnings {
 		log.Warn("host.ceiling.narrowed", "detail", w)
 	}
-	log.Info("host.service.starting", "host", self.Name)
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, syscall.SIGTERM, os.Interrupt)
 	defer signal.Stop(signals)
@@ -86,7 +84,7 @@ func hostExit(log *slog.Logger, err error) int {
 		log.Info("host.service.restarting", "code", restartCode)
 		return restartCode
 	case err != nil:
-		log.Error("host.service.failed", "error", err)
+		log.Error("app.run.failed", "stage", "host", "error", err)
 		return 1
 	}
 	return 0
