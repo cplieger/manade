@@ -9015,7 +9015,7 @@ Every error code
 | `repository_leaving` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Wait until the last jobs of the repository that leaves have ended, or stop them. |
 | `repository_public` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Make the repository private at GitHub first\: anybody can start a job in a public one. |
 | `repository_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it. |
-| `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |
+| `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Use a key that has the right which the message names, or make the call as somebody who has it. An owner can give it. |
 | `row_stale` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Read this row again\: somebody has saved it since. |
 | `run_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the finished jobs, and name one of them. What a failed one left goes earlier than its line. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
@@ -9550,7 +9550,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"jobs_held"`, `"api_closed"`, `"store_unreadable"`, `"data_reach_wide"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"settings_unconfirmed"`, `"settings_invalid"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, or a value a later version adds
+Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"jobs_held"`, `"api_closed"`, `"store_unreadable"`, `"data_reach_wide"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"settings_unconfirmed"`, `"settings_invalid"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, or a value a later version adds
 
 ### Shape `Connection`
 
@@ -12960,7 +12960,7 @@ Members of TokenResult
 
 ### Shape `Trouble`
 
-Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"damaged"`, `"refused"`, `"unknown"`, `"failed"`
+Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"damaged"`, `"refused"`, `"unknown"`, `"store_lost"`, `"failed"`
 
 ### Shape `Upstream`
 

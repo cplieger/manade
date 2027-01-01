@@ -68,6 +68,7 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 	}
 	p.site = httpserver.Site{
 		CredentialNames: func() httpserver.CredentialNames { return names }, Errors: httpwire.ListenerResponder(codes.Catalog),
+		Log: []httpserver.LogOption{httpserver.WithRecordRouteMetric(r.metrics.RecordHTTP)},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 			text := "nobody can sign in, since the accounts did not open at the start; the log of manade says why"
 			if p.why != nil {

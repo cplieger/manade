@@ -15,10 +15,12 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 )
 
-// AdminSocket is ADMIN_SOCKET, or its usual place, in the directory the image makes for it.
+// AdminSocket is ADMIN_SOCKET, or its usual place, in a folder that whoever opens it makes.
 func AdminSocket() string {
-	return cmp.Or(envx.String(envx.K("ADMIN_SOCKET")), "/run/manade/admin.sock")
+	return cmp.Or(envx.String(envx.K("ADMIN_SOCKET")), filepath.Join(dataDir(), "admin", "admin.sock"))
 }
+
+func dataDir() string { return cmp.Or(envx.String(envx.K("DATA_DIR")), "/data") }
 
 // The listeners' addresses while nothing sets them, of manade's block in cplieger/ci's
 // ports.yaml.
@@ -58,7 +60,7 @@ type ControlPlane struct {
 // LoadControlPlane reads the control plane's environment.
 func LoadControlPlane() (*ControlPlane, error) {
 	cp := &ControlPlane{
-		DataDir:   cmp.Or(envx.String(envx.K("DATA_DIR")), "/data"),
+		DataDir:   dataDir(),
 		Addr:      httpserver.ListenAddr(envx.String(envx.K("LISTEN_ADDR")), defaultAddr),
 		PlainAddr: httpserver.ListenAddr(envx.String(envx.K("PLAIN_LISTEN_ADDR")), defaultPlainAddr),
 		OpsAddr:   OpsAddr(),

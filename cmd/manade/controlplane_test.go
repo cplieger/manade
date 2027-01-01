@@ -280,7 +280,7 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 		}
 		t.Setenv("HOSTS_SOCKET", filepath.Join(file, "hosts.sock"))
 		var out bytes.Buffer
-		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "controlplane.hosts_socket.open_failed") {
+		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "msg=app.start.failed stage=hosts_socket") {
 			t.Errorf("serveControlPlane = %d, want 1 naming the socket; log:\n%s", code, out.String())
 		}
 		st, err := openStoreAt(dir)
@@ -395,6 +395,15 @@ func TestAProxyIsNoVisitor(t *testing.T) {
 	}
 	if a := signIn("203.0.113.8", "a long enough passphrase"); a.status != http.StatusOK {
 		t.Errorf("somebody else behind the proxy gets %d %s, want in", a.status, a.body)
+	}
+	// Both can be said on the server too, where the page is out of reach.
+	onTheServer(t, out, "reset-reach")
+	if a := signIn("203.0.113.8", "a long enough passphrase"); a.status == http.StatusOK {
+		t.Errorf("after reset-reach the proxy's word still counts: %d %s", a.status, a.body)
+	}
+	onTheServer(t, out, "set-address", "https://manade.example.net", "--proxy", "127.0.0.9")
+	if a := signIn("203.0.113.8", "a long enough passphrase"); a.status != http.StatusOK {
+		t.Errorf("after set-address --proxy somebody behind it gets %d %s, want in", a.status, a.body)
 	}
 }
 
@@ -605,7 +614,7 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 		t.Cleanup(func() { listenHosts = old })
 		out, stop := startControlPlane(t)
 		close(fail)
-		waitFor(t, "the hosts listener's failure", out, "msg=controlplane.service.failed stage=hosts_listener")
+		waitFor(t, "the hosts listener's failure", out, "msg=app.run.failed stage=hosts_listener")
 		if c := stop(); c != 1 {
 			t.Errorf("serveControlPlane = %d, want 1; log:\n%s", c, out.String())
 		}
