@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -423,6 +424,56 @@ func TestAFileThatTakesAMachineAwayTakesItsKey(t *testing.T) {
 		return errors.Join(err1, err2, err3)
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Before a file comes in, a page asks what it would change. The answer changes nothing, and a
+// yes to it does not count any more once somebody has saved something else.
+func TestAFileIsCheckedBeforeItComesIn(t *testing.T) {
+	a := newApp(t)
+	a.saved(t, func(s *config.Settings) { written(s); s.Hosts["nas"] = s.Hosts["default"]; s.History.Runs = 120 })
+	file := a.export(t)
+	sections := file["sections"].(map[string]any)
+	delete(sections["hosts"].(map[string]any), "nas")
+	sections["history"].(map[string]any)["runs_days"] = 60
+	b, err := json.Marshal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func() (says settingsapi.CheckedFile) {
+		t.Helper()
+		w := a.serve(a.request(t, http.MethodPost, "/settings/import/check", string(b)))
+		if err := json.Unmarshal(w.Body.Bytes(), &says); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("the check answered %d %s", w.Code, w.Body)
+		}
+		return says
+	}
+	changes := func() string {
+		return a.serve(a.request(t, http.MethodGet, "/settings/changes", "")).Body.String()
+	}
+	before := changes()
+	says := check()
+	if now := changes(); now != before {
+		t.Errorf("the check stands in the history: %s", now)
+	}
+	if len(says.Changed["hosts"]) == 0 || !slices.Contains(says.Changed["history"], "runs_days") || len(says.Changed) != 2 {
+		t.Errorf("the check names %v, want the machines and the days of the history", says.Changed)
+	}
+	if now, err := a.store.Settings(t.Context()); err != nil || now.Settings.History.Runs != 120 || len(now.Settings.Hosts) != 2 {
+		t.Errorf("after the check the settings are %d days and %d machines, %v; want them as they were", now.Settings.History.Runs, len(now.Settings.Hosts), err)
+	}
+	a.saved(t, func(s *config.Settings) { s.History.Runs = 121 })
+	bring := func(tag string) *httptest.ResponseRecorder {
+		return a.serve(a.request(t, http.MethodPost, "/settings/import?tag="+url.QueryEscape(tag), string(b)))
+	}
+	if w := bring(says.Tag); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "stale_version") {
+		t.Errorf("a yes from before another save answers %d %s, want stale_version", w.Code, w.Body)
+	}
+	if w := bring(check().Tag); w.Code != http.StatusOK {
+		t.Errorf("a yes to what it says now answers %d %s", w.Code, w.Body)
+	}
+	if now, err := a.store.Settings(t.Context()); err != nil || now.Settings.History.Runs != 60 || len(now.Settings.Hosts) != 1 {
+		t.Errorf("after the file the settings are %d days and %d machines, %v; want 60 and 1", now.Settings.History.Runs, len(now.Settings.Hosts), err)
 	}
 }
 
