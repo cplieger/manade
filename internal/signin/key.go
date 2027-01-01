@@ -25,6 +25,26 @@ var Part = sqlitestore.Part{
 	Steps:    []sqlitestore.Step{{SQL: `create table manade_signin(id integer primary key autoincrement, sealed_key text not null) strict`}},
 	NoBackup: []string{"manade_signin"},
 	Sealed:   []string{"manade_signin.sealed_key"},
+	Restored: keysOfToday,
+	WentBack: keysOfToday,
+}
+
+// keysOfToday takes the keys of today along, as access takes the people of today: their
+// authenticator apps are sealed with these.
+func keysOfToday(ctx context.Context, today, tx *sqlitestore.Tx) error {
+	if today == nil {
+		return nil
+	}
+	kept, err := keysIn(ctx, today)
+	if err != nil {
+		return err
+	}
+	for _, key := range slices.Backward(kept) {
+		if _, err := tx.ExecContext(ctx, `insert into manade_signin(sealed_key) select ?1 where not exists(select 1 from manade_signin where sealed_key = ?1)`, key); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // keys are what the sign-in seals and counts with. codes is nil while the key file is
@@ -101,13 +121,18 @@ func heldKeys(ctx context.Context, db *sqlitestore.DB, secrets *settings.Secrets
 
 func keptKeys(ctx context.Context, db *sqlitestore.DB) (kept []string, err error) {
 	err = db.Read(ctx, func(ctx context.Context, t *sqlitestore.Tx) error {
-		kept, err = sqlitestore.All(ctx, t, func(r *sql.Rows) (k string, err error) {
-			err = r.Scan(&k)
-			return k, err
-		}, `select sealed_key from manade_signin order by id desc`)
+		kept, err = keysIn(ctx, t)
 		return err
 	})
 	return kept, err
+}
+
+// keysIn answers the keys in q as they are kept, the newest first.
+func keysIn(ctx context.Context, q *sqlitestore.Tx) ([]string, error) {
+	return sqlitestore.All(ctx, q, func(r *sql.Rows) (k string, err error) {
+		err = r.Scan(&k)
+		return k, err
+	}, `select sealed_key from manade_signin order by id desc`)
 }
 
 func derived(from []byte, info string) ([]byte, error) {
