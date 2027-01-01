@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
@@ -126,7 +124,7 @@ type sealedCA struct {
 
 // newCA makes a pool CA and seals its key, writing nothing.
 func (e *Enrol) newCA() (*sealedCA, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := hostlink.NewKey()
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +169,7 @@ func (e *Enrol) authority() *authority { return e.ca.Load() }
 // issueServer answers the control plane's own host-channel certificate,
 // for a new key.
 func (a *authority) issueServer(now time.Time) (cert *tls.Certificate, leaf *x509.Certificate, err error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := hostlink.NewKey()
 	if err != nil {
 		return nil, nil, err
 	}

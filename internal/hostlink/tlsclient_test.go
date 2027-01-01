@@ -14,7 +14,7 @@ import (
 func TestTheAnswerCheck(t *testing.T) {
 	a := newAdmission(t)
 	other := newAdmission(t)
-	key := ecKey(t)
+	key := hostKey(t)
 	year := tlsT0.AddDate(1, 0, 0)
 	for name, tc := range map[string]struct {
 		cert *x509.Certificate
@@ -23,14 +23,14 @@ func TestTheAnswerCheck(t *testing.T) {
 	}{
 		"in order":                    {a.issue(t, "nas", key, year, x509.ExtKeyUsageClientAuth), tlsT0, ""},
 		"a host two hours behind":     {a.issue(t, "nas", key, year, x509.ExtKeyUsageClientAuth), tlsT0.Add(-2 * time.Hour), ""},
-		"another key":                 {a.issue(t, "nas", ecKey(t), year, x509.ExtKeyUsageClientAuth), tlsT0, "another key"},
+		"another key":                 {a.issue(t, "nas", hostKey(t), year, x509.ExtKeyUsageClientAuth), tlsT0, "another key"},
 		"another name":                {a.issue(t, "lan", key, year, x509.ExtKeyUsageClientAuth), tlsT0, "names"},
 		"another CA":                  {other.issue(t, "nas", key, year, x509.ExtKeyUsageClientAuth), tlsT0, "certificate authority"},
 		"server usage only":           {a.issue(t, "nas", key, year, x509.ExtKeyUsageServerAuth), tlsT0, "client authentication"},
 		"expired at the host's clock": {a.issue(t, "nas", key, tlsT0.Add(time.Minute), x509.ExtKeyUsageClientAuth), tlsT0.Add(time.Hour), "expired"},
 	} {
 		t.Run(strings.ReplaceAll(name, "'", ""), func(t *testing.T) {
-			_, err := CheckIssued(tc.cert.Raw, a.ca, &key.PublicKey, "nas", tc.now)
+			_, err := CheckIssued(tc.cert.Raw, a.ca, key.PublicKey(), "nas", tc.now)
 			if tc.want == "" {
 				if err != nil {
 					t.Errorf("CheckIssued: %v", err)
@@ -90,7 +90,7 @@ func TestAJoiningHostChecksTheControlPlaneByTheTokensCA(t *testing.T) {
 		c.Certificate = [][]byte{c.Certificate[0], ca.Raw}
 		return &c
 	}
-	sk := ecKey(t)
+	sk := hostKey(t)
 	misnamed := a.issue(t, "elsewhere", sk, tlsT0.AddDate(1, 0, 0), x509.ExtKeyUsageServerAuth)
 	for name, tc := range map[string]struct {
 		chain *tls.Certificate

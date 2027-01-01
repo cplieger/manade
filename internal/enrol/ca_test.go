@@ -3,8 +3,6 @@ package enrol
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"errors"
 	"io"
 	"testing"
@@ -12,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -40,8 +39,8 @@ func TestStartCreatesThePoolCA(t *testing.T) {
 	if !ca.IsCA || !ca.BasicConstraintsValid || ca.KeyUsage&0x20 == 0 {
 		t.Errorf("CA: IsCA %v, constraints %v, usage %b; want a CA that signs certificates", ca.IsCA, ca.BasicConstraintsValid, ca.KeyUsage)
 	}
-	if pub, ok := ca.PublicKey.(*ecdsa.PublicKey); !ok || pub.Curve != elliptic.P256() {
-		t.Errorf("CA key %T, want ECDSA P-256", ca.PublicKey)
+	if !hostlink.IsKey(ca.PublicKey) {
+		t.Errorf("CA key %T, want ML-DSA-65", ca.PublicKey)
 	}
 	if !ca.NotBefore.Equal(t0.Add(-time.Hour)) || !ca.NotAfter.Equal(t0.AddDate(10, 0, 0)) {
 		t.Errorf("CA validity %v to %v, want an hour before %v to 10 years after it", ca.NotBefore, ca.NotAfter, t0)

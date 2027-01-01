@@ -64,7 +64,7 @@ func TestTheAlertTextsOfGo(t *testing.T) {
 func TestTheHostsOwnCheckOfTheControlPlane(t *testing.T) {
 	a := newAdmission(t)
 	other := newAdmission(t)
-	expired := a.issue(t, ControlPlaneName, ecKey(t), tlsT0.Add(-time.Minute), x509.ExtKeyUsageServerAuth)
+	expired := a.issue(t, ControlPlaneName, hostKey(t), tlsT0.Add(-time.Minute), x509.ExtKeyUsageServerAuth)
 	for name, tc := range map[string]struct {
 		server     tls.Certificate
 		serverName string
@@ -73,7 +73,7 @@ func TestTheHostsOwnCheckOfTheControlPlane(t *testing.T) {
 	}{
 		"another authority": {other.server, ControlPlaneName, tlsT0, OtherAuthority},
 		"another name":      {a.server, "nas", tlsT0, OtherAuthority},
-		"outside validity":  {tls.Certificate{Certificate: [][]byte{expired.Raw}, PrivateKey: ecKey(t), Leaf: expired}, ControlPlaneName, tlsT0, ClockOutside},
+		"outside validity":  {tls.Certificate{Certificate: [][]byte{expired.Raw}, PrivateKey: hostKey(t), Leaf: expired}, ControlPlaneName, tlsT0, ClockOutside},
 		"in order":          {a.server, ControlPlaneName, tlsT0, -1},
 	} {
 		t.Run(name, func(t *testing.T) {

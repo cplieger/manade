@@ -1,7 +1,7 @@
 package hostlink
 
 import (
-	"crypto/ecdsa"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -19,7 +19,7 @@ import (
 // authority.
 func JoinTLS(caKey [32]byte, now func() time.Time) *tls.Config {
 	return &tls.Config{
-		MinVersion: tls.VersionTLS12,
+		MinVersion: tls.VersionTLS13,
 		ServerName: ControlPlaneName,
 		// The token carries the CA's key hash, not the CA: VerifyConnection
 		// finds the CA in the chain by that hash and verifies against it.
@@ -53,7 +53,7 @@ func IdentityTLS(cert *tls.Certificate, ca *x509.Certificate, now func() time.Ti
 	roots := x509.NewCertPool()
 	roots.AddCert(ca)
 	return &tls.Config{
-		MinVersion: tls.VersionTLS12, ServerName: ControlPlaneName, RootCAs: roots,
+		MinVersion: tls.VersionTLS13, ServerName: ControlPlaneName, RootCAs: roots,
 		Certificates: []tls.Certificate{*cert}, Time: now,
 	}
 }
@@ -81,7 +81,7 @@ func (e *AnswerError) Error() string { return "the answer failed the host's chec
 // answered: for key, chained to ca at the certificate's own NotBefore,
 // never the host's clock, which may lag, naming name alone, for client
 // authentication, and not expired at now. Any failure is an *AnswerError.
-func CheckIssued(der []byte, ca *x509.Certificate, key *ecdsa.PublicKey, name string, now time.Time) (*x509.Certificate, error) {
+func CheckIssued(der []byte, ca *x509.Certificate, key *mldsa.PublicKey, name string, now time.Time) (*x509.Certificate, error) {
 	c, err := x509.ParseCertificate(der)
 	if err != nil {
 		return nil, &AnswerError{Reason: "the certificate does not parse"}

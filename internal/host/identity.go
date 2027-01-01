@@ -2,8 +2,7 @@ package host
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/x509"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -15,15 +14,16 @@ import (
 
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/hostlink"
 )
 
 // identityPath is an enrolled host's whole identity, one file so a change
 // across its fields needs no ordering between files.
 const identityPath = stateDir + "/identity/identity.json"
 
-// identityLimit bounds the identity file: a key, two certificates and two
-// addresses, each well under 2 KiB.
-const identityLimit = 16 << 10
+// identityLimit bounds the identity file: a key, two certificates of under 8 KiB each, and
+// two addresses.
+const identityLimit = 32 << 10
 
 // identity is what an enrolled host holds of itself.
 type identity struct {
@@ -33,7 +33,7 @@ type identity struct {
 	Name     string `json:"name"`
 	// Addresses are where the control plane was last, by each of the two that is a name.
 	Addresses map[string][]netip.Addr `json:"addresses,omitempty"`
-	// Key is the host's P-256 key, PKCS #8 DER.
+	// Key is the host's ML-DSA-65 key, PKCS #8 DER.
 	Key []byte `json:"key"`
 	// Cert is the one certificate for Key the host presents, DER.
 	Cert []byte `json:"cert"`
@@ -44,7 +44,7 @@ type identity struct {
 }
 
 // check refuses an identity whose parts do not parse or do not belong
-// together: a P-256 key, a certificate for that key naming the host, and a
+// together: an ML-DSA-65 key, a certificate for that key naming the host, and a
 // CA certificate.
 func (id *identity) check() error {
 	if !config.IsHostName(id.Name) {
@@ -54,15 +54,15 @@ func (id *identity) check() error {
 	if err != nil {
 		return fmt.Errorf("key: %w", err)
 	}
-	key, ok := k.(*ecdsa.PrivateKey)
-	if !ok || key.Curve != elliptic.P256() {
-		return errors.New("key: not ECDSA P-256")
+	key, ok := k.(*mldsa.PrivateKey)
+	if !ok || !hostlink.IsKey(key.Public()) {
+		return errors.New("key: not ML-DSA-65")
 	}
 	cert, err := x509.ParseCertificate(id.Cert)
 	if err != nil {
 		return fmt.Errorf("cert: %w", err)
 	}
-	if !key.PublicKey.Equal(cert.PublicKey) {
+	if !key.PublicKey().Equal(cert.PublicKey) {
 		return errors.New("cert: not for the key")
 	}
 	if len(cert.DNSNames) != 1 || cert.DNSNames[0] != id.Name {
