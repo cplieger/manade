@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/settings"
@@ -350,7 +351,9 @@ func TestGoingBackWithoutToday(t *testing.T) {
 		s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {
 			return e.PutJoin([]byte("hash"), &Join{Name: "nas", CreatedAt: at, ExpiresAt: at})
 		}),
-		s.save(t.Context(), func(t tx) error { return wentBack(t.ctx, nil, t.Tx) }),
+		s.save(t.Context(), func(t tx) error {
+			return errors.Join(settingsapi.Part().WentBack(t.ctx, nil, t.Tx), wentBack(t.ctx, nil, t.Tx)) // as [sqlitestore.Back] does
+		}),
 	); err != nil {
 		t.Fatal(err)
 	}

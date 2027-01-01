@@ -85,7 +85,7 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 			{Name: "journal", Description: "Who did what to manade, and what it did by itself."},
 			{Name: listConnections, Description: "The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve."},
 		},
-		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(o.Backups.Adapter(), false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
+		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, []string{"signin.import.check"}), use(o.Backups.Adapter(), false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
 	}
 	var bindings []httpwire.Binding
 	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, hostHistory, profiles, atGitHub, repositories, connections, appForms, jobs, runs, counted, state} {
@@ -113,13 +113,13 @@ func bind[P, Q, B, H, R any](o *Options, name string, do httpwire.Handler[P, Q, 
 // waits are the parts of the sign-in that need a login service. No setting holds one yet.
 var waits = []string{"oidc", "sso"}
 
-// use mounts every row of a but those that have one of skip among the words of their
-// name.
+// use mounts every row of a but those that skip names, or that have one of its words in
+// their name.
 func use(a *httpwire.Adapter, admits bool, skip []string) httpwire.AdapterUse {
 	u := httpwire.AdapterUse{Adapter: a, Admits: admits}
 	for i := range a.Endpoints {
 		name := a.Endpoints[i].Name
-		if slices.ContainsFunc(skip, func(word string) bool { return slices.Contains(words(name), word) }) {
+		if slices.ContainsFunc(skip, func(word string) bool { return word == name || slices.Contains(words(name), word) }) {
 			u.Skip = append(u.Skip, name)
 		} else {
 			u.Mount = append(u.Mount, name)
