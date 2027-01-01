@@ -116,7 +116,7 @@ Whoever can push to a served repository runs code on the machine. So serve only 
 
 - A job stays queued. Its `runs-on` must be exactly the name of one kind of job. [`jobs.list`](docs/api-reference.md#get-apijobs-jobslist) says why each job waits.
 - The machine takes no job and the code is `host_without_memory_limit`. Its start file needs `mem_limit`.
-- You cannot sign in any more. `docker exec manade /manade admin temporary-password NAME --keep-keys` prints a password for one sign-in. Without `--keep-keys` it also deletes your API keys.
+- You cannot sign in any more. [The setup page](docs/setup-by-api.md#if-you-cannot-sign-in-any-more) shows what helps if you have lost the authenticator app, the password or both.
 
 ## Monitoring
 
