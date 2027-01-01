@@ -74,7 +74,7 @@ func TestTheRulesOverTheLogReadWhatIsWritten(t *testing.T) {
 
 // The rule over the log leaves out the same lines at ERROR as the one over the figures.
 func TestBothRulesLeaveOutTheSameErrors(t *testing.T) {
-	rules := alertrules.Load(t, "alerts/logql.yaml")
+	rules := alertrules.Load(t, "../../alerts/logql.yaml")
 	i := slices.IndexFunc(rules, func(r alertrules.Rule) bool { return r.Alert == "ManadeErrorsLogged" })
 	if i < 0 {
 		t.Fatal("no rule over the log for the lines at ERROR")
