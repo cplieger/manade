@@ -97,6 +97,39 @@ func makeOwner(t *testing.T, out *syncBuffer, dataDir string) *caller {
 	return person
 }
 
+// On a day on which nobody can sign in, a script can go on making backups, and none of the good
+// ones goes for it.
+func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
+	for name, tc := range map[string]struct {
+		away string
+		want int
+	}{"the key file is there": {"", 3}, "it is missing": {"key_file_missing", 5}} {
+		t.Run(name, func(t *testing.T) {
+			dir, o := t.TempDir(), store.Options{Log: slog.New(slog.DiscardHandler)}
+			st, err := store.Open(t.Context(), dir, o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			saved, err := newCopies(dir, &o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved.opened(t.Context(), st, o.Log)
+			saved.keys.Store(&keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: tc.away}})
+			for range 5 {
+				if _, err := saved.Run(t.Context(), backup.ByKey, "a script"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f, err := saved.List(t.Context())
+			if err != nil || len(f.Backups) != 2*tc.want {
+				t.Errorf("%d files stay, %v; want %d of each", len(f.Backups), err, tc.want)
+			}
+		})
+	}
+}
+
 // Whoever sets manade up beside old backups could bring them back, so they give the code
 // at home too. An empty share asks for nothing, and neither does manade's own folder before
 // it has an owner.

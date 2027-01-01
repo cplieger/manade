@@ -53,6 +53,7 @@ func newCopies(dataDir string, o *store.Options) (*copies, error) {
 		return ""
 	}
 	conf.Changed = func() { c.calls.Changed() }
+	conf.KeepAll = c.nobodySignsIn
 	if c.Backups, err = backup.New(conf); err != nil {
 		return nil, err
 	}
@@ -75,6 +76,17 @@ func newCopies(dataDir string, o *store.Options) (*copies, error) {
 		},
 	})
 	return c, err
+}
+
+// nobodySignsIn reports that nobody can look at the backups and take one back: the accounts do
+// not open, or the key of the second factors is missing.
+func (c *copies) nobodySignsIn() bool {
+	st, k := c.st.Load(), c.keys.Load()
+	if st == nil || k != nil && k.away.Code != "" {
+		return true
+	}
+	_, err := st.People()
+	return err != nil
 }
 
 // carryOut brings back what somebody has asked for while the control plane ran, before the
