@@ -45,6 +45,9 @@ func TestAProgramMakesABackup(t *testing.T) {
 	if w := nights(8); w.Code != http.StatusOK {
 		t.Errorf("a later hour and one more by a key answer %d %s, want them saved", w.Code, w.Body)
 	}
+	if got := a.journal(t); len(got) == 0 || got[0] != "alice@home.example (API key all): settings_saved backups map[change:1]" {
+		t.Errorf("the journal is %q, want who has changed the backups", got)
+	}
 	for _, fewer := range []int{2, 0} {
 		if w := nights(fewer); w.Code != http.StatusForbidden && w.Code != http.StatusUnauthorized {
 			t.Errorf("%d nightly ones in place of 8 by a key answer %d %s, want it refused", fewer, w.Code, w.Body)

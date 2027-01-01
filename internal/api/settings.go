@@ -62,6 +62,9 @@ func settingsSet(o *Options) settingsapi.Set {
 				return len(ones.Value)+len(whole.Value) > 0, errors.Join(err1, err2)
 			},
 		},
+		Noted: func(ctx context.Context, tx *sqlitestore.Tx, section string, _ []string) error {
+			return o.Store.NoteSettings(ctx, tx, actor(ctx), section)
+		},
 		Landed: func(ctx context.Context) error {
 			o.Pool.Running(ctx)
 			return o.Backups.Apply(ctx)
@@ -178,7 +181,7 @@ func section[T any](st *store.Store, sec *settings.Section[T], at func(*config.S
 		for i, path := range now.Changed {
 			changed[i] = settings.Join(sec.Name, path)
 		}
-		return st.Follow(ctx, tx, actor(ctx), changed)
+		return st.Follow(ctx, tx, changed)
 	}
 	return &row
 }

@@ -1289,6 +1289,7 @@
           "host_setting_refused",
           "settings_unconfirmed",
           "settings_invalid",
+          "store_lost",
           "store_end_unknown",
           "store_gone",
           "store_damaged",
