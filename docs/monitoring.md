@@ -155,10 +155,21 @@ Thresholds and the `severity` labels are starting points.
 
 ### If you collect only logs
 
-Load [`alerts/logql.yaml`](../alerts/logql.yaml) into Loki's ruler in place of the file above. It has the same alerts under the same names, so load only one of the two. Three things have to be so:
+The rules find the log of manade by the label `service_name="manade"`. If Alloy collects your logs, this rule in its `discovery.relabel` block sets it from the title of the image, and changes no other container:
+
+```alloy
+rule {
+  source_labels = ["__meta_docker_container_label_org_opencontainers_image_title"]
+  regex         = "(manade)"
+  target_label  = "service_name"
+}
+```
+
+If your collector gives manade another label, change it in the file.
+
+Then load [`alerts/logql.yaml`](../alerts/logql.yaml) into Loki's ruler in place of the file above. It has the same alerts under the same names, so load only one of the two. Two things have to be so:
 
 - manade logs at `info`, as it does at first. The rules read a line with its figures every 2.5 minutes, `controlplane.figures.measured`.
-- The label `service_name` is `manade`. If your log collector gives it another label, change it in the file.
 - One manade writes under that label.
 
 The rules read both forms of the log. They do not say which machine, repository or kind of job it is. The log around that time does.
