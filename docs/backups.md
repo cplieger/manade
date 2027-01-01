@@ -234,4 +234,15 @@ If you have no copy, make a new key file:
 4. [Connect GitHub](setup-by-api.md) again under the same names.
 5. Make a [new join code](machines.md#a-machine-on-another-computer) for each machine on another computer.
 
-Your settings, the finished jobs and the backups stay. If the old file turns up later, keep it.
+Your settings, the finished jobs and the backups stay. If the old file turns up later, keep it. Put in the place of the new one, it gives the code [`key_file_older`](monitoring.md#sign-in-and-certificates), and what you connected since does not work with it.
+
+## If the key file cannot be used
+
+manade says `key_file_unusable` if the file at `KEY_PATH` is there and it cannot read a key out of it. Stop manade before you change the file, and start it again afterwards.
+
+| `reason` | What it means | What to do |
+| --- | --- | --- |
+| `damaged` | The file is empty, or it holds something else | Put a good copy in its place. If you have none, take the file away, start manade and [make a new key file](#if-the-key-file-is-lost) |
+| `wrong_owner` | The file or its folder belongs to another user, such as `root` after a copy | Give both to the user that manade runs as, `65532` in the example start file |
+| `no_access` | manade may not read the file, or not write in its folder | Allow the user that manade runs as to do both |
+| `other` | Something else, such as a disk that fails | Read `store.key_file.unusable` in manade's log |

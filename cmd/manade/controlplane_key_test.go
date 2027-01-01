@@ -16,8 +16,10 @@ import (
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin/signintest"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/wire"
 )
 
@@ -79,6 +81,8 @@ func TestWithoutItsKeyFile(t *testing.T) {
 	}{
 		{"missing", "key_file_missing", "the key file is missing", nil},
 		{"foreign", "key_file_foreign", "the key file is that of another installation", foreign},
+		{"damaged", "key_file_unusable", "cannot read a key out of it", []byte("no key")},
+		{"empty", "key_file_unusable", "cannot read a key out of it", []byte{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			person, asks := again(t, tc.file)
@@ -148,6 +152,30 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		if got := wrong(t, asks); got != nil {
 			t.Errorf("the status names %q", got)
 		}
+		_, asks = again(t, right)
+		if got := wrong(t, asks); !slices.Equal(got, []string{"key_file_older"}) {
+			t.Errorf("with the file from before the status names %q, want key_file_older", got)
+		}
+		if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, "one from before") {
+			t.Errorf("/healthz = %d %s, want it to say that the key file is an older one", code, body)
+		}
+		if err := os.WriteFile(key, made, 0o600); err != nil { // which only the next start sees
+			t.Fatal(err)
+		}
+		t.Setenv("ADMIN_SOCKET", adminSocketRe.FindStringSubmatch(out.String())[1])
+		var said bytes.Buffer
+		if code := runAdmin([]string{"new-key"}, &said, &said); code == 0 {
+			t.Errorf("the older file is taken while another one lies there: %s", &said)
+		}
+		if err := os.WriteFile(key, right, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		onTheServer(t, out, "new-key") // the owner goes on with it all the same
+		_, asks = again(t, right)
+		awaitReady(t, out)
+		if got := wrong(t, asks); got != nil {
+			t.Errorf("after the owner has chosen the file from before the status names %q", got)
+		}
 	})
 	if err := stop(); err != nil {
 		t.Errorf("stopped with %v; log:\n%s", err, out)
@@ -170,7 +198,7 @@ func TestANewKeyIsNotedOnTheNextTry(t *testing.T) {
 	if err := kf.Create(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	keys := &keyFile{KeyFile: kf, away: "key_file_missing"}
+	keys := &keyFile{KeyFile: kf, away: status.KeyFile{Code: "key_file_missing"}}
 	keys.made.Store(true)
 	if n, err := keys.newKey(t.Context(), st); n != 1 || err != nil {
 		t.Errorf("the next try answers %d, %v; want that one value is lost", n, err)
@@ -226,5 +254,23 @@ func TestTheAuthenticatorAppCountsAfterARestore(t *testing.T) {
 				t.Errorf("stopped with %v; log:\n%s", err, out)
 			}
 		})
+	}
+}
+
+// Each reason for which a key file cannot be used has an advice of its own, and only a damaged
+// one is given up: a new key costs every stored value.
+func TestOnlyADamagedKeyFileIsGivenUp(t *testing.T) {
+	for _, f := range health.KeyFileUnusable().Facts {
+		if f.Name != "reason" {
+			continue
+		}
+		for _, why := range f.Values {
+			if say := helps[why]; say == "" || strings.Contains(say, "new-key") != (why == "damaged") {
+				t.Errorf("for %s the advice is %q", why, say)
+			}
+		}
+		if len(helps) != len(f.Values) {
+			t.Errorf("%d reasons have an advice, want %d", len(helps), len(f.Values))
+		}
 	}
 }

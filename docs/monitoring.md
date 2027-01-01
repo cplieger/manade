@@ -102,6 +102,8 @@ These codes have no `id`.
 | `api_closed` | Nobody can sign in and no API key works. The jobs go on, if `store_unreadable` is not there too. Each call of the API says what helps | Read `signin.accounts.open_failed` or `api.certificates.open_failed` in the log. Repair what the line names, then restart manade |
 | `key_file_missing` | The key file is gone, so manade cannot open its secrets. No job starts, and a code of your authenticator app does not count. API keys and passkeys work. `path` says where the file belongs | Stop manade, put the file back and start manade again. If it is lost, see [If the key file is lost](backups.md#if-the-key-file-is-lost) |
 | `key_file_foreign` | The key file is that of another installation. The rest is the same | Stop manade, put the right file in its place and start manade again |
+| `key_file_older` | The key file is a copy from before you made a new one with `admin new-key`. The rest is the same as for `key_file_missing`. `later_key_at` says since when manade needs the newer file | Stop manade, put the newer file in its place and start manade again. To go on with the older one, run `docker exec manade /manade admin new-key` and restart manade. Then connect again what you connected since, and make a new join code for each machine on another computer |
+| `key_file_unusable` | The key file is there, and manade cannot read a key out of it. `reason` is `damaged`, `wrong_owner`, `no_access` or `other`. The rest is the same as for `key_file_missing` | [Look up the reason](backups.md#if-the-key-file-cannot-be-used) |
 | `key_file_gone` | The key file went away while manade runs. manade still has the key in memory, so everything goes on, but it takes no new key for GitHub. After a restart, the same as for `key_file_missing` is true. `path` says where the file belongs | Put the file back before you restart manade. It then goes on by itself |
 | `tls_files_failing` | manade cannot use the certificate from [`certificate_path`](configuration.md#reach) | Look whether both files are there and belong together |
 | `tls_files_expiring` | That certificate ends soon, and nobody has renewed it | Repair the program that renews it |
@@ -208,5 +210,7 @@ Search the log for the names on this page, or for `"level":"ERROR"`.
 `/readyz` says whether people and machines can use manade. It also fails while nobody can sign in or other computers cannot connect.
 
 Docker checks manade every 30 seconds with `manade health`, which reads `/healthz`. It checks a machine with `manade host health`, which passes while the machine's firewall rules and its Docker work. A machine that waits for its first settings is unhealthy. Docker marks a container unhealthy after 3 failures. It tells nobody and does not restart the container.
+
+Traefik's Docker provider sends nobody to a container that is unhealthy. While manade is red, open it by its own port `29260` to see what is wrong.
 
 To check from outside, call `/healthz` every 60 seconds with a timeout of 5 seconds. Pass on status 200 only, and alert after 3 failures.

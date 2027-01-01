@@ -22,7 +22,6 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/memlimit"
-	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
@@ -239,12 +238,10 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 			return 0
 		}
 		var err error
-		if keys, err = r.keys(ctx, st, saved, ends); err == nil {
-			secrets = keys.secrets()
-		} else { // the log says why, and whoever is signed in can still bring a backup back
-			secrets = settings.NewSecrets(&sealed.Sealer{})
+		if keys, err = r.keys(ctx, st, saved, ends); err != nil { // whoever is signed in can still bring a backup back
+			keys = unusable(r.cfg.KeyPath, "other")
 		}
-		parts = append(parts, watched(st))
+		secrets, parts = keys.secrets(), append(parts, watched(st))
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -278,6 +275,14 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 	r.metrics.Ready(&obs.Sources{Conditions: watch.Now})
 	r.health.outage(why)
 	return r.run(ctx, parts, ends)
+}
+
+// failed is the exit code of a start that cannot go on, 0 where a stop has ended it.
+func failed(ctx context.Context) int {
+	if ctx.Err() != nil {
+		return 0
+	}
+	return 1
 }
 
 // watched ends the control plane once one of the files of st has stopped.
@@ -327,7 +332,7 @@ func (r *cpRun) keys(ctx context.Context, st *store.Store, saved *copies, ends *
 	}
 	*ends = append(*ends, func(context.Context) error { return keys.Close() })
 	saved.keys.Store(keys)
-	r.health.keyAway(keys.away)
+	r.health.keyAway(keys.away.Code)
 	return keys, nil
 }
 
@@ -375,7 +380,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	defer ends.giveUp(ctx, r.log)
 	keys, err := r.keys(ctx, st, saved, ends)
 	if err != nil {
-		return 1
+		return failed(ctx)
 	}
 	secrets := keys.secrets()
 	source, err := newFeed(r, st, secrets)
