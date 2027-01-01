@@ -8,8 +8,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/cplieger/access/accessdb"
@@ -44,6 +46,9 @@ type Options struct {
 	// KeyFile is what a first start makes after the store, so without one it says that a
 	// store is lost.
 	KeyFile string
+	// Place is where somebody mounts other folders for the backups. One of manade in them
+	// says that a store is lost, too.
+	Place string
 	// SignIn are the settings of the sign-in, whose part the file of the people has. Nil is
 	// for new ones, which Store.SignIn answers.
 	SignIn *signin.Settings
@@ -92,6 +97,10 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 			c.Logger.Info("store.files.created", "folder", c.Dir)
 		}
 	}
+	if errors.Is(err, sqlitestore.ErrLost) {
+		at, _ := sqlitestore.Left(ctx, c) // with an error it has what could be read
+		err = fmt.Errorf("%w: %s", err, strings.Join(at, ", "))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -106,16 +115,20 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	return s, nil
 }
 
-func signs(keyFile string) []string {
-	if keyFile == "" {
-		return nil
+// signs are what a lost store has left outside of its own folder.
+func (o *Options) signs() (all []string) {
+	if o.KeyFile != "" {
+		all = append(all, o.KeyFile)
 	}
-	return []string{keyFile}
+	if o.Place != "" {
+		all = append(all, filepath.Join(o.Place, File+"-*.db"), filepath.Join(o.Place, "*", File+"-*.db"))
+	}
+	return all
 }
 
 func configOf(dataDir string, o *Options, sections *settings.Sections) sqlitestore.Config {
 	return sqlitestore.Config{
-		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: cmp.Or(o.Log, slog.Default()), Signs: signs(o.KeyFile),
+		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: cmp.Or(o.Log, slog.Default()), Signs: o.signs(),
 		Files: []sqlitestore.File{
 			{Name: accountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part, o.SignIn.Part()}},
 			{Name: File, Parts: []sqlitestore.Part{sections.Part(), settingsapi.Part(), part}},

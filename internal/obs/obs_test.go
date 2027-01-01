@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/config"
@@ -54,13 +55,15 @@ var series = map[string]measure.Type{
 	"manade_runner_exits_total":  measure.TypeCounter,
 	"manade_profile_elevated":    measure.TypeGauge,
 	// Capacity
-	"manade_capacity_cpus":         measure.TypeGauge,
-	"manade_capacity_memory_bytes": measure.TypeGauge,
-	"manade_capacity_disk_bytes":   measure.TypeGauge,
-	"manade_reserved_cpus":         measure.TypeGauge,
-	"manade_reserved_memory_bytes": measure.TypeGauge,
-	"manade_reserved_disk_bytes":   measure.TypeGauge,
-	"manade_host_accepting":        measure.TypeGauge,
+	"manade_capacity_cpus":                 measure.TypeGauge,
+	"manade_capacity_memory_bytes":         measure.TypeGauge,
+	"manade_capacity_disk_bytes":           measure.TypeGauge,
+	"manade_reserved_cpus":                 measure.TypeGauge,
+	"manade_reserved_memory_bytes":         measure.TypeGauge,
+	"manade_reserved_disk_bytes":           measure.TypeGauge,
+	"manade_http_requests_total":           measure.TypeCounter,
+	"manade_http_request_duration_seconds": measure.TypeHistogram,
+	"manade_host_accepting":                measure.TypeGauge,
 	// Hosts
 	"manade_host_connected":                              measure.TypeGauge,
 	"manade_host_serving":                                measure.TypeGauge,
@@ -220,6 +223,23 @@ func TestEveryDeclarationRegisters(t *testing.T) {
 		if _, ok := series[name]; !ok {
 			t.Errorf("%s is declared and is not in the series table", name)
 		}
+	}
+}
+
+// Each request counts by its route. A line that a page keeps open says nothing about how
+// fast the API is.
+func TestTheRequestsToTheAPICount(t *testing.T) {
+	m := newMetrics(t, new(pool.Snapshot))
+	m.RecordHTTP(httpserver.RequestMetric{Method: "GET", Path: "/api/status", Status: 200, Latency: time.Second})
+	m.RecordHTTP(httpserver.RequestMetric{Method: "GET", Path: "/api/lists/live", Status: 200, Latency: time.Hour})
+	m.RecordHTTP(httpserver.RequestMetric{Method: "GET", Path: "unmatched", Status: 403, Refusal: "host_not_allowed", Latency: time.Second})
+	fams := gather(t, m)
+	wantValue(t, fams, 1, "manade_http_requests_total", "GET", "/api/status", "200", "")
+	wantValue(t, fams, 1, "manade_http_requests_total", "GET", "/api/lists/live", "200", "")
+	wantValue(t, fams, 1, "manade_http_requests_total", "GET", "unmatched", "403", "host_not_allowed")
+	took := family(t, fams, "manade_http_request_duration_seconds")
+	if s, ok := took.Sample(); !ok || s.Histogram.Count != 2 || s.Histogram.Sum != 2 {
+		t.Errorf("the times are %+v, want two requests of a second each", s.Histogram)
 	}
 }
 

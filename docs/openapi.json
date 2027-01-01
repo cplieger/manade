@@ -1289,6 +1289,7 @@
           "host_setting_refused",
           "settings_unconfirmed",
           "settings_invalid",
+          "store_lost",
           "store_end_unknown",
           "store_gone",
           "store_damaged",
@@ -9327,6 +9328,7 @@
           "damaged",
           "refused",
           "unknown",
+          "store_lost",
           "failed"
         ],
         "type": "string"
@@ -78986,7 +78988,7 @@
     "right_missing": {
       "adapter": "settingsapi",
       "no_effect": true,
-      "remediation": "Ask an administrator for the right that the message names.",
+      "remediation": "Use a key that has the right which the message names, or make the call as somebody who has it. An owner can give it.",
       "status": 403
     },
     "row_stale": {

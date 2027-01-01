@@ -15,7 +15,7 @@ func logTo(w io.Writer, failed func(event string)) *slog.LevelVar {
 	form, known := slogx.ParseFormat(envx.String(envx.K("LOG_FORMAT")), slogx.JSON)
 	level := logAs(w, form, failed)
 	if !known {
-		slog.Warn("log.format.unknown", "detail", "LOG_FORMAT is neither json nor text, so the log is JSON")
+		slog.Warn("settings.value.refused", "setting", "LOG_FORMAT", "detail", "it is neither json nor text, so the log is JSON")
 	}
 	return level
 }

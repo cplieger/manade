@@ -23,7 +23,7 @@ func TestTheFormOfTheLog(t *testing.T) {
 		"":     {`"msg":"test"`},
 		"json": {`"msg":"test"`},
 		"text": {"msg=test"},
-		"yaml": {`"msg":"log.format.unknown"`, `"msg":"test"`},
+		"yaml": {`"msg":"settings.value.refused"`, `"msg":"test"`},
 	} {
 		t.Setenv("LOG_FORMAT", format)
 		var out bytes.Buffer

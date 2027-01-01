@@ -15,7 +15,7 @@ ARG BUILD_VERSION=dev
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${BUILD_VERSION}" -o /manade ./cmd/manade
-RUN mkdir -p /out/data /out/run/manade /out/run/manade-hosts
+RUN mkdir -p /out/data /out/run/manade-hosts
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
 COPY scripts/collect-licenses.sh scripts/
 RUN --mount=type=cache,target=/go/pkg/mod \
@@ -30,9 +30,8 @@ COPY --chmod=755 --from=builder /manade /manade
 # its own, for its user alone. manade itself needs the user below, which a machine beside it
 # looks for at the socket.
 COPY --chmod=1777 --from=builder /out/data /data
-# The hosts socket's directory and the admin socket's are its uid's alone.
+# The hosts socket's directory is its uid's alone.
 COPY --chown=65532:65532 --chmod=0700 --from=builder /out/run/manade-hosts /run/manade-hosts
-COPY --chown=65532:65532 --chmod=0700 --from=builder /out/run/manade /run/manade
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 # The pool reaches the Docker socket through the socket's group, which the
 # deployment adds; it never needs root.

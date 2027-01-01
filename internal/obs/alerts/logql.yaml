@@ -46,10 +46,10 @@ groups:
       - alert: ManadeProblem
         expr: |
           (last_over_time({service_name="manade"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` !~ `"code":"(backup_failed|queue_unread)"`
-            | json code="code", id="id", standing="standing" | unwrap standing [15m]) by (code, id)
+            | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
           or
           last_over_time({service_name="manade"} |= `msg=condition.state.` |= `condition_level=problem` !~ `code=(backup_failed|queue_unread) `
-            | logfmt | unwrap standing [15m]) by (code, id)) > 0
+            | logfmt | unwrap standing [25m]) by (code, id)) > 0
         for: 10m
         labels:
           severity: critical
@@ -63,10 +63,10 @@ groups:
       - alert: ManadeWarning
         expr: |
           (last_over_time({service_name="manade"} |= `"msg":"condition.state.` |~ `"condition_level":"warning"|"code":"backup_failed"` != `"code":"host_waits_for_jobs"`
-            | json code="code", id="id", standing="standing" | unwrap standing [15m]) by (code, id)
+            | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
           or
           last_over_time({service_name="manade"} |= `msg=condition.state.` |~ `condition_level=warning|code=backup_failed ` != `code=host_waits_for_jobs `
-            | logfmt | unwrap standing [15m]) by (code, id)) > 0
+            | logfmt | unwrap standing [25m]) by (code, id)) > 0
         for: 1h
         labels:
           severity: warning
