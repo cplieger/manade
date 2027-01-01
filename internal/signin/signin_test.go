@@ -2,9 +2,11 @@ package signin_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -138,5 +140,37 @@ func TestTheFirstSetupAtHomeNeedsNoCode(t *testing.T) {
 				t.Errorf("a setup without a code: %v, want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+// After the way back the newest key is that of today, with which the people of today have
+// sealed their authenticator apps, and those of the older state still open.
+func TestTheWayBackKeepsTheKeysOfToday(t *testing.T) {
+	older, _ := theFile(t, false)
+	today, _ := theFile(t, false)
+	for db, kept := range map[*sqlitestore.DB][]string{older: {"first"}, today: {"first", "second"}} {
+		for _, key := range kept {
+			if err := db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+				_, err := tx.ExecContext(ctx, `insert into manade_signin(sealed_key) values(?)`, key)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := older.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return today.Read(t.Context(), func(_ context.Context, now *sqlitestore.Tx) error { return signin.Part.WentBack(ctx, now, tx) })
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	if err := older.Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		got, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (key string, err error) { return key, r.Scan(&key) }, `select sealed_key from manade_signin order by id`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"first", "second"}; !slices.Equal(got, want) {
+		t.Errorf("the keys are %q, want %q", got, want)
 	}
 }
