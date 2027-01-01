@@ -74,46 +74,45 @@ func alertText(err error) string {
 }
 
 func TestTheListenersHandshakes(t *testing.T) {
-	for name, v := range map[string]uint16{"TLS 1.3": tls.VersionTLS13, "TLS 1.2": tls.VersionTLS12} {
-		t.Run(name, func(t *testing.T) {
-			f := newEnrol(t)
-			key, cert := f.enrolled(t, "nas")
-			if hostErr, srvErr := f.handshake(t, v, nil, nil); hostErr != nil || srvErr != nil {
-				t.Errorf("no certificate, which may reach /enrol: host %v, server %v", hostErr, srvErr)
-			}
-			if hostErr, srvErr := f.handshake(t, v, key, cert); hostErr != nil || srvErr != nil {
-				t.Errorf("the pinned key: host %v, server %v", hostErr, srvErr)
-			}
-			other := hostKey(t)
-			otherCert, err := f.e.authority().issueHost("nas", other.Public(), t0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			stale, err := f.e.authority().issueHost("nas", key.Public(), t0.AddDate(-2, 0, 0))
-			if err != nil {
-				t.Fatal(err)
-			}
-			foreign := newEnrol(t)
-			foreignCert, err := foreign.e.authority().issueHost("nas", key.Public(), t0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for name, tc := range map[string]struct {
-				key   crypto.Signer
-				cert  *x509.Certificate
-				alert string
-			}{
-				"another key":   {other, otherCert, "tls: bad certificate"},
-				"expired":       {key, stale, "tls: expired certificate"},
-				"another CA":    {key, foreignCert, "tls: unknown certificate authority"},
-				"not yet valid": {key, mustIssue(t, f, key, t0.Add(48*time.Hour)), "tls: expired certificate"},
-			} {
-				hostErr, srvErr := f.handshake(t, v, tc.key, tc.cert)
-				if got := alertText(hostErr); got != tc.alert || srvErr == nil {
-					t.Errorf("%s: the host read %v (alert %q), the server %v; want the alert %q", name, hostErr, got, srvErr, tc.alert)
-				}
-			}
-		})
+	f := newEnrol(t)
+	key, cert := f.enrolled(t, "nas")
+	if hostErr, srvErr := f.handshake(t, tls.VersionTLS13, nil, nil); hostErr != nil || srvErr != nil {
+		t.Errorf("no certificate, which may reach /enrol: host %v, server %v", hostErr, srvErr)
+	}
+	if hostErr, srvErr := f.handshake(t, tls.VersionTLS13, key, cert); hostErr != nil || srvErr != nil {
+		t.Errorf("the pinned key: host %v, server %v", hostErr, srvErr)
+	}
+	other := hostKey(t)
+	otherCert, err := f.e.authority().issueHost("nas", other.Public(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, err := f.e.authority().issueHost("nas", key.Public(), t0.AddDate(-2, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := newEnrol(t)
+	foreignCert, err := foreign.e.authority().issueHost("nas", key.Public(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		key   crypto.Signer
+		cert  *x509.Certificate
+		alert string
+	}{
+		"another key":   {other, otherCert, "tls: bad certificate"},
+		"expired":       {key, stale, "tls: expired certificate"},
+		"another CA":    {key, foreignCert, "tls: unknown certificate authority"},
+		"not yet valid": {key, mustIssue(t, f, key, t0.Add(48*time.Hour)), "tls: expired certificate"},
+	} {
+		hostErr, srvErr := f.handshake(t, tls.VersionTLS13, tc.key, tc.cert)
+		if got := alertText(hostErr); got != tc.alert || srvErr == nil {
+			t.Errorf("%s: the host read %v (alert %q), the server %v; want the alert %q", name, hostErr, got, srvErr, tc.alert)
+		}
+	}
+	if hostErr, srvErr := f.handshake(t, tls.VersionTLS12, key, cert); alertText(hostErr) != "tls: protocol version not supported" || srvErr == nil {
+		t.Errorf("TLS 1.2, which has no such keys: host %v, server %v; want it refused", hostErr, srvErr)
 	}
 }
 

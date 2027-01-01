@@ -2,8 +2,7 @@ package hostlink
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -45,7 +44,7 @@ func (c *wallClock) Set(t time.Time) {
 
 // admission is a test CA admitting every host but those refused names.
 type admission struct {
-	caKey  *ecdsa.PrivateKey
+	caKey  *mldsa.PrivateKey
 	ca     *x509.Certificate
 	server tls.Certificate
 	ready  chan struct{}
@@ -58,7 +57,7 @@ var _ Admission = (*admission)(nil)
 
 func newAdmission(t *testing.T) *admission {
 	t.Helper()
-	key := ecKey(t)
+	key := hostKey(t)
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test CA"},
 		NotBefore: tlsT0.AddDate(-1, 0, 0), NotAfter: tlsT0.AddDate(5, 0, 0),
@@ -73,22 +72,22 @@ func newAdmission(t *testing.T) *admission {
 		t.Fatal(err)
 	}
 	a := &admission{caKey: key, ca: ca, ready: make(chan struct{}), refused: map[string]bool{}}
-	sk := ecKey(t)
+	sk := hostKey(t)
 	leaf := a.issue(t, ControlPlaneName, sk, tlsT0.AddDate(1, 0, 0), x509.ExtKeyUsageServerAuth)
 	a.server = tls.Certificate{Certificate: [][]byte{leaf.Raw}, PrivateKey: sk, Leaf: leaf}
 	return a
 }
 
-func ecKey(t *testing.T) *ecdsa.PrivateKey {
+func hostKey(t *testing.T) *mldsa.PrivateKey {
 	t.Helper()
-	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	k, err := NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
 	return k
 }
 
-func (a *admission) issue(t *testing.T, name string, key *ecdsa.PrivateKey, notAfter time.Time, usage x509.ExtKeyUsage) *x509.Certificate {
+func (a *admission) issue(t *testing.T, name string, key *mldsa.PrivateKey, notAfter time.Time, usage x509.ExtKeyUsage) *x509.Certificate {
 	t.Helper()
 	serial, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
 	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
@@ -179,7 +178,7 @@ func (r *tlsRig) dialer(t *testing.T, name string, notAfter time.Time) func(cont
 	pool.AddCert(r.a.ca)
 	cfg := &tls.Config{RootCAs: pool, ServerName: ControlPlaneName, Time: func() time.Time { return tlsT0 }}
 	if name != "" {
-		k := ecKey(t)
+		k := hostKey(t)
 		c := r.a.issue(t, name, k, notAfter, x509.ExtKeyUsageClientAuth)
 		cfg.Certificates = []tls.Certificate{{Certificate: [][]byte{c.Raw}, PrivateKey: k, Leaf: c}}
 	}

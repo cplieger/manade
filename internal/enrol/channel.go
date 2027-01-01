@@ -57,7 +57,7 @@ func (e *Enrol) serverCertificate(a *authority) (*tls.Certificate, error) {
 // that moment, asks for a client certificate and verifies one if given,
 // and VerifyConnection then checks its key against its host's pin.
 func (e *Enrol) TLSConfig() *tls.Config {
-	return &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: e.configForClient}
+	return &tls.Config{MinVersion: tls.VersionTLS13, GetConfigForClient: e.configForClient}
 }
 
 func (e *Enrol) configForClient(hello *tls.ClientHelloInfo) (*tls.Config, error) {
@@ -71,7 +71,7 @@ func (e *Enrol) configForClient(hello *tls.ClientHelloInfo) (*tls.Config, error)
 	}
 	ctx := hello.Context()
 	return &tls.Config{
-		MinVersion:   tls.VersionTLS12,
+		MinVersion:   tls.VersionTLS13,
 		Certificates: []tls.Certificate{*cert},
 		ClientAuth:   tls.VerifyClientCertIfGiven,
 		ClientCAs:    a.pool,
