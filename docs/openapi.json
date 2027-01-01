@@ -32368,7 +32368,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "auth_recent_auth_required",
                         "auth_right_required",
                         "auth_https_required",
                         "auth_forbidden",
@@ -32386,7 +32385,6 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
-              "auth_recent_auth_required",
               "auth_right_required",
               "auth_https_required",
               "auth_forbidden",
@@ -32618,7 +32616,6 @@
         ],
         "x-access": {
           "class": "scoped",
-          "recent_auth": "full_sign_in",
           "scope": "settings"
         },
         "x-adapter": "backupapi"
@@ -33127,7 +33124,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "auth_recent_auth_required",
                         "auth_right_required",
                         "auth_https_required",
                         "auth_forbidden",
@@ -33145,7 +33141,6 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
-              "auth_recent_auth_required",
               "auth_right_required",
               "auth_https_required",
               "auth_forbidden",
@@ -33427,7 +33422,6 @@
         ],
         "x-access": {
           "class": "scoped",
-          "recent_auth": "full_sign_in",
           "scope": "settings"
         },
         "x-adapter": "backupapi",
