@@ -153,7 +153,7 @@ The backup can serve a repository that you have switched off since, or keep your
    person -X POST "$API/settings/confirm" -H "Account-Expect: $WHO" -H "If-Match: $TAG"
    ```
 
-   If somebody has changed a setting between the two calls, the second one is refused with `stale_version`. Look again then.
+   It prints nothing when manade has accepted it. If somebody has changed a setting between the two calls, the second one is refused with `stale_version`. Look again then.
 
 ### Go back again
 
@@ -230,7 +230,7 @@ If you have no copy, make a new key file:
 
 1. Run `docker exec manade /manade admin new-key`. It says how many secrets are lost.
 2. Restart manade.
-3. Sign in with your password and your recovery code, and set up your authenticator app again. If you have no recovery code, run `docker exec manade /manade admin temporary-password --reset-second-factor NAME` with your name.
+3. Sign in with your password and your recovery code, and set up your authenticator app again. [If you cannot sign in any more](setup-by-api.md#if-you-cannot-sign-in-any-more) shows both, and what to do without a recovery code.
 4. [Connect GitHub](setup-by-api.md) again under the same names.
 5. Make a [new join code](machines.md#a-machine-on-another-computer) for each machine on another computer.
 
