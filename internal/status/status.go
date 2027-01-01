@@ -86,9 +86,9 @@ const lookEvery = 15 * time.Second
 // lookLease is how old the last look may be, on a disk that answers slowly too.
 const lookLease = 2 * time.Minute
 
-// saidEvery is how often one that stands is written again. The LogQL rules read ranges of 15
+// saidEvery is how often one that stands is written again. The LogQL rules read ranges of 25
 // minutes, so one line that is lost ends no alert.
-const saidEvery = 5 * time.Minute
+const saidEvery = 10 * time.Minute
 
 // NewLog writes into log when a condition begins, changes and ends, and its Checks are those
 // of /healthz. log is nil for slog.Default().

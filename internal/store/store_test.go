@@ -211,7 +211,25 @@ func TestALostStoreIsNoFirstStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	lost("its key alone there", Options{KeyFile: key}, sqlitestore.ErrLost)
-	mustClose(t, open(t, dir))
+	place := t.TempDir()
+	if err := os.Mkdir(filepath.Join(place, "usb"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stick := filepath.Join(place, "usb", "manade-20260101T000000Z.db")
+	if err := os.WriteFile(stick, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(t.Context(), dir, Options{Place: place}); !errors.Is(err, sqlitestore.ErrLost) || !strings.Contains(err.Error(), filepath.Join(place, "usb")) {
+		t.Errorf("a backup on a stick: Open = %v, want ErrLost that names the folder", err)
+	}
+	if err := os.Rename(stick, filepath.Join(place, "usb", "notes-20260101T000000Z.db")); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(t.Context(), dir, Options{Place: place})
+	if err != nil {
+		t.Fatalf("beside another app's backup alone: %v, want a new store", err)
+	}
+	mustClose(t, s)
 }
 
 func TestWriteHealth(t *testing.T) {
