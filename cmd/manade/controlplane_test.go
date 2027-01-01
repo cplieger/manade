@@ -21,6 +21,8 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/reachapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -343,55 +345,82 @@ func TestControlPlaneLogsNoCredential(t *testing.T) {
 	})
 }
 
-// With ALLOWED_HOSTS empty the ops listener still refuses a rebinding name
-// and admits an IP literal another machine would send.
-func TestControlPlaneOpsHostCheckWithNoAllowedHosts(t *testing.T) {
-	t.Setenv("DATA_DIR", t.TempDir())
-	t.Setenv("ALLOWED_HOSTS", "")
+// Everybody behind a reverse proxy has their own address, by the word of the proxy that the
+// owner has named: the wrong passwords of one hold up nobody else, and HTTPS up to the proxy
+// is HTTPS.
+func TestAProxyIsNoVisitor(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
 	useSocket(t)
 	out, stop := startControlPlane(t)
-	awaitHealthy(t, out)
-	if code, body := opsGet(t, out, http.MethodGet, "/metrics", "attacker.example"); code != http.StatusForbidden || !strings.Contains(body, "host_not_allowed") {
-		t.Errorf("Host attacker.example = %d %s, want 403 host_not_allowed", code, body)
+	defer stop()
+	person := makeOwner(t, out, dir)
+	_, plain := ports(t, out, dir)
+	proxy := &net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 9)}}
+	plain.Transport = &http.Transport{DialContext: proxy.DialContext, DisableKeepAlives: true}
+	signIn := func(from, password string) reply {
+		return plain.call(t, http.MethodPost, "/api/auth/login/password", map[string]string{"username": "alice@home.example", "password": password},
+			"Account-Expect", "", "X-Forwarded-For", from, "X-Forwarded-Proto", "https")
 	}
-	if code, body := opsGet(t, out, http.MethodGet, "/healthz", "192.168.1.77:7465"); code != http.StatusOK {
-		t.Errorf("Host 192.168.1.77:7465 = %d %s, want 200", code, body)
+	if a := signIn("203.0.113.8", "a long enough passphrase"); a.status == http.StatusOK {
+		t.Errorf("before anybody has named the proxy its word counts: %d %s", a.status, a.body)
 	}
-	if c := stop(); c != 0 {
-		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+	const path = "/api/signin/reach"
+	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
+	now := read[settingsapi.View[reachapi.Reach]](t, person.call(t, http.MethodGet, path, nil), http.StatusOK)
+	now.Value.TrustedProxies = reachapi.Proxies{"127.0.0.9"}
+	read[any](t, person.call(t, http.MethodPut, path, map[string]any{"value": now.Value}, "If-Match", `"`+now.Tag+`"`, "Account-Expect", hint), http.StatusOK)
+	wrong := http.StatusUnauthorized
+	for range 30 {
+		if wrong = signIn("203.0.113.7", "a wrong passphrase").status; wrong != http.StatusUnauthorized {
+			break
+		}
+	}
+	if wrong != http.StatusTooManyRequests {
+		t.Fatalf("30 wrong passwords in a row end with %d, want 429", wrong)
+	}
+	if a := signIn("203.0.113.8", "a long enough passphrase"); a.status != http.StatusOK {
+		t.Errorf("somebody else behind the proxy gets %d %s, want in", a.status, a.body)
 	}
 }
 
-// An ALLOWED_HOSTS entry no Host can match is dropped and the control plane
-// starts: the ops listener answers the other entries and refuses the
-// dropped one's host.
-func TestControlPlaneDropsAnUnusableAllowedHost(t *testing.T) {
-	t.Setenv("DATA_DIR", t.TempDir())
-	t.Setenv("ALLOWED_HOSTS", "http://dropped.lan,scrape.lan")
+// A program that watches manade calls the ops port by a name, which the owner saves. The
+// name counts at once and after a restart.
+func TestTheNamesThatMonitoringUses(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
 	useSocket(t)
 	out, stop := startControlPlane(t)
 	awaitHealthy(t, out)
-	if code, body := opsGet(t, out, http.MethodGet, "/healthz", "scrape.lan"); code != http.StatusOK {
-		t.Errorf("Host scrape.lan = %d %s, want 200", code, body)
+	person := makeOwner(t, out, dir)
+	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
+	asks := func(out *syncBuffer, want int) {
+		t.Helper()
+		if code, body := opsGet(t, out, http.MethodGet, "/healthz", "scrape.lan:29261"); code != want {
+			t.Errorf("by the name = %d %s, want %d", code, body, want)
+		}
 	}
-	if code, body := opsGet(t, out, http.MethodGet, "/healthz", "dropped.lan"); code != http.StatusForbidden || !strings.Contains(body, "host_not_allowed") {
-		t.Errorf("Host dropped.lan = %d %s, want 403 host_not_allowed", code, body)
-	}
-	if !strings.Contains(out.String(), "positions=[0]") {
-		t.Errorf("the log names no dropped position 0:\n%s", out.String())
-	}
+	asks(out, http.StatusForbidden)
+	const path = "/api/signin/reach"
+	now := read[settingsapi.View[reachapi.Reach]](t, person.call(t, http.MethodGet, path, nil), http.StatusOK)
+	now.Value.MonitoringNames = reachapi.Names{"scrape.lan"}
+	read[any](t, person.call(t, http.MethodPut, path, map[string]any{"value": now.Value}, "If-Match", `"`+now.Tag+`"`, "Account-Expect", hint), http.StatusOK)
+	asks(out, http.StatusOK)
 	if c := stop(); c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
 	}
+	out, stop = startControlPlane(t)
+	awaitHealthy(t, out)
+	asks(out, http.StatusOK)
+	stop()
 }
 
 // The ops listener answers /healthz, /readyz and /metrics alone, with no
-// sign-in, to the machine itself, an IP literal and an ALLOWED_HOSTS name,
-// and refuses a page that rebinds a name of its own to the address.
+// sign-in, to the machine itself and an IP literal, and refuses a page that
+// rebinds a name of its own to the address.
 // /readyz answers 200 once the host listeners accept.
 func TestControlPlaneOpsListener(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
-	t.Setenv("ALLOWED_HOSTS", "scrape.lan")
 	useSocket(t)
 	out, stop := startControlPlane(t)
 	awaitHealthy(t, out)
@@ -408,7 +437,6 @@ func TestControlPlaneOpsListener(t *testing.T) {
 		name, method, path, host, code string
 		want                           int
 	}{
-		{"anAllowedName", http.MethodGet, "/healthz", "scrape.lan:7465", "", http.StatusOK},
 		{"localhostFromTheMachine", http.MethodGet, "/metrics", "localhost", "", http.StatusOK},
 		{"anIPLiteral", http.MethodGet, "/metrics", "[2001:db8::7]:7465", "", http.StatusOK},
 		{"head", http.MethodHead, "/healthz", "", "", http.StatusOK},

@@ -16,7 +16,7 @@ func useAdminSocket(t *testing.T) {
 }
 
 func TestAdminUsage(t *testing.T) {
-	for name, args := range map[string][]string{"no verb": nil, "unknown verb": {"key-create"}, "a verb that needs an address": {setAddress, "https://manade.example.org"}} {
+	for name, args := range map[string][]string{"no verb": nil, "unknown verb": {"key-create"}} {
 		t.Run(name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			if code := runAdmin(args, &stdout, &stderr); code != 2 || stderr.String() != adminUsage() || stdout.Len() != 0 {
@@ -29,7 +29,7 @@ func TestAdminUsage(t *testing.T) {
 func TestTheListOfCommands(t *testing.T) {
 	var stderr bytes.Buffer
 	runAdmin(nil, io.Discard, &stderr)
-	for _, name := range []string{"setup-token", "temporary-password", "reset-second-factor", "relink-oidc", "create-key"} {
+	for _, name := range []string{"setup-token", "temporary-password", "reset-second-factor", "relink-oidc", "create-key", "new-key", "set-address"} {
 		if !strings.Contains(stderr.String(), "\n  manade admin "+name) {
 			t.Errorf("the list has no %s: %s", name, &stderr)
 		}

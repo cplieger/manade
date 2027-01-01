@@ -7,8 +7,6 @@ services:
     restart: unless-stopped
     # A stop gives idle runners back to GitHub and waits for the last saves.
     stop_grace_period: 60s
-    environment:
-      ALLOWED_HOSTS: "manade"  # the name a program that reads the metrics uses
     ports:
       - "29260:29260"  # HTTPS
       - "29263:29263"  # plain HTTP, which only sends a caller on to HTTPS

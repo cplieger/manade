@@ -10,6 +10,7 @@ import (
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
@@ -33,8 +34,9 @@ type Keeper struct {
 
 var _ creds.Keeper = Keeper{}
 
-// Load answers the credential at key. One whose text a backup left out, or the
-// key file does not open, is there with an empty text: it is connected again.
+// Load answers the credential at key. One whose text a backup left out, or that the key
+// file does not open, is there with an empty text: it is connected again. While the key file
+// is away nobody can tell.
 func (k Keeper) Load(ctx context.Context, key string) (creds.Stored, bool, error) {
 	c, found, err := k.Store.Credential(ctx, key)
 	if err != nil || !found {
@@ -42,9 +44,11 @@ func (k Keeper) Load(ctx context.Context, key string) (creds.Stored, bool, error
 	}
 	out := creds.Stored{Binding: c.Binding}
 	if c.Sealed != "" {
-		if text, err := k.Secrets.OpenText(settings.PurposeGitHubKey, c.Sealed); err == nil {
-			out.Text = text
+		text, err := k.Secrets.OpenText(settings.PurposeGitHubKey, c.Sealed)
+		if errors.Is(err, sealed.ErrNoKey) {
+			return creds.Stored{}, false, err
 		}
+		out.Text = text // empty where it does not open
 	}
 	return out, true, nil
 }

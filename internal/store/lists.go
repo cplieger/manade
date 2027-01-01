@@ -322,6 +322,50 @@ func (s *Store) Probe(ctx context.Context, host string, id int64) (p Probe, foun
 	return p, found, err
 }
 
+// Place is e's among the broken runners of its host.
+func (e *Exit) Place() Place { return Place{At: e.At, ID: e.ID} }
+
+// Broken answers a page of the runners of host that broke before they had a job, as Runs
+// does, each with the sizes of its log and archive in place of them.
+func (s *Store) Broken(ctx context.Context, host string, from *Place, backward bool, limit int) (out Listed[BrokenRunner], err error) {
+	const columns, broken = `select id, exited_at, runner, reason, exit_code, image, octet_length(log), coalesce(length(archive), 0)`, ` from early_exits where host = ?1 and ` + broke
+	err = s.read(ctx, func(t tx) error {
+		out, err = newest(t, scanBroken, (*BrokenRunner).Place, from, backward, limit, []any{host}, queries{
+			after:  columns + broken + ` and (?2 is null or (exited_at, id) < (?2, ?3)) order by exited_at desc, id desc limit ?4`,
+			before: columns + broken + ` and (exited_at, id) > (?2, ?3) order by exited_at, id limit ?4`,
+			newer:  `select count(*)` + broken + ` and (exited_at, id) > (?2, ?3)`,
+			all:    `select count(*)` + broken,
+		})
+		return err
+	})
+	return out, err
+}
+
+// BrokenRunner is a runner that broke before it had a job.
+type BrokenRunner struct {
+	Exit
+	LogBytes, DiagBytes int64
+}
+
+func scanBroken(rows *sql.Rows) (b BrokenRunner, err error) {
+	var at, code sql.NullInt64
+	err = rows.Scan(&b.ID, &at, &b.Runner, &b.Reason, &code, &b.Image, &b.LogBytes, &b.DiagBytes)
+	b.At, b.Code = timeOf(at), intOf(code)
+	return b, err
+}
+
+// BrokenLeft answers what the broken runner id of host left.
+func (s *Store) BrokenLeft(ctx context.Context, host string, id int64) (b Blob, found bool, err error) {
+	err = s.read(ctx, func(t tx) error {
+		b, found, err = sqlitestore.One(t.ctx, t, func(rows *sql.Rows) (b Blob, err error) {
+			err = rows.Scan(&b.Log, &b.Diag)
+			return b, err
+		}, `select log, archive from early_exits where host = ? and id = ? and `+broke, host, id)
+		return err
+	})
+	return b, found, err
+}
+
 // queries read one list: what comes after a place, what before it, how many are newer
 // than one, and how many there are.
 type queries struct{ after, before, newer, all string }

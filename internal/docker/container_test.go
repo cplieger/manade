@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -123,7 +124,7 @@ func TestCreate(t *testing.T) {
 		if res.Outcome != Failed || !errors.Is(res.Err, errCreateWarnings) || !strings.HasSuffix(res.Err.Error(), ": the bind source /srv/data is not shared Limitation discarded.") {
 			t.Errorf("Create = %+v", res)
 		}
-		if del := d.seen(http.MethodDelete, "/containers/c1"); len(del) != 1 || del[0].query["force"][0] != "1" {
+		if del := d.seen(http.MethodDelete, "/containers/c1"); len(del) != 1 || url.Values(del[0].query).Get("force") != "1" || url.Values(del[0].query).Get("v") != "1" {
 			t.Errorf("deletes = %+v", del)
 		}
 	})
@@ -661,7 +662,7 @@ func TestRemoveOwned(t *testing.T) {
 		if err := c.RemoveOwned(t.Context(), "r1"); err != nil {
 			t.Fatal(err)
 		}
-		if del := d.seen(http.MethodDelete, "/containers/c1"); len(del) != 1 || del[0].query["force"][0] != "1" {
+		if del := d.seen(http.MethodDelete, "/containers/c1"); len(del) != 1 || url.Values(del[0].query).Get("force") != "1" || url.Values(del[0].query).Get("v") != "1" {
 			t.Errorf("deletes = %+v", del)
 		}
 	})

@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
@@ -18,7 +19,11 @@ func New(o *Options) (*API, httpserver.CredentialNames, error) {
 	if err != nil {
 		return nil, httpserver.CredentialNames{}, err
 	}
-	a, err := httpwire.New(t, bindings, append(opts, httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithAppVersion(o.Version), httpwire.WithSealer(o.Secrets.Sealer()))...)
+	places := o.Secrets.Sealer() // of a page of a list
+	if places.KeyIDs().Current == "" {
+		places = sealed.NewEphemeral()
+	}
+	a, err := httpwire.New(t, bindings, append(opts, httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithAppVersion(o.Version), httpwire.WithSealer(places))...)
 	if err != nil {
 		return nil, httpserver.CredentialNames{}, fmt.Errorf("api: %w", err)
 	}

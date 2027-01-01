@@ -62,6 +62,9 @@ func (c *caller) arrange(t *testing.T, address, key string, repo int64) (joins m
 		host, job := usual.Value, kind.Value
 		host.Network.Egress.Internet = name == "open"
 		job.Hosts, job.MilliCPUs, job.Memory = []string{name}, 1000, 2<<30
+		if name == "closed" { // until breaks has looked at one
+			job.Command = []string{"/bin/sh", "-c", "echo made to break; exit 3"}
+		}
 		read[wire.HostView](t, c.call(t, http.MethodPost, "/api/hosts", wire.NewHost{Name: wire.HostName(name), Value: &host}), http.StatusCreated)
 		read[wire.ProfileView](t, c.call(t, http.MethodPost, "/api/profiles", wire.NewProfile{Name: wire.ProfileName("manade-" + name), Value: &job}), http.StatusCreated)
 		joins[name] = c.joinCode(t, name)
@@ -70,6 +73,27 @@ func (c *caller) arrange(t *testing.T, address, key string, repo int64) (joins m
 	c.remove(t, "/api/hosts/default", usual.Tag)
 	c.serve(t, repo, wire.RepositorySettings{Served: true, DefaultProfile: "manade-closed", WriteVariable: true})
 	return joins
+}
+
+// breaks waits until a runner of the machine name has broken before it had the job that
+// waits for it, reads what it left, and repairs its kind.
+func (c *caller) breaks(t *testing.T, name string) {
+	t.Helper()
+	at := "/api/hosts/" + name + "/broken"
+	var all []wire.BrokenRunner
+	for deadline := time.Now().Add(5 * time.Minute); len(all) == 0 && time.Now().Before(deadline); time.Sleep(2 * time.Second) {
+		all = read[httpwire.List[wire.BrokenRunner]](t, c.call(t, http.MethodGet, at, nil), http.StatusOK).Items
+	}
+	if len(all) == 0 || all[0].Exit != "failed" || all[0].ExitCode == nil || *all[0].ExitCode != 3 {
+		t.Fatalf("the broken runners of %s are %+v, want one that ended with 3", name, all)
+	}
+	if a := c.call(t, http.MethodGet, at+"/"+strconv.FormatInt(int64(all[0].ID), 10)+"/log", nil); a.status != http.StatusOK || strings.TrimSpace(string(a.body)) != "made to break" {
+		t.Errorf("its log is %d %q", a.status, a.body)
+	}
+	kind := "/api/profiles/manade-" + name
+	now := read[wire.ProfileView](t, c.call(t, http.MethodGet, kind, nil), http.StatusOK)
+	now.Value.Command = nil
+	read[wire.ProfileView](t, c.call(t, http.MethodPut, kind, wire.SaveProfile{Value: now.Value}, "If-Match", quoted(now.Tag)), http.StatusOK)
 }
 
 // serve saves v for the repository, once the key's first reading has found it.
@@ -115,7 +139,7 @@ func quoted(tag string) string { return `"` + tag + `"` }
 
 // Three real jobs of a private repository, a person's or an organization's, wait at GitHub, "closed" and "open" in the
 // same workflow run as this test and "stopped" in one of its own, which the workflow
-// deletes afterwards. manade takes them, on two machines that joined over TLS, ends the
+// deletes afterwards. The first runner for "closed" breaks, and says why. manade takes the jobs, on two machines that joined over TLS, ends the
 // third when it is asked to, and leaves no runner at GitHub and no container behind. The jobs check for themselves what they reach. Then the
 // repository is served no more, and manade takes its scale sets and its variable
 // away at GitHub, and lets the machines go. All of it is asked for over the API.
@@ -177,6 +201,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if now := gh.groups(t); !maps.Equal(now, groups) {
 		t.Errorf("the runner groups are %v, want %v kept", now, groups)
 	}
+	me.breaks(t, "closed")
 	me.looksForImages(t, "manade-closed")
 	me.ends(t, &gh, "stopped")
 	for name, runner := range gh.await(t, "closed", "open") {

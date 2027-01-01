@@ -11,7 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storecmd"
@@ -32,7 +31,7 @@ type copies struct {
 	// restart begins to end the control plane, nil until there is something to end.
 	restart atomic.Pointer[func()]
 	st      atomic.Pointer[store.Store]
-	keys    atomic.Pointer[sealed.KeyFile]
+	keys    atomic.Pointer[keyFile]
 }
 
 func newCopies(dataDir string, o *store.Options) (*copies, error) {
@@ -49,7 +48,7 @@ func newCopies(dataDir string, o *store.Options) (*copies, error) {
 	}
 	conf.KeyID = func() string {
 		if k := c.keys.Load(); k != nil {
-			return k.Sealer().KeyIDs().Current
+			return k.sealer().KeyIDs().Current
 		}
 		return ""
 	}

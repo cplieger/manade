@@ -49,7 +49,7 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Codes: unknown,
 		},
 		{
-			Name: "runs.diagnostics", Method: http.MethodGet, Path: one + "/diagnostics", Access: scoped(signin.RightLogs), Kind: httpwire.Raw, ContentTypes: []string{"application/x-tar"},
+			Name: "runs.diagnostics", Method: http.MethodGet, Path: one + "/diagnostics", Access: scoped(signin.RightLogs), Kind: httpwire.Raw, ContentTypes: []string{tarType},
 			Summary: "Read what GitHub's runner wrote about a failed job", Description: "Answers the runner's own diagnostics folder as a tar file.",
 			Params: params, Codes: unknown,
 		},
@@ -93,8 +93,8 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			}
 			return v, nil
 		}),
-		httpwire.BindProducer("runs.log", evidence(o, "log.txt", func(b *store.Blob) []byte { return []byte(b.Log) })),
-		httpwire.BindProducer("runs.diagnostics", evidence(o, "diagnostics.tar", func(b *store.Blob) []byte { return b.Diag })),
+		httpwire.BindProducer("runs.log", evidence(o, logFile)),
+		httpwire.BindProducer("runs.diagnostics", evidence(o, diagnosticsFile)),
 		bind(o, "runs.blocked", func(ctx context.Context, c runCall) (wire.BlockedNames, error) {
 			left, found, err := o.Store.Evidence(ctx, uint64(c.Params.ID)) //nolint:gosec // G115: at least 1
 			if err != nil || !found || len(left.Blocked) == 0 {
@@ -117,24 +117,41 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 
 var errNoRun = &httpwire.Error{Code: codes.RunUnknown, Message: "there is no finished job of this number"}
 
-// evidence answers one part of what a failed job left, as a file to save: a job chose
-// its bytes, so no browser may show them as anything else.
-func evidence(o *Options, name string, part func(*store.Blob) []byte) func(http.ResponseWriter, *http.Request, runCall) error {
+const tarType = "application/x-tar"
+
+// leftFile is one part of what a runner left, as a file to save: a job chose its bytes, so
+// no browser may show them as anything else.
+type leftFile struct {
+	of          func(*store.Blob) []byte
+	contentType string
+	name        string
+}
+
+var (
+	logFile         = leftFile{func(b *store.Blob) []byte { return []byte(b.Log) }, "text/plain; charset=utf-8", "log.txt"}
+	diagnosticsFile = leftFile{func(b *store.Blob) []byte { return b.Diag }, tarType, "diagnostics.tar"}
+)
+
+func (f *leftFile) send(w http.ResponseWriter, whose string, b []byte) error {
+	h := w.Header()
+	h.Set("Content-Type", f.contentType)
+	h.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s"`, whose, f.name))
+	h.Set("Content-Length", strconv.Itoa(len(b)))
+	_, err := w.Write(b)
+	return err
+}
+
+// evidence answers one part of what a failed job left.
+func evidence(o *Options, part leftFile) func(http.ResponseWriter, *http.Request, runCall) error {
 	return func(w http.ResponseWriter, r *http.Request, c runCall) error {
 		left, found, err := o.Store.Evidence(r.Context(), uint64(c.Params.ID)) //nolint:gosec // G115: at least 1
 		if err != nil {
 			return err
 		}
-		b := part(&left)
-		if !found || len(b) == 0 {
-			return errNoRun
+		if b := part.of(&left); found && len(b) > 0 {
+			return part.send(w, "job-"+strconv.FormatInt(int64(c.Params.ID), 10), b)
 		}
-		h := w.Header()
-		h.Set("Content-Type", map[bool]string{true: "text/plain; charset=utf-8", false: "application/x-tar"}[name == "log.txt"])
-		h.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="job-%d-%s"`, c.Params.ID, name))
-		h.Set("Content-Length", strconv.Itoa(len(b)))
-		_, err = w.Write(b)
-		return err
+		return errNoRun
 	}
 }
 

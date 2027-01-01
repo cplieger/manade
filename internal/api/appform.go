@@ -50,7 +50,7 @@ func appForms(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "connections.start_app", Method: http.MethodPost, Path: "/connections/start-app", Access: scoped(access.RightConnections), Owners: owners,
 			Summary: "Begin to make a GitHub App", Description: "Answers the form that makes a private GitHub App with the rights that manade needs, for a browser to send to GitHub. A person presses a button there, and GitHub sends the browser to return_to with a code and the state behind it, for connections.finish_app. One App serves one owner, so make one for each. The form counts for an hour, for who asked for it, and until manade starts again. Whoever sees the code can fetch the key of the App until somebody has turned the code in.",
-			Request: reflect.TypeFor[wire.NewApp](), Response: reflect.TypeFor[wire.AppForm](), Codes: []errcode.Code{httpwire.CodeInvalidBody},
+			Request: reflect.TypeFor[wire.NewApp](), Response: reflect.TypeFor[wire.AppForm](), Codes: []errcode.Code{httpwire.CodeInvalidBody, codes.KeyFileMissing},
 		},
 		{
 			Name: "connections.finish_app", Method: http.MethodPost, Path: "/connections/finish-app", Access: scoped(access.RightConnections), Owners: owners, Status: http.StatusCreated,
@@ -59,6 +59,9 @@ func appForms(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 	}, []httpwire.Binding{
 		bind(o, "connections.start_app", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.NewApp, httpwire.None]) (wire.AppForm, error) {
+			if err := sealable(o); err != nil {
+				return wire.AppForm{}, err
+			}
 			return startApp(ctx, forms, &c.Body)
 		}),
 		bind(o, "connections.finish_app", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.FinishApp, httpwire.None]) (httpwire.Status[wire.AppMade], error) {

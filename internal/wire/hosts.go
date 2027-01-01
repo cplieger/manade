@@ -235,6 +235,35 @@ type HostTest struct {
 	Passed bool  `json:"passed"`
 }
 
+// BrokenRunner is a runner of a machine that ended badly before GitHub gave it a job, so
+// no job has it. It is what to look at when jobs wait although runners start.
+type BrokenRunner struct {
+	EndedAt time.Time `json:"ended_at"`
+	// Runner is the name that it had at GitHub and has in manade's log.
+	Runner string `json:"runner"`
+	// Exit is a code for how it ended, as a job has it.
+	Exit     string `json:"exit"`
+	ExitCode *int32 `json:"exit_code,omitempty"`
+	// Image is as a job has it.
+	Image string `json:"image,omitempty"`
+	ID    RunID  `json:"id"`
+	// Log and Diagnostics are the sizes of what hosts.broken.log and
+	// hosts.broken.diagnostics answer, 0 for none.
+	Log         config.Amount `json:"log_bytes"`
+	Diagnostics config.Amount `json:"diagnostics_bytes"`
+}
+
+// BrokenRunnersQuery is a page of them.
+type BrokenRunnersQuery struct {
+	httpwire.Page
+}
+
+// BrokenRunnerParams names one of them in a path.
+type BrokenRunnerParams struct {
+	Name HostName `json:"name"`
+	ID   RunID    `json:"id"`
+}
+
 // HostTestParams names a test of a machine in a path.
 type HostTestParams struct {
 	Name HostName `json:"name"`
