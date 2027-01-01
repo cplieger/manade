@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="e76f6abfcd9b083c">
+<meta name="document-digest" content="3d064f76bd65839c">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -10549,7 +10549,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>repository_leaving</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait until the last jobs of the repository that leaves have ended, or stop them.</td></tr>
 <tr><td><code>repository_public</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Make the repository private at GitHub first: anybody can start a job in a public one.</td></tr>
 <tr><td><code>repository_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it.</td></tr>
-<tr><td><code>right_missing</code></td><td>403</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an administrator for the right that the message names.</td></tr>
+<tr><td><code>right_missing</code></td><td>403</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use a key that has the right which the message names, or make the call as somebody who has it. An owner can give it.</td></tr>
 <tr><td><code>row_stale</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read this row again: somebody has saved it since.</td></tr>
 <tr><td><code>run_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the finished jobs, and name one of them. What a failed one left goes earlier than its line.</td></tr>
 <tr><td><code>sealing_key_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s sealing key to load, then retry.</td></tr>
@@ -14696,7 +14696,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeTrouble">Shape <code>Trouble</code></h3>
-<p>Type: one of <code>&#34;running&#34;</code>, <code>&#34;not_kept&#34;</code>, <code>&#34;folder_gone&#34;</code>, <code>&#34;no_room&#34;</code>, <code>&#34;damaged&#34;</code>, <code>&#34;refused&#34;</code>, <code>&#34;unknown&#34;</code>, <code>&#34;failed&#34;</code></p>
+<p>Type: one of <code>&#34;running&#34;</code>, <code>&#34;not_kept&#34;</code>, <code>&#34;folder_gone&#34;</code>, <code>&#34;no_room&#34;</code>, <code>&#34;damaged&#34;</code>, <code>&#34;refused&#34;</code>, <code>&#34;unknown&#34;</code>, <code>&#34;store_lost&#34;</code>, <code>&#34;failed&#34;</code></p>
 <h3 id="shapeUpstream">Shape <code>Upstream</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>

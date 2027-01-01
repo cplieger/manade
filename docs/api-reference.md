@@ -9015,7 +9015,7 @@ Every error code
 | `repository_leaving` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Wait until the last jobs of the repository that leaves have ended, or stop them. |
 | `repository_public` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Make the repository private at GitHub first\: anybody can start a job in a public one. |
 | `repository_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it. |
-| `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |
+| `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Use a key that has the right which the message names, or make the call as somebody who has it. An owner can give it. |
 | `row_stale` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Read this row again\: somebody has saved it since. |
 | `run_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the finished jobs, and name one of them. What a failed one left goes earlier than its line. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
@@ -12960,7 +12960,7 @@ Members of TokenResult
 
 ### Shape `Trouble`
 
-Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"damaged"`, `"refused"`, `"unknown"`, `"failed"`
+Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"damaged"`, `"refused"`, `"unknown"`, `"store_lost"`, `"failed"`
 
 ### Shape `Upstream`
 
