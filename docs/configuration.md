@@ -169,10 +169,21 @@ Mount the two files into the container of manade first. manade uses its own cert
 #### Put a reverse proxy in front
 
 1. Send your proxy to the port `29260` of manade over HTTPS, and have it pass on the `Host` header. It also has to write `X-Forwarded-For` and `X-Forwarded-Proto` itself, as Caddy and Traefik do without a setting.
-2. Set the address with the command from above.
-3. Open manade by the number of the computer, and save the address of the proxy under `trusted_proxies`.
+2. Set the address, and name the proxy by its own IP address:
 
-From then on, manade sees each visitor behind the proxy by their own address. If somebody there types wrong passwords, only they have to wait. Without step 3, everybody behind the proxy counts as one visitor.
+   ```sh
+   docker exec manade /manade admin set-address https://manade.example.org --proxy 172.20.0.5
+   ```
+
+You can also open manade by the number of the computer and save the proxy under `trusted_proxies`.
+
+From then on, manade sees each visitor behind the proxy by their own address. If somebody there types wrong passwords, only they have to wait. If you do not name the proxy, everybody behind it counts as one visitor.
+
+If nobody can open manade any more because of this section, empty it on the server. manade then answers by the number of the computer, at the port `29260`:
+
+```sh
+docker exec manade /manade admin reset-reach
+```
 
 ### Factors
 
