@@ -23,7 +23,7 @@ func TestAProgramMakesABackup(t *testing.T) {
 		made = want[backupapi.Attempt](t, a.serve(a.request(t, http.MethodGet, "/backups/attempts/"+string(made.Attempt), "")), http.StatusOK)
 	}
 	all := want[backupapi.Runs](t, a.serve(a.request(t, http.MethodGet, "/backups/runs", "")), http.StatusOK)
-	if len(all.Runs) != 1 || made.Failed != "" || all.Runs[0].Run != made.Run || all.Runs[0].Why != "by_key" || all.Runs[0].By != "alice@home.example (all)" || len(all.Runs[0].Files) != 2 {
+	if len(all.Runs) != 1 || made.Failed != "" || all.Runs[0].Run != made.Run || all.Runs[0].Why != "by_key" || all.Runs[0].By != "alice@home.example (API key all)" || len(all.Runs[0].Files) != 2 {
 		t.Fatalf("the attempt is %+v and the list %+v, want one backup of both files, by the key", made, all)
 	}
 	for _, c := range []struct{ method, path, body string }{

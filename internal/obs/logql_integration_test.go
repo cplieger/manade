@@ -4,6 +4,7 @@ package obs
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"maps"
 	"net"
@@ -29,6 +30,7 @@ type wrote struct {
 	fields  []any
 	msg     string
 	ago     time.Duration
+	failed  bool // at ERROR
 }
 
 func (w *wrote) in(form slogx.Format, now time.Time) alertrules.Entry {
@@ -40,7 +42,11 @@ func (w *wrote) in(form slogx.Format, now time.Time) alertrules.Entry {
 			args = append(args, name, w.figures[name])
 		}
 	}
-	slog.New(h).Info(w.msg, args...)
+	level := slog.LevelInfo
+	if w.failed {
+		level = slog.LevelError
+	}
+	slog.New(h).Log(context.Background(), level, w.msg, args...)
 	return alertrules.Entry{Time: now.Add(-w.ago), Line: strings.TrimSpace(out.String())}
 }
 
@@ -73,6 +79,10 @@ func TestEachRuleOverTheLogFires(t *testing.T) {
 		"ManadeWarning": {
 			[]wrote{condition(12*time.Minute, "backup_failed", health.LevelProblem, 1)},
 			[]wrote{condition(time.Minute, "no_connection", health.LevelProblem, 1), condition(time.Minute, "host_waits_for_jobs", health.LevelWarning, 1)},
+		},
+		"ManadeErrorsLogged": {
+			[]wrote{{msg: "backup.restore.failed", ago: 10 * time.Minute, failed: true}},
+			[]wrote{{msg: "backup.restore.failed", ago: 20 * time.Minute, failed: true}, {msg: "store.key_file.missing", ago: time.Minute, failed: true}, {msg: "backup.restore.failed", ago: time.Minute}, {msg: "host.link.failed", ago: time.Minute, fields: []any{"error", "it answered level=ERROR msg=x"}}},
 		},
 		"ManadeRunnerOOMKilled": {[]wrote{ended(50*time.Minute, "oom")}, []wrote{ended(time.Minute, "completed")}},
 	}
