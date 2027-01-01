@@ -23,16 +23,20 @@ var notAlerted = map[string]string{
 
 // quietErrors are the lines at ERROR whose trouble has an alert of its own.
 var quietErrors = map[string]string{
-	"condition.state.began":       "ManadeProblem and ManadeWarning read the conditions",
-	"condition.state.changed":     "ManadeProblem and ManadeWarning read the conditions",
-	"condition.state.stands":      "ManadeProblem and ManadeWarning read the conditions",
-	"enrol.authority.open_failed": "the condition host_listener_down",
-	"pool.scale_set.name_taken":   "the condition name_taken",
-	"store.files.open_failed":     "the condition store_unreadable",
-	"store.key_file.foreign":      "the condition key_file_foreign",
-	"store.key_file.missing":      "the condition key_file_missing",
-	"store.key_file.older":        "the condition key_file_older",
-	"store.key_file.unusable":     "the condition key_file_unusable",
+	"backup.failed":                 "the conditions backup_failed and backup_late",
+	"condition.state.began":         "ManadeProblem and ManadeWarning read the conditions",
+	"condition.state.changed":       "ManadeProblem and ManadeWarning read the conditions",
+	"condition.state.stands":        "ManadeProblem and ManadeWarning read the conditions",
+	"enrol.authority.open_failed":   "the condition host_listener_down",
+	"pool.scale_set.name_taken":     "the condition name_taken",
+	"sqlitestore.damage.found":      "the condition store_damaged",
+	"sqlitestore.file.not_in_place": "the condition store_gone",
+	"sqlitestore.save.unknown":      "the condition store_end_unknown",
+	"store.files.open_failed":       "the condition store_unreadable",
+	"store.key_file.foreign":        "the condition key_file_foreign",
+	"store.key_file.missing":        "the condition key_file_missing",
+	"store.key_file.older":          "the condition key_file_older",
+	"store.key_file.unusable":       "the condition key_file_unusable",
 }
 
 // alertedAs are the codes whose alert is another one than their level says.
