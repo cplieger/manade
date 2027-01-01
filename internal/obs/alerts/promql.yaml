@@ -32,7 +32,7 @@ groups:
             store that does not open.
 
       - alert: ManadeProblem
-        expr: manade_condition{code=~"account_unreadable|account_without_key|api_closed|backup_folder_gone|backup_late|connection_unusable|host_certificate_not_renewed|host_test_failed|host_disconnected|host_list_empty|host_listener_down|host_room_too_large|host_settings_not_applied|host_stopped|host_without_memory_limit|jobs_held|key_file_foreign|key_file_gone|key_file_missing|name_taken|no_connection|place_not_served|profile_not_ready|profile_stopped|settings_invalid|store_damaged|store_end_unknown|store_gone|store_limit_reached|store_saves_failing|store_unreadable|tls_files_expiring|tls_files_failing|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
+        expr: manade_condition{code=~"account_unreadable|account_without_key|api_closed|backup_folder_gone|backup_late|connection_unusable|host_certificate_not_renewed|host_test_failed|host_disconnected|host_list_empty|host_listener_down|host_room_too_large|host_settings_not_applied|host_stopped|host_without_memory_limit|jobs_held|key_file_foreign|key_file_gone|key_file_missing|key_file_older|key_file_unusable|name_taken|no_connection|place_not_served|profile_not_ready|profile_stopped|settings_invalid|store_damaged|store_end_unknown|store_gone|store_limit_reached|store_saves_failing|store_unreadable|tls_files_expiring|tls_files_failing|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
         for: 10m
         labels:
           severity: critical

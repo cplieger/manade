@@ -1273,6 +1273,8 @@
           "data_reach_wide",
           "key_file_missing",
           "key_file_foreign",
+          "key_file_older",
+          "key_file_unusable",
           "key_file_gone",
           "tls_root_expiring",
           "tls_reissue_failed",

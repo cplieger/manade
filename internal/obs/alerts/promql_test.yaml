@@ -135,6 +135,10 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="key_file_missing", job="manade", instance="manade:29261"}'
         values: 1x100
+      - series: 'manade_condition{code="key_file_older", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="key_file_unusable", job="manade", instance="manade:29261"}'
+        values: 1x100
       - series: 'manade_condition{code="settings_invalid", id="hosts", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="store_end_unknown", id="manade", job="manade", instance="manade:29261"}'
@@ -465,6 +469,30 @@ tests:
               instance: manade:29261
             exp_annotations:
               summary: "manade: key_file_missing "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: key_file_older
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: key_file_older "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: key_file_unusable
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: key_file_unusable "
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
