@@ -14,12 +14,15 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/chartdata/v2"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/config"
@@ -72,6 +75,8 @@ type Metrics struct {
 	enrolRefused *measure.LabeledCounter
 	jobQueue     *measure.LabeledHistogram
 	jobDuration  *measure.LabeledHistogram
+	requests     *measure.LabeledCounter
+	latency      *measure.Histogram
 	applied      *measure.Gauge
 	elevated     *measure.LabeledGauge
 	foreign      *measure.LabeledGauge
@@ -147,12 +152,16 @@ func New(version string, log *slog.Logger, failed *measure.LabeledCounter) (*Met
 		jobDuration: measure.NewLabeledHistogram("job_duration_seconds",
 			"Time from a job's runner assignment to its end, by result.", measure.UnitSeconds, []string{labelProfile, "result"},
 			measure.WithValues("result", values(pool.JobResults)...), measure.WithBuckets(durationEdges())),
-		d: newDescs(),
+		requests: measure.NewLabeledCounter("http_requests_total",
+			"Requests to the API, by route and status code. refusal is why a port let one not through, empty for the others.", measure.UnitCount,
+			[]string{"method", "route", "code", "refusal"}),
+		latency: measure.NewHistogram("http_request_duration_seconds", "How long a request to the API took, without the lines that a page keeps open.", measure.UnitSeconds),
+		d:       newDescs(),
 	}
 	build := measure.NewInfo("build_info", "The control plane's build version.", []string{"version"})
 	build.Set(version)
 	for _, x := range []measure.Metric{
-		build, m.applied, m.elevated, m.foreign, m.restReads, m.githubErrs, m.starts, m.exits, m.linkErrs, m.enrolRefused, m.jobQueue, m.jobDuration, failed,
+		build, m.applied, m.elevated, m.foreign, m.restReads, m.githubErrs, m.starts, m.exits, m.linkErrs, m.enrolRefused, m.jobQueue, m.jobDuration, m.requests, m.latency, failed,
 		measure.NewCollector(m.collect, m.d.all()...),
 	} {
 		if err := reg.Register(x); err != nil {
@@ -160,6 +169,15 @@ func New(version string, log *slog.Logger, failed *measure.LabeledCounter) (*Met
 		}
 	}
 	return m, nil
+}
+
+// RecordHTTP counts a request to the API, for httpserver.WithRecordRouteMetric.
+func (m *Metrics) RecordHTTP(r httpserver.RequestMetric) {
+	took := m.latency
+	if strings.HasSuffix(r.Path, "/live") { // open for as long as somebody looks
+		took = nil
+	}
+	measure.RecordHTTP(m.requests, took, r.Latency, r.Method, r.Path, strconv.Itoa(r.Status), string(r.Refusal))
 }
 
 // Ready hands the read series their sources, read at each scrape from
