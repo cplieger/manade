@@ -224,7 +224,7 @@ manade does not start empty when a backup or its key file is still there. `/heal
 
 ## If the key file is lost
 
-Without the file at `KEY_PATH`, manade cannot open its secrets. It goes on, but it starts no job, and it is unhealthy with the code [`key_file_missing`](monitoring.md#sign-in-and-certificates). Put the file back from a copy and restart manade. Then everything works as before.
+Without the file at `KEY_PATH`, manade cannot open its secrets. It goes on, but it starts no job, and it is unhealthy with the code [`key_file_missing`](monitoring.md#sign-in-and-certificates). Stop manade, put the file back from a copy, and start manade again. Then everything works as before.
 
 If you have no copy, make a new key file:
 
