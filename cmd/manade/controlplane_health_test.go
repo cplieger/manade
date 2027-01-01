@@ -29,6 +29,7 @@ const (
 	reasonRecorder    = "the history has not written its queued messages for 2 minutes"
 	reasonHousekeeper = "the housekeeper has not finished a run for 2 hours"
 	reasonAccounts    = "the loop that reads the accounts at GitHub has made no step for an hour"
+	reasonLooks       = "manade cannot say how it is: the look at its own state has hung for 2 minutes"
 )
 
 // The readiness checks' fixed reasons.
@@ -66,7 +67,7 @@ func answer(t *testing.T, handler http.Handler, path string) (int, []string) {
 func healthyParts() *cpParts {
 	ok := health.SignalFunc(func() bool { return true })
 	return &cpParts{
-		hosts: ok, serving: ok, api: ok, recorder: ok, housekeeper: ok, accounts: ok,
+		hosts: ok, serving: ok, api: ok, recorder: ok, housekeeper: ok, accounts: ok, looks: ok,
 		pool: func() pool.Health {
 			return pool.Health{Booted: true, Passing: true, Reconciling: true, Applied: true, Listening: true}
 		},
@@ -81,6 +82,7 @@ func TestControlPlaneHealth(t *testing.T) {
 		want string
 	}{
 		{name: "accounts", want: reasonAccounts, set: func(p *cpParts) { p.accounts = failing }},
+		{name: "looks", want: reasonLooks, set: func(p *cpParts) { p.looks = failing }},
 		{name: "hostListener", want: reasonHosts, set: func(p *cpParts) { p.hosts = failing }},
 		{name: "pool", want: reasonPool, set: func(p *cpParts) {
 			p.pool = func() pool.Health {

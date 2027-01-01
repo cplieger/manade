@@ -628,6 +628,37 @@ func TestWhatTurnsTheContainerRed(t *testing.T) {
 	}
 }
 
+// A look that hangs leaves the conditions as they were, so it is told by itself.
+func TestALookThatHangsIsTold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hangs, goesOn := atomic.Bool{}, make(chan struct{})
+		w := &Watch{Said: NewLog(slog.New(slog.DiscardHandler)), Read: func(context.Context) (*Facts, error) {
+			if hangs.Load() {
+				<-goesOn
+			}
+			return well(), nil
+		}}
+		is := func(what string, want bool) {
+			t.Helper()
+			if synctest.Wait(); w.Healthy() != want {
+				t.Errorf("%s: healthy is %v", what, !want)
+			}
+		}
+		is("before it runs", true)
+		go w.Run(t.Context())
+		time.Sleep(time.Hour)
+		is("after an hour", true)
+		hangs.Store(true)
+		time.Sleep(lookLease)
+		is("in a slow look", true)
+		time.Sleep(2 * lookEvery)
+		is("in one that hangs", false)
+		hangs.Store(false)
+		close(goesOn)
+		is("when it goes on", true)
+	})
+}
+
 // Each condition has its line in the log when it begins and ends, and one that stands is
 // written again, also while the store cannot be read.
 func TestWhatIsWrongStandsInTheLog(t *testing.T) {

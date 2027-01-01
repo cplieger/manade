@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/core/filesafe"
@@ -73,12 +74,17 @@ type Watch struct {
 	things map[string][]string
 	known  health.LastKnown
 	mu     sync.Mutex
+	// looked is when Run last got an answer, nil before it runs.
+	looked atomic.Pointer[time.Time]
 }
 
 type key struct{ code, id string }
 
 // lookEvery is how often Run looks, and so how wrong the beginning of a condition can be.
 const lookEvery = 15 * time.Second
+
+// lookLease is how long one look may take, on a disk that answers slowly too.
+const lookLease = 2 * time.Minute
 
 // saidEvery is how often one that stands is written again. The LogQL rules read ranges of 15
 // minutes, so one line that is lost ends no alert.
@@ -96,6 +102,7 @@ func NewLog(log *slog.Logger) *health.ConditionLog {
 func (w *Watch) Run(ctx context.Context) {
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
+	w.goesOn()
 	for first := true; ; first = false {
 		wrong, _ := w.Now(ctx)
 		if first { // a start still opens its ports then, and the machines connect
@@ -104,12 +111,24 @@ func (w *Watch) Run(ctx context.Context) {
 		if ctx.Err() == nil {
 			w.Said.Record(wrong)
 		}
+		w.goesOn()
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
 		}
 	}
+}
+
+func (w *Watch) goesOn() {
+	now := time.Now()
+	w.looked.Store(&now)
+}
+
+// Healthy reports false once a look of Run hangs, since the conditions are old ones then.
+func (w *Watch) Healthy() bool {
+	at := w.looked.Load()
+	return at == nil || time.Since(*at) <= lookEvery+lookLease
 }
 
 // Now answers what is wrong, by code and id, and the ids of all things by what a code is

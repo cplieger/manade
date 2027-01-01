@@ -445,7 +445,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
 	keeper := history.NewHousekeeper(st, ports.whileServing(source.config.Load), r.log)
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.Now, Housekeeping: keeper.Due})
-	r.health.ready(&cpParts{hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper, accounts: source})
+	r.health.ready(&cpParts{hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper, accounts: source, looks: watch})
 
 	// The pool's shutdown removes idle runners over the host links and records their exits, so
 	// what it needs for that comes last.
