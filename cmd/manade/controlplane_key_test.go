@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -178,5 +180,51 @@ func TestANewKeyIsNotedOnTheNextTry(t *testing.T) {
 	}
 	if _, err := keys.newKey(t.Context(), st); !errors.Is(err, accessadmin.ErrKeyThere) {
 		t.Errorf("a try after that answers %v, want ErrKeyThere", err)
+	}
+}
+
+// A backup holds nothing that one signs in with, and the account of today stays. So the
+// authenticator app goes on counting after a restore, and after the way back from it.
+func TestTheAuthenticatorAppCountsAfterARestore(t *testing.T) {
+	for name, back := range map[string]bool{"restore": false, "restore and back": true} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("DATA_DIR", dir)
+			_, out, stop := startProgram(t, dir)
+			code, _ := onTheServer(t, out, "setup-token")
+			owner := setUp(t, out, dir, code)
+			if err := stop(); err != nil {
+				t.Fatalf("stopped with %v; log:\n%s", err, out)
+			}
+			store := func(args ...string) string {
+				t.Helper()
+				var said bytes.Buffer
+				if code := runStore(args, &said, &said); code != 0 {
+					t.Fatalf("manade store %v ended with %d: %s", args, code, &said)
+				}
+				return said.String()
+			}
+			names := regexp.MustCompile(`manade\S*\.db`).FindAllString(store("backup"), -1)
+			if len(names) != 2 {
+				t.Fatalf("the backups are %q, want one of each file", names)
+			}
+			store(append([]string{"restore"}, names...)...)
+			if back {
+				store("back")
+			}
+			_, out, stop = startProgram(t, dir)
+			person, _ := ports(t, out, dir)
+			in := read[accesshttp.SignInOutcome](t, person.call(t, http.MethodPost, "/api/auth/login/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase"}, "Account-Expect", ""), http.StatusOK)
+			if in.Pending == nil {
+				t.Fatal("the password alone signs in")
+			}
+			next := signintest.Code(t, owner.app, time.Now().Add(30*time.Second)) // that of now has counted once
+			if a := person.call(t, http.MethodPost, "/api/auth/login/code", map[string]string{"ticket": in.Pending.Ticket, "code": next}, "Account-Expect", ""); a.status != http.StatusOK {
+				t.Errorf("the code answers %d %s, want the owner signed in", a.status, a.body)
+			}
+			if err := stop(); err != nil {
+				t.Errorf("stopped with %v; log:\n%s", err, out)
+			}
+		})
 	}
 }
