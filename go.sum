@@ -12,8 +12,8 @@ github.com/cplieger/access/accesswire v1.0.0-dev.10 h1:kNNjDdD3S8/Tj4gsbU565l8id
 github.com/cplieger/access/accesswire v1.0.0-dev.10/go.mod h1:xxjTn2upjHoV2x8r2Ci5YV+lzUIXejCYZcWrS+Z+xO4=
 github.com/cplieger/forgeapi/forgewire v1.0.0-dev.17 h1:WW6mXivQQa4bOevIqcXozWW1cpx1VSE1fGCX6m4zuJA=
 github.com/cplieger/forgeapi/forgewire v1.0.0-dev.17/go.mod h1:YJs/6JtP8T9i+vzbchf/FOSUrv31tq+IUI/3zrxfDfY=
-github.com/cplieger/forgeapi/v3 v3.0.0-dev.136 h1:zdqV99AMRtb4m+u9j4NL+SCbxJDqVu6vOKmRitmOW2c=
-github.com/cplieger/forgeapi/v3 v3.0.0-dev.136/go.mod h1:fBAUrFI5m1TDKFaTszU4K2eIbTpVZqZqbtYSTWX03n0=
+github.com/cplieger/forgeapi/v3 v3.0.0-dev.139 h1:X/xWax8dPkUgchTj5ZWGriMNKavNtDfEJC+GJEzFMfk=
+github.com/cplieger/forgeapi/v3 v3.0.0-dev.139/go.mod h1:MikRXuHg58A3DWEH988THEp2qlWIRpi/TD4CBnuz1do=
 github.com/cplieger/go/apptest v1.0.0-dev.35 h1:3uQ0e2x3XMF+TwrZDUUkET8ResZWhftGobZmvZ+lHIc=
 github.com/cplieger/go/apptest v1.0.0-dev.35/go.mod h1:8K6Ja9oc5fMrszjAVvUd08xxZpkSQtpsyQ0TVjTRDVY=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.21 h1:WHi2dPEyzxxCh72y7IYu3deJizhRls+0WkhGy/gOSeE=
