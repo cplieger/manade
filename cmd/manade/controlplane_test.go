@@ -162,6 +162,20 @@ func awaitReady(t *testing.T, out *syncBuffer) {
 	}
 }
 
+// awaitRed waits until /healthz names the condition.
+func awaitRed(t *testing.T, out *syncBuffer, condition string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		code, body := opsGet(t, out, http.MethodGet, "/healthz", "")
+		if code == http.StatusServiceUnavailable && strings.Contains(body, condition+": ") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("/healthz = %d %s, want 503 for %s; log:\n%s", code, body, condition, out.String())
+		}
+	}
+}
+
 func waitFor(t *testing.T, what string, out *syncBuffer, line string) {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(out.String(), line); {

@@ -188,8 +188,10 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 					t.Errorf("the log does not name %q:\n%s", text, out.String())
 				}
 			}
-			if strings.Contains(out.String(), dir) {
-				t.Errorf("the log names the data directory's path:\n%s", out.String())
+			for line := range strings.Lines(out.String()) {
+				if strings.Contains(line, dir) && !strings.Contains(line, "facts.path="+key) { // a condition names its file
+					t.Errorf("the log names the data directory's path: %s", line)
+				}
 			}
 			addr, ok := hostsAddr(t, out)
 			if !ok {

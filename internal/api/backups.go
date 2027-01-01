@@ -32,8 +32,7 @@ func NewBackups(all *backup.Backups, c *backup.Config, on *BackupsOn) (*backupap
 		Backups: all, Store: c.Store, Open: c.Open, Dir: c.Dir, Place: on.Place,
 		Section: backupapi.Section(), SettingsFile: c.App, // whose file has its name
 		Read: scoped(access.RightView), Make: scoped(access.RightSettings),
-		// A folder of somebody else's choice is a way to get at the backups, or to have none.
-		Settings: byPerson(access.RightSettings),
+		Settings: scoped(access.RightSettings),
 		// It can give a kind of job any right and serve any repository, so it is for
 		// the owner alone.
 		Restore: byPerson(access.RightSettings),
