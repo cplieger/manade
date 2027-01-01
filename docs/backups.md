@@ -137,7 +137,7 @@ This also works if manade does not start. Run the commands in the folder of the 
 
 If you moved the backups to another folder later, the older ones are in the first one. Add `--from=/data/backups` to both commands.
 
-If a file of today is damaged, the command says that it cannot read it and stops. It names what you would lose, and the option to go on without that file.
+If a file of today is damaged, the command says that it cannot read it and stops. It names what you would lose, and the option to go on without that file, such as `--without-today=manade`.
 
 `docker compose run --rm manade store check` reads the files of today and says whether they are in order.
 
