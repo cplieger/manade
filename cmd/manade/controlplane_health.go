@@ -150,6 +150,8 @@ func (h *cpHealth) checks() []health.Check {
 		{Signal: health.SignalFunc(func() bool { return !h.draining.Load() }), Reason: "the control plane is shutting down"},
 		{Signal: h.keyIs(health.KeyFileMissing().Name), Reason: "the key file is missing, so nothing opens that is stored sealed"},
 		{Signal: h.keyIs(health.KeyFileForeign().Name), Reason: "the key file is that of another installation, so nothing opens that is stored sealed"},
+		{Signal: h.keyIs(health.KeyFileOlder().Name), Reason: "the key file is one from before the key was changed, so what was sealed since does not open"},
+		{Signal: h.keyIs(health.KeyFileUnusable().Name), Reason: "the key file is there and holds no key that manade can read, so nothing opens that is stored sealed"},
 		{Signal: set(func(p *cpParts) bool { return p.store.Healthy() }), Reason: "nothing can be saved: the disk has refused every save for 2 minutes, or the store is no longer in its place"},
 		{Signal: set(func(p *cpParts) bool { return p.hosts.Healthy() }), Reason: "the hosts listener has stopped accepting connections"},
 		{Signal: booted(func(ph pool.Health) bool { return ph.Passing }), Reason: "the pool's pass loop has stalled"},
