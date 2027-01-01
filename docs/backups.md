@@ -212,10 +212,10 @@ Use this way if the old computer is broken.
 
 ## If the data is gone
 
-manade does not start empty when a backup or its key file is still there. `/healthz` answers `unhealthy`, and the line `store.files.open_failed` in the log says in `help` what you can do:
+manade does not start empty when one of its backups or its key file is still there, also in a folder below `/backups`. `/healthz` answers `unhealthy`, and the line `store.files.open_failed` in the log says in `help` what you can do:
 
 1. Check that the right disk or volume is mounted at `/data`. If it was not, mount it and start manade again.
-2. If the data is really gone, [bring back a backup](#on-the-server).
+2. If the data is really gone, [bring back a backup](#on-the-server). The same line names the folder in `error`. If it is below `/backups`, add it to both commands, such as `--from=/backups/manade`.
 3. To begin with nothing instead, run this with manade stopped, and start manade:
 
    ```sh
