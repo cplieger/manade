@@ -352,7 +352,12 @@ func TestGoingBackWithoutToday(t *testing.T) {
 			return e.PutJoin([]byte("hash"), &Join{Name: "nas", CreatedAt: at, ExpiresAt: at})
 		}),
 		s.save(t.Context(), func(t tx) error {
-			return errors.Join(settingsapi.Part().WentBack(t.ctx, nil, t.Tx), wentBack(t.ctx, nil, t.Tx)) // as [sqlitestore.Back] does
+			for _, table := range settingsapi.Part().NotBack { // as [sqlitestore.Back] does
+				if err := t.exec(`delete from ` + table); err != nil {
+					return err
+				}
+			}
+			return wentBack(t.ctx, nil, t.Tx)
 		}),
 	); err != nil {
 		t.Fatal(err)
