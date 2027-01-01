@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/accounts/accountstest"
@@ -135,7 +136,7 @@ func tick(ids ...int64) func(*config.Settings) error {
 // it in given.
 func feedOver(t *testing.T, st *store.Store, secrets *settings.Secrets) (f *feed, given *[]*pool.Settings) {
 	t.Helper()
-	m, err := obs.New(version, slog.New(slog.DiscardHandler))
+	m, err := obs.New(version, slog.New(slog.DiscardHandler), measure.NewErrorsLogged())
 	if err != nil {
 		t.Fatal(err)
 	}

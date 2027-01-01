@@ -99,6 +99,7 @@ var series = map[string]measure.Type{
 	"manade_housekeeping_deadline_timestamp_seconds": measure.TypeGauge,
 	"manade_condition":                               measure.TypeGauge,
 	"manade_enrolments_refused_total":                measure.TypeCounter,
+	"manade_errors_logged_total":                     measure.TypeCounter,
 }
 
 // settings is two hosts, two profiles and two scopes: small runs on both
@@ -146,7 +147,7 @@ func newMetrics(t *testing.T, snap *pool.Snapshot) *Metrics {
 
 func newMetricsOver(t *testing.T, src *Sources) *Metrics {
 	t.Helper()
-	m, err := New("v1.0.0-test", slog.New(slog.DiscardHandler))
+	m, err := New("v1.0.0-test", slog.New(slog.DiscardHandler), measure.NewErrorsLogged())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -233,7 +234,7 @@ func TestBuildInfoNamesTheVersion(t *testing.T) {
 // Before its sources are ready (the store not open, no pool yet) the page
 // says the control plane is booting and reads nothing else.
 func TestBeforeReadyTheControlPlaneReadsBooting(t *testing.T) {
-	m, err := New("v1.0.0-test", slog.New(slog.DiscardHandler))
+	m, err := New("v1.0.0-test", slog.New(slog.DiscardHandler), measure.NewErrorsLogged())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -718,7 +719,7 @@ func TestHousekeepingDeadlineIsZeroBeforeItsRun(t *testing.T) {
 func TestAFailingStoreReadIsWarnedOncePerStreak(t *testing.T) {
 	var log bytes.Buffer
 	st := &fakeStore{err: errors.New("test: the file is gone")}
-	m, err := New("v1.0.0-test", slog.New(slog.NewTextHandler(&log, nil)))
+	m, err := New("v1.0.0-test", slog.New(slog.NewTextHandler(&log, nil)), measure.NewErrorsLogged())
 	if err != nil {
 		t.Fatal(err)
 	}
