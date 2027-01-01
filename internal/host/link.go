@@ -3,8 +3,7 @@ package host
 import (
 	"cmp"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -497,7 +496,7 @@ func (l *link) try(ctx context.Context, at string, left int, cfg *tls.Config) (_
 // the identity file. An error is a connection that cannot be upgraded: an
 // unanswered renewal, or the control plane's refusal of the certificate
 // read in place of the answer. Any other failure leaves conn in order.
-func (l *link) renew(ctx context.Context, conn net.Conn, id *identity, key *ecdsa.PublicKey, ca *x509.Certificate) (bool, error) {
+func (l *link) renew(ctx context.Context, conn net.Conn, id *identity, key *mldsa.PublicKey, ca *x509.Certificate) (bool, error) {
 	is, err := hostlink.Renew(ctx, conn)
 	if err != nil {
 		if _, ok := errors.AsType[*hostlink.RefusedError](err); ok {
@@ -639,7 +638,7 @@ func (l *link) keepRenewing(ctx context.Context) {
 // 1-to-30-second schedule, or after a throttle's wait when longer, with the
 // same key.
 func (l *link) enrol(ctx context.Context, tok *hostlink.Token) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := hostlink.NewKey()
 	if err != nil {
 		l.joinRefused("the host could not make its key: " + err.Error())
 		return
@@ -669,7 +668,7 @@ func (l *link) enrol(ctx context.Context, tok *hostlink.Token) {
 // enrolOnce makes one /enrol attempt, answering whether it ended the
 // enrolment (a certificate written, or a refusal no retry can change) and
 // otherwise the wait the control plane asked for before the next one.
-func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.PrivateKey, csr []byte) (done bool, wait time.Duration) {
+func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *mldsa.PrivateKey, csr []byte) (done bool, wait time.Duration) {
 	addr := cmp.Or(l.self.ControlPlane.Addr, tok.Address)
 	conn, err := l.handshake(ctx, addr, hostlink.JoinTLS(tok.CAKey, l.now))
 	var is *hostlink.Issued
@@ -685,7 +684,7 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 	ca, err := hostlink.IssuedCA(is.CA, tok.CAKey)
 	var cert *x509.Certificate
 	if err == nil {
-		cert, err = hostlink.CheckIssued(is.Certificate, ca, &key.PublicKey, tok.Name, l.now())
+		cert, err = hostlink.CheckIssued(is.Certificate, ca, key.PublicKey(), tok.Name, l.now())
 	}
 	if err != nil {
 		l.joinRefused(fmt.Sprintf("the control plane's enrolment answer failed this host's check (%s); give it a new join code", reasonOf(err)))
@@ -824,14 +823,14 @@ func dialText(err error, cert *x509.Certificate, now time.Time) string {
 
 // tlsParts parses id into its TLS parts. Each error is fixed text, since a
 // parse error can quote the identity's bytes.
-func (id *identity) tlsParts() (cert tls.Certificate, pub *ecdsa.PublicKey, ca *x509.Certificate, err error) {
+func (id *identity) tlsParts() (cert tls.Certificate, pub *mldsa.PublicKey, ca *x509.Certificate, err error) {
 	k, err := x509.ParsePKCS8PrivateKey(id.Key)
 	if err != nil {
 		return tls.Certificate{}, nil, nil, connerr.Fixed("the identity's key does not parse")
 	}
-	key, ok := k.(*ecdsa.PrivateKey)
+	key, ok := k.(*mldsa.PrivateKey)
 	if !ok {
-		return tls.Certificate{}, nil, nil, connerr.Fixed("the identity's key is not ECDSA")
+		return tls.Certificate{}, nil, nil, connerr.Fixed("the identity's key is not ML-DSA-65")
 	}
 	leaf, err := x509.ParseCertificate(id.Cert)
 	if err != nil {
@@ -840,5 +839,5 @@ func (id *identity) tlsParts() (cert tls.Certificate, pub *ecdsa.PublicKey, ca *
 	if ca, err = x509.ParseCertificate(id.CA); err != nil {
 		return tls.Certificate{}, nil, nil, connerr.Fixed("the identity's CA certificate does not parse")
 	}
-	return tls.Certificate{Certificate: [][]byte{id.Cert}, PrivateKey: key, Leaf: leaf}, &key.PublicKey, ca, nil
+	return tls.Certificate{Certificate: [][]byte{id.Cert}, PrivateKey: key, Leaf: leaf}, key.PublicKey(), ca, nil
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -340,7 +341,7 @@ func TestOneTokenSignsOneCertificateWhateverAnswersIt(t *testing.T) {
 	for i := range 20 {
 		name := fmt.Sprintf("nas-%d", i)
 		tok := f.token(t, name)
-		keys := []*ecdsa.PrivateKey{hostKey(t), hostKey(t)}
+		keys := []*mldsa.PrivateKey{hostKey(t), hostKey(t)}
 		answers := make([]*httptest.ResponseRecorder, 2)
 		start := make(chan struct{})
 		var wg sync.WaitGroup
@@ -364,7 +365,7 @@ func TestOneTokenSignsOneCertificateWhateverAnswersIt(t *testing.T) {
 			t.Errorf("%s: the other enrolment = %d %s, want 403 token_used", name, lost.Code, lost.Body)
 		}
 		cert, _ := answerOf(t, answers[won])
-		if !keys[won].PublicKey.Equal(cert.PublicKey) {
+		if !keys[won].PublicKey().Equal(cert.PublicKey) {
 			t.Errorf("%s: the certificate is not for the winning request's key", name)
 		}
 		if p, _ := f.pin(t, name); !bytes.Equal(p.Key, keyHash(keys[won])) {
@@ -373,10 +374,10 @@ func TestOneTokenSignsOneCertificateWhateverAnswersIt(t *testing.T) {
 	}
 }
 
-// csrWithKey answers a request by a key of curve c.
-func csrWithKey(t *testing.T, c elliptic.Curve) []byte {
+// csrOfAnotherKind answers a request by a key of a kind that the host channel does not take.
+func csrOfAnotherKind(t *testing.T) []byte {
 	t.Helper()
-	k, err := ecdsa.GenerateKey(c, rand.Reader)
+	k, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +416,7 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 		"unknown member":        {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh","csr":"AAAA","x":1}`), 400, BadRequest},
 		"missing request":       {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh"}`), 400, BadRequest},
 		"short secret":          {http.MethodPost, []byte(`{"token":"AAAA","name":"fresh","csr":"AAAA"}`), 400, BadRequest},
-		"P-384 key":             {http.MethodPost, body(t, &fresh, "fresh", csrWithKey(t, elliptic.P384())), 400, BadRequest},
+		"P-384 key":             {http.MethodPost, body(t, &fresh, "fresh", csrOfAnotherKind(t)), 400, BadRequest},
 	}
 	covered := map[Reason]bool{rateLimited: true} // TestTenFailuresAMinuteWaitTheAddress
 	n := 0

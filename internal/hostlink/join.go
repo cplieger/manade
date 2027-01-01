@@ -33,9 +33,9 @@ type Issued struct {
 // can shorten it.
 var callTimeout = handshakeTimeout
 
-// issuedLimit caps an answer as the host reads it: two P-256 certificates
-// are under 2 KiB.
-const issuedLimit = 16 << 10
+// issuedLimit caps an answer as the host reads it: two certificates
+// with ML-DSA-65 keys are under 15 KiB.
+const issuedLimit = 32 << 10
 
 // Enrol sends /enrol on conn, a TLS connection the host opened with
 // JoinTLS, and answers the certificates, a *RefusedError for any other

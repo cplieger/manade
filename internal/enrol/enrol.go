@@ -6,8 +6,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -37,7 +35,7 @@ import (
 // tokenLife is how long a join code may be spent.
 const tokenLife = 10 * time.Minute
 
-// maxBody caps an /enrol request; a P-256 request is under 1 KiB.
+// maxBody caps an /enrol request; one with an ML-DSA-65 key is under 8 KiB.
 const maxBody = 16 << 10
 
 // Reason is why /enrol refused a request, the label it is counted under.
@@ -374,8 +372,8 @@ func parse(r *http.Request) (parsed, *verdict) {
 	if err != nil {
 		return bad("the certificate request does not decode")
 	}
-	if pub, ok := req.PublicKey.(*ecdsa.PublicKey); !ok || pub.Curve != elliptic.P256() {
-		return bad("the certificate request's key is not ECDSA P-256")
+	if !hostlink.IsKey(req.PublicKey) {
+		return bad("the certificate request's key is not ML-DSA-65")
 	}
 	// ParseCertificateRequest does not verify the signature, the only
 	// proof that the caller holds the key.
