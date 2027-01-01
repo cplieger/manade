@@ -74,7 +74,7 @@ func Product(ctx context.Context, dir string) (r *wiregen.Registry, err error) {
 	if err != nil {
 		return nil, err
 	}
-	people, err := signin.Open(ctx, &signin.Options{DB: db, Secrets: settings.NewSecrets(sealed.NewEphemeral()), Log: slog.New(slog.DiscardHandler)})
+	people, err := signin.Open(ctx, &signin.Options{DB: db, Settings: st.SignIn(), Secrets: settings.NewSecrets(sealed.NewEphemeral()), Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		return nil, err
 	}

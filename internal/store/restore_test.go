@@ -20,11 +20,12 @@ import (
 
 func configBelow(t *testing.T, dir string) sqlitestore.Config {
 	t.Helper()
+	o := &Options{Build: "test", Log: slog.New(slog.DiscardHandler)}
 	sections, err := settings.NewSections()
-	if err != nil {
+	if err = errors.Join(err, o.complete()); err != nil {
 		t.Fatal(err)
 	}
-	return configOf(dir, &Options{Build: "test", Log: slog.New(slog.DiscardHandler)}, sections)
+	return configOf(dir, o, sections)
 }
 
 // restoreInto brings backup back into the store below dir, which is closed.

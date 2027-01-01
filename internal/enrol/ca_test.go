@@ -65,10 +65,21 @@ func TestARestartKeepsThePoolCA(t *testing.T) {
 	}
 }
 
-// A CA key that opens under neither the key file's key (another key file)
-// nor any key (no key file) holds the CA, kept as it is.
+// The owner has given up the key file that the CA's key was sealed with, so the CA is made
+// anew.
+func TestAGivenUpKeyFileMakesANewCA(t *testing.T) {
+	f := newEnrol(t)
+	before := f.e.authority().cert.Raw
+	e := f.start(t, sealed.NewEphemeral())
+	if now := storedCA(t, f.store).Cert; bytes.Equal(now, before) || !bytes.Equal(now, e.authority().cert.Raw) {
+		t.Error("the CA is the one from before, or not the stored one")
+	}
+}
+
+// Without a key file, or with one of which nobody could tell whether it is the right one,
+// the CA is held and kept as it is.
 func TestACAKeyThatDoesNotOpenHoldsTheCA(t *testing.T) {
-	for name, s := range map[string]*sealed.Sealer{"anotherKey": sealed.NewEphemeral(), "noKey": nil} {
+	for name, s := range map[string]*settings.Secrets{"unsure": settings.NewSecrets(sealed.NewEphemeral()).Unsure(), "noKey": settings.NewSecrets(nil)} {
 		t.Run(name, func(t *testing.T) {
 			f := newEnrol(t)
 			e, err := f.build(t, s)

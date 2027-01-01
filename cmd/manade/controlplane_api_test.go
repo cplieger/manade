@@ -36,6 +36,8 @@ type caller struct {
 	// them by.
 	owner *caller
 	hint  string
+	// app is the URI of their authenticator app.
+	app string
 }
 
 // joinCode is a code for the machine name, as the owner makes it.
@@ -255,7 +257,7 @@ func withoutCookies(c *http.Client) *http.Client {
 	return &own
 }
 
-// The API closes where the people's file, its key or the certificates do not open, and
+// The API closes where the people's file or the certificates do not open, and
 // the jobs run all the same.
 func TestTheJobsRunWithoutTheAPI(t *testing.T) {
 	broken := func(name string) func(*testing.T, string) {
@@ -278,21 +280,6 @@ func TestTheJobsRunWithoutTheAPI(t *testing.T) {
 			}
 		}},
 		"the certificates": {breaks: broken("tls/root.pem")},
-		"another key file": {ports: true, breaks: func(t *testing.T, dir string) {
-			t.Helper()
-			other := t.TempDir()
-			_, _, stop := startProgram(t, other)
-			if err := stop(); err != nil {
-				t.Fatal(err)
-			}
-			b, err := os.ReadFile(filepath.Join(other, "keys", "manade.key"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(dir, "keys", "manade.key"), b, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -375,14 +362,15 @@ func TestAPageHearsThatAListHasChanged(t *testing.T) {
 
 // twoFactors goes on from a's sign-in with a password: manade asks for a second factor, and
 // the person's authenticator app shows its first code.
-func (c *caller) twoFactors(t *testing.T, a reply) {
+func (c *caller) twoFactors(t *testing.T, a reply) (app string) {
 	t.Helper()
 	in := read[accesshttp.SignInOutcome](t, a, http.StatusOK)
 	if in.Pending == nil {
 		t.Fatalf("the password alone signs in: %s", a.body)
 	}
-	app := read[accesshttp.PendingTOTPBeginResponse](t, c.call(t, http.MethodPost, "/api/auth/pending/totp/begin", map[string]string{"ticket": in.Pending.Ticket}, "Account-Expect", ""), http.StatusOK)
-	read[any](t, c.call(t, http.MethodPost, "/api/auth/pending/totp/finish", map[string]string{"ticket": in.Pending.Ticket, "code": signintest.Code(t, app.URI, time.Now())}, "Account-Expect", ""), http.StatusOK)
+	app = read[accesshttp.PendingTOTPBeginResponse](t, c.call(t, http.MethodPost, "/api/auth/pending/totp/begin", map[string]string{"ticket": in.Pending.Ticket}, "Account-Expect", ""), http.StatusOK).URI
+	read[any](t, c.call(t, http.MethodPost, "/api/auth/pending/totp/finish", map[string]string{"ticket": in.Pending.Ticket, "code": signintest.Code(t, app, time.Now())}, "Account-Expect", ""), http.StatusOK)
+	return app
 }
 
 // setUp makes the control plane somebody's, by the code from the server, and answers a
@@ -390,14 +378,14 @@ func (c *caller) twoFactors(t *testing.T, a reply) {
 func setUp(t *testing.T, out *syncBuffer, dir, code string) *caller {
 	t.Helper()
 	person, _ := ports(t, out, dir)
-	person.twoFactors(t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""))
+	app := person.twoFactors(t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""))
 	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
 	var rights []string
 	for _, r := range signin.Rights() {
 		rights = append(rights, r.Name)
 	}
 	made := read[accesshttp.KeyCreatedResponse](t, person.call(t, http.MethodPost, "/api/auth/apikeys", map[string]any{"label": "test", "rights": rights}, "Account-Expect", hint), http.StatusCreated)
-	return &caller{Client: withoutCookies(person.Client), base: person.base, key: made.Key, owner: person, hint: hint}
+	return &caller{Client: withoutCookies(person.Client), base: person.base, key: made.Key, owner: person, hint: hint, app: app}
 }
 
 // connect checks a pasted key for GitHub and saves it.
