@@ -3,7 +3,7 @@ package enrol
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
+	"crypto/mldsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -23,7 +23,7 @@ import (
 
 // enrolled enrols name with a new key and answers the key and its
 // certificate.
-func (f *fixture) enrolled(t *testing.T, name string) (*ecdsa.PrivateKey, *x509.Certificate) {
+func (f *fixture) enrolled(t *testing.T, name string) (*mldsa.PrivateKey, *x509.Certificate) {
 	t.Helper()
 	tok := f.token(t, name)
 	key := hostKey(t)
@@ -199,7 +199,7 @@ func TestRenewCertifiesThePresentedKeyForThePinnedHost(t *testing.T) {
 	f.clock.Set(t0.Add(250 * 24 * time.Hour))
 	w, _ := f.renew(t, http.MethodPost, cert)
 	got, ca := answerOf(t, w)
-	if !key.PublicKey.Equal(got.PublicKey) || !slices.Equal(got.DNSNames, []string{"nas"}) ||
+	if !key.PublicKey().Equal(got.PublicKey) || !slices.Equal(got.DNSNames, []string{"nas"}) ||
 		!slices.Equal(got.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}) || got.CheckSignatureFrom(ca) != nil {
 		t.Errorf("renewed %v for %v, usages %v", got.DNSNames, got.PublicKey, got.ExtKeyUsage)
 	}
