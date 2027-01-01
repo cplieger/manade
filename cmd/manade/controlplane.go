@@ -207,7 +207,7 @@ func servePool(ctx context.Context, r *cpRun) int {
 		r.log.Error("signin.setup.failed", "error", err)
 		return 1
 	}
-	o := store.Options{Log: r.log, Build: version, KeyFile: r.cfg.KeyPath, SignIn: way}
+	o := store.Options{Log: r.log, Build: version, KeyFile: r.cfg.KeyPath, Place: backupPlace, SignIn: way}
 	saved, err = newCopies(r.cfg.DataDir, &o)
 	if err != nil {
 		r.log.Error("backup.setup.failed", "error", err)

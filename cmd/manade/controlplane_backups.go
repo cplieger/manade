@@ -128,7 +128,7 @@ func runStore(args []string, stdout, stderr io.Writer) int {
 	var conf backup.Config
 	if err == nil { // the command itself says what it does, and the log only what it cannot
 		log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: log, Build: version, KeyFile: cfg.KeyPath})
+		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: log, Build: version, KeyFile: cfg.KeyPath, Place: backupPlace})
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "manade store:", err)

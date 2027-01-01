@@ -180,7 +180,7 @@ var Codes = slices.Concat(health.Codes{
 	code(codeJobsUnmatched, subjectRepository, health.LevelWarning, "Jobs of a repository have waited for more than ten minutes for a kind of job that there is not, or that may not serve it. jobs.list names them.",
 		reading(number(factWaiting, "How many jobs."))),
 	code(codeJobsHeld, "", health.LevelProblem, "manade starts no job and changes nothing at GitHub before somebody has confirmed the settings, as after a backup was brought back. Running jobs end as usual. Look at the settings, and call settings.confirm."),
-	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. The jobs run on. The log says which one to repair before manade is started anew. Only the metric and the log have this, since the API cannot answer then.")),
+	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. Jobs run on where only this is wrong. The log says which one to repair before manade is started anew. Only the metric and the log have this, since the API cannot answer then.")),
 	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong and no job starts. The log says why. What was wrong before stays beside it.")),
 	codeDataReach, urgent(health.KeyFileMissing()), urgent(health.KeyFileForeign()), health.KeyFileOlder(), health.KeyFileUnusable(), health.KeyFileGone(),
 }, httpserver.ConditionCodes(), settingsapi.ConditionCodes(), settings.ConditionCodes(), sqlitestore.ConditionCodes(), backup.ConditionCodes())
