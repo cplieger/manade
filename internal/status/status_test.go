@@ -443,7 +443,7 @@ func TestSinceWhen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var down, closed atomic.Bool
 		down.Store(true)
-		w := &Watch{Read: func(context.Context) (*Facts, error) {
+		w := &Watch{Said: NewLog(slog.New(slog.DiscardHandler)), Read: func(context.Context) (*Facts, error) {
 			if closed.Load() {
 				return &Facts{}, errors.New("closed")
 			}
@@ -568,6 +568,49 @@ func TestWhatIsKnownWithoutTheStore(t *testing.T) {
 	}
 }
 
+// What a restart or a person cannot wait for turns the container red from the first look on,
+// and what is about other services does not.
+func TestWhatTurnsTheContainerRed(t *testing.T) {
+	gone := health.Condition{Code: sqlitestore.CondGone, ID: "manade", Unhealthy: true}
+	for name, tc := range map[string]struct {
+		change func(*Facts)
+		red    string
+	}{
+		"nothing":            {func(*Facts) {}, ""},
+		"a key file missing": {func(f *Facts) { f.KeyFile = KeyFile{Code: "key_file_missing", Path: "/data/keys/manade.key"} }, "key_file_missing"},
+		"a key file gone while manade holds the key": {func(f *Facts) { f.KeyFile = KeyFile{Code: "key_file_gone", Path: "/data/keys/manade.key"} }, ""},
+		"the data folder gone": {func(f *Facts) {
+			f.Files = map[string]sqlitestore.State{"manade": {Conditions: []health.Condition{gone}}}
+		}, sqlitestore.CondGone},
+		"the accounts do not open": {func(f *Facts) { f.APIClosed = true }, "api_closed"},
+		"a machine away": {func(f *Facts) {
+			f.Pool.Hosts[0].State, f.Pool.Hosts[0].Status = pool.HostState(pool.HostDisconnected), nil
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := well()
+				tc.change(f)
+				w := &Watch{Said: NewLog(slog.New(slog.DiscardHandler)), Read: func(context.Context) (*Facts, error) { return f, nil }}
+				go w.Run(t.Context())
+				for _, after := range []time.Duration{0, lookEvery} {
+					time.Sleep(after)
+					synctest.Wait()
+					var red []string
+					for _, c := range w.Said.Checks() {
+						if !c.Signal.Healthy() {
+							red = append(red, c.Name)
+						}
+					}
+					if got := strings.Join(red, " "); got != tc.red {
+						t.Errorf("after %s it is red for %q, want %q", after, got, tc.red)
+					}
+				}
+			})
+		})
+	}
+}
+
 // Each condition has its line in the log when it begins and ends, and one that stands is
 // written again, also while the store cannot be read.
 func TestWhatIsWrongStandsInTheLog(t *testing.T) {
@@ -575,7 +618,7 @@ func TestWhatIsWrongStandsInTheLog(t *testing.T) {
 		var out strings.Builder
 		var closed, down atomic.Bool
 		down.Store(true)
-		w := &Watch{Log: slog.New(slog.NewTextHandler(&out, nil)), Read: func(context.Context) (*Facts, error) {
+		w := &Watch{Said: NewLog(slog.New(slog.NewTextHandler(&out, nil))), Read: func(context.Context) (*Facts, error) {
 			f := well()
 			if closed.Load() {
 				return &Facts{}, errors.New("closed")

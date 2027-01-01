@@ -76,18 +76,18 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		return all
 	}
 	for _, tc := range []struct {
-		name, code, reason string
-		file               []byte
+		name, code string
+		file       []byte
 	}{
-		{"missing", "key_file_missing", "the key file is missing", nil},
-		{"foreign", "key_file_foreign", "the key file is that of another installation", foreign},
-		{"damaged", "key_file_unusable", "cannot read a key out of it", []byte("no key")},
-		{"empty", "key_file_unusable", "cannot read a key out of it", []byte{}},
+		{"missing", "key_file_missing", nil},
+		{"foreign", "key_file_foreign", foreign},
+		{"damaged", "key_file_unusable", []byte("no key")},
+		{"empty", "key_file_unusable", []byte{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			person, asks := again(t, tc.file)
-			if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, tc.reason) {
-				t.Errorf("/healthz = %d %s, want it to say that %s", code, body, tc.reason)
+			if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, tc.code+": ") {
+				t.Errorf("/healthz = %d %s, want %s", code, body, tc.code)
 			}
 			if got := wrong(t, asks); len(got) != 1 || got[0] != tc.code {
 				t.Errorf("the status names %q, want %s", got, tc.code)
@@ -159,7 +159,7 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		if got := wrong(t, asks); !slices.Equal(got, []string{"key_file_older"}) {
 			t.Errorf("with the file from before the status names %q, want key_file_older", got)
 		}
-		if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, "one from before") {
+		if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, "key_file_older: ") {
 			t.Errorf("/healthz = %d %s, want it to say that the key file is an older one", code, body)
 		}
 		if err := os.WriteFile(key, made, 0o600); err != nil { // which only the next start sees

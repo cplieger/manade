@@ -63,8 +63,8 @@ type Facts struct {
 type Watch struct {
 	// Read reads the facts. With an error it answers what is known without the store.
 	Read func(context.Context) (*Facts, error)
-	// Log gets a line when a condition begins, changes and ends, nil for slog.Default().
-	Log *slog.Logger
+	// Said hears what each look of Run finds.
+	Said *health.ConditionLog
 	// began holds when each condition that does not know it itself was first there.
 	began map[key]time.Time
 	// judged is what was wrong by the pool when it last worked by the newest settings, and
@@ -84,16 +84,25 @@ const lookEvery = 15 * time.Second
 // minutes, so one line that is lost ends no alert.
 const saidEvery = 5 * time.Minute
 
+// NewLog writes into log when a condition begins, changes and ends, and its Checks are those
+// of /healthz. log is nil for slog.Default().
+func NewLog(log *slog.Logger) *health.ConditionLog {
+	said, _ := health.NewConditionLog(Codes, health.ConditionLogOptions{Logger: log, Detail: Detail, Repeat: saidEvery}) // it refuses only a Repeat below 0
+	return said
+}
+
 // Run looks again and again until ctx ends, so that a condition's beginning does not wait
-// for somebody to ask, and writes what has changed into the log.
+// for somebody to ask.
 func (w *Watch) Run(ctx context.Context) {
-	said, _ := health.NewConditionLog(Codes, health.ConditionLogOptions{Logger: w.Log, Detail: Detail, Repeat: saidEvery}) // it refuses only a Repeat below 0
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
 	for first := true; ; first = false {
 		wrong, _ := w.Now(ctx)
-		if ctx.Err() == nil && !first { // in its first seconds a start opens its ports, and the machines connect
-			said.Record(wrong)
+		if first { // a start still opens its ports then, and the machines connect
+			wrong = slices.DeleteFunc(wrong, func(c health.Condition) bool { return !c.Unhealthy && !strings.HasPrefix(c.Code, "key_file_") })
+		}
+		if ctx.Err() == nil {
+			w.Said.Record(wrong)
 		}
 		select {
 		case <-ctx.Done():
@@ -276,6 +285,7 @@ func beside(f *Facts) conditions {
 	}
 	if f.APIClosed {
 		cs.add(codeAPIClosed, "", time.Time{})
+		cs[len(cs)-1].Unhealthy = true // manade's own data does not open
 	}
 	return cs
 }

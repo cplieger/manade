@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,13 +15,13 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/status"
 )
 
 // The checks' fixed reasons.
 const (
 	reasonStarting    = "the control plane is starting: its store has not opened or its first pool generation has not booted"
 	reasonDraining    = "the control plane is shutting down"
-	reasonStore       = "nothing can be saved: the disk has refused every save for 2 minutes, or the store is no longer in its place"
 	reasonHosts       = "the hosts listener has stopped accepting connections"
 	reasonPool        = "the pool's pass loop has stalled"
 	reasonReconcile   = "a host's reconcile loop has stalled"
@@ -65,7 +66,7 @@ func answer(t *testing.T, handler http.Handler, path string) (int, []string) {
 func healthyParts() *cpParts {
 	ok := health.SignalFunc(func() bool { return true })
 	return &cpParts{
-		store: ok, hosts: ok, serving: ok, api: ok, recorder: ok, housekeeper: ok, accounts: ok,
+		hosts: ok, serving: ok, api: ok, recorder: ok, housekeeper: ok, accounts: ok,
 		pool: func() pool.Health {
 			return pool.Health{Booted: true, Passing: true, Reconciling: true, Applied: true, Listening: true}
 		},
@@ -79,7 +80,6 @@ func TestControlPlaneHealth(t *testing.T) {
 		name string
 		want string
 	}{
-		{name: "store", want: reasonStore, set: func(p *cpParts) { p.store = failing }},
 		{name: "accounts", want: reasonAccounts, set: func(p *cpParts) { p.accounts = failing }},
 		{name: "hostListener", want: reasonHosts, set: func(p *cpParts) { p.hosts = failing }},
 		{name: "pool", want: reasonPool, set: func(p *cpParts) {
@@ -133,8 +133,10 @@ func TestControlPlaneHealthWhileStarting(t *testing.T) {
 	if code, reasons := healthz(t, &h); code != http.StatusServiceUnavailable || !slices.Equal(reasons, []string{reasonStarting}) {
 		t.Errorf("/healthz before the boot pass = %d %q, want 503 starting", code, reasons)
 	}
-	p.store = health.SignalFunc(func() bool { return false })
-	if _, reasons := healthz(t, &h); !slices.Equal(reasons, []string{reasonStarting, reasonStore}) {
+	said := status.NewLog(slog.New(slog.DiscardHandler))
+	h.said = said.Checks()
+	said.Record([]health.Condition{{Code: sqlitestore.CondFailing, ID: "manade", Unhealthy: true}})
+	if _, reasons := healthz(t, &h); len(reasons) != 2 || reasons[0] != reasonStarting || !strings.HasPrefix(reasons[1], sqlitestore.CondFailing+": ") {
 		t.Errorf("reasons with the store failing at boot = %q, want starting and the store's", reasons)
 	}
 }
@@ -198,7 +200,7 @@ func TestControlPlaneReadiness(t *testing.T) {
 		{name: "stalledPool", set: func(p *cpParts) {
 			p.pool = func() pool.Health { return pool.Health{Booted: true} }
 		}},
-		{name: "failingLoops", set: func(p *cpParts) { p.store, p.recorder, p.housekeeper = failing, failing, failing }},
+		{name: "failingLoops", set: func(p *cpParts) { p.recorder, p.housekeeper = failing, failing }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := healthyParts()

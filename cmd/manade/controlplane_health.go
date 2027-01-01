@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"sync/atomic"
 
 	"github.com/cplieger/go/health/v2"
@@ -13,12 +14,12 @@ import (
 // cpParts is what the control plane's checks read once its store has
 // opened. Each signal holds its own lease.
 type cpParts struct {
-	store, hosts, recorder, housekeeper, accounts health.Signal
+	hosts, recorder, housekeeper, accounts health.Signal
 	// serving is /readyz's host listener signal and fails while the TLS
 	// accept loop is held; hosts, /healthz's, passes it, since a restart
 	// does not open the pool CA.
 	serving health.Signal
-	// api is /readyz's alone: a restart repairs none of what closes the API.
+	// api is /readyz's alone: /healthz has it by the conditions.
 	api  health.Signal
 	pool func() pool.Health
 }
@@ -34,16 +35,8 @@ type cpHealth struct {
 	// it has not failed.
 	failed   atomic.Pointer[string]
 	draining atomic.Bool
-	// key is the code of why nothing sealed opens, "" while the key file is the right one.
-	key atomic.Pointer[string]
-}
-
-// keyAway holds what code says is wrong with the key file, "" for nothing.
-func (h *cpHealth) keyAway(code string) { h.key.Store(&code) }
-
-// keyIs passes unless the key file has the condition code.
-func (h *cpHealth) keyIs(code string) health.Signal {
-	return health.SignalFunc(func() bool { k := h.key.Load(); return k == nil || *k != code })
+	// said are the checks by the conditions, such as a data folder that takes no save.
+	said []health.Check
 }
 
 // ready hands the checks their parts.
@@ -148,11 +141,6 @@ func (h *cpHealth) checks() []health.Check {
 			return p != nil && p.pool().Booted
 		}), Reason: "the control plane is starting: its store has not opened or its first pool generation has not booted"},
 		{Signal: health.SignalFunc(func() bool { return !h.draining.Load() }), Reason: "the control plane is shutting down"},
-		{Signal: h.keyIs(health.KeyFileMissing().Name), Reason: "the key file is missing, so nothing opens that is stored sealed"},
-		{Signal: h.keyIs(health.KeyFileForeign().Name), Reason: "the key file is that of another installation, so nothing opens that is stored sealed"},
-		{Signal: h.keyIs(health.KeyFileOlder().Name), Reason: "the key file is one from before the key was changed, so nothing opens that is stored sealed"},
-		{Signal: h.keyIs(health.KeyFileUnusable().Name), Reason: "the key file is there and manade cannot read a key out of it, so nothing opens that is stored sealed"},
-		{Signal: set(func(p *cpParts) bool { return p.store.Healthy() }), Reason: "nothing can be saved: the disk has refused every save for 2 minutes, or the store is no longer in its place"},
 		{Signal: set(func(p *cpParts) bool { return p.hosts.Healthy() }), Reason: "the hosts listener has stopped accepting connections"},
 		{Signal: booted(func(ph pool.Health) bool { return ph.Passing }), Reason: "the pool's pass loop has stalled"},
 		{Signal: booted(func(ph pool.Health) bool { return ph.Reconciling }), Reason: "a host's reconcile loop has stalled"},
@@ -161,5 +149,5 @@ func (h *cpHealth) checks() []health.Check {
 		{Signal: set(func(p *cpParts) bool { return p.recorder.Healthy() }), Reason: "the history has not written its queued messages for 2 minutes"},
 		{Signal: set(func(p *cpParts) bool { return p.housekeeper.Healthy() }), Reason: "the housekeeper has not finished a run for 2 hours"},
 		{Signal: set(func(p *cpParts) bool { return p.accounts.Healthy() }), Reason: "the loop that reads the accounts at GitHub has made no step for an hour"},
-	}, outage...)
+	}, slices.Concat(outage, h.said)...)
 }
