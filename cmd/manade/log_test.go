@@ -27,7 +27,7 @@ func TestTheFormOfTheLog(t *testing.T) {
 	} {
 		t.Setenv("LOG_FORMAT", format)
 		var out bytes.Buffer
-		logTo(&out)
+		logTo(&out, nil)
 		slog.Info("test")
 		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 		if len(lines) != len(want) {
@@ -47,7 +47,7 @@ func TestTheLogHasAWordForTheCause(t *testing.T) {
 	was := slog.Default()
 	defer slog.SetDefault(was)
 	var out bytes.Buffer
-	logAs(&out, slogx.Text)
+	logAs(&out, slogx.Text, nil)
 	refused := &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 	slog.Warn("test", "error", connerr.Wrap("dialing the control plane", refused))
 	if got := out.String(); !strings.Contains(got, `error="dialing the control plane: Nothing answers at the server's address and port."`) || !strings.Contains(got, "cause=refused") {

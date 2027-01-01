@@ -112,8 +112,9 @@ var (
 
 // New registers every series. version is the build's, and log,
 // slog.Default() when nil, takes measure's warnings and a failing store
-// read's. Until Ready, the read series are manade_booting at 1 alone.
-func New(version string, log *slog.Logger) (*Metrics, error) {
+// read's. failed counts the lines at ERROR, which the log does from before the registry is
+// there. Until Ready, the read series are manade_booting at 1 alone.
+func New(version string, log *slog.Logger, failed *measure.LabeledCounter) (*Metrics, error) {
 	log = cmp.Or(log, slog.Default())
 	reg := measure.NewRegistry("manade", measure.WithLogger(log))
 	hsp := []string{labelHost, labelScope, labelProfile}
@@ -151,7 +152,7 @@ func New(version string, log *slog.Logger) (*Metrics, error) {
 	build := measure.NewInfo("build_info", "The control plane's build version.", []string{"version"})
 	build.Set(version)
 	for _, x := range []measure.Metric{
-		build, m.applied, m.elevated, m.foreign, m.restReads, m.githubErrs, m.starts, m.exits, m.linkErrs, m.enrolRefused, m.jobQueue, m.jobDuration,
+		build, m.applied, m.elevated, m.foreign, m.restReads, m.githubErrs, m.starts, m.exits, m.linkErrs, m.enrolRefused, m.jobQueue, m.jobDuration, failed,
 		measure.NewCollector(m.collect, m.d.all()...),
 	} {
 		if err := reg.Register(x); err != nil {

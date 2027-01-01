@@ -110,7 +110,7 @@ func TestAJobIsEnded(t *testing.T) {
 	for _, id := range []string{"4", "9"} {
 		refused(t, a.serve(a.request(t, http.MethodPost, "/jobs/"+id+"/cancel", "")), http.StatusNotFound, "job_unknown")
 	}
-	if got := a.journal(t); !slices.Equal(got, []string{"alice@home.example (night): job_cancelled alice/app map[host:default id:1 job:test profile:default]"}) {
+	if got := a.journal(t); !slices.Equal(got, []string{"alice@home.example (API key night): job_cancelled alice/app map[host:default id:1 job:test profile:default]"}) {
 		t.Errorf("the journal %q", got)
 	}
 }
@@ -174,7 +174,7 @@ func TestTheActsOnAMachine(t *testing.T) {
 			t.Errorf("after it %q, waited for %d", got, h.State.WaitedFor)
 		}
 	}
-	if got := a.journal(t); !slices.Equal(got, []string{"alice@home.example (all): jobs_stopped hosts[default] map[jobs:2]"}) {
+	if got := a.journal(t); !slices.Equal(got, []string{"alice@home.example (API key all): jobs_stopped hosts[default] map[jobs:2]"}) {
 		t.Errorf("the journal %q, want one line", got)
 	}
 }
@@ -200,7 +200,7 @@ func TestARepositoryIsGoneAtOnce(t *testing.T) {
 			t.Errorf("%+v, want them ended", r.State.Leaving)
 		}
 	}
-	if got := a.journal(t); len(got) == 0 || got[0] != "alice@home.example (all): jobs_stopped repositories[github:11] map[jobs:2]" {
+	if got := a.journal(t); len(got) == 0 || got[0] != "alice@home.example (API key all): jobs_stopped repositories[github:11] map[jobs:2]" {
 		t.Errorf("the journal %q", got)
 	}
 }
@@ -278,7 +278,7 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 	if got := named(); !slices.Equal(got, []string{"organization:7:default runner_group 4"}) {
 		t.Errorf("in the way after it %q", got)
 	}
-	if got := a.journal(t); !slices.Equal(got, []string{"alice@home.example (all): name_taken_over alice/app map[number:9 profile:default]"}) {
+	if got := a.journal(t); !slices.Equal(got, []string{"alice@home.example (API key all): name_taken_over alice/app map[number:9 profile:default]"}) {
 		t.Errorf("the journal %q", got)
 	}
 }

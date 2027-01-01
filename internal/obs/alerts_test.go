@@ -21,6 +21,34 @@ var notAlerted = map[string]string{
 	"queue_unread":        "ManadeQueueReadsStale reads the time by which it had to be read, which also passes while the loop hangs",
 }
 
+// quietErrors are the lines at ERROR whose trouble has an alert of its own.
+var quietErrors = map[string]string{
+	"api.certificates.open_failed":  "the condition api_closed",
+	"backup.failed":                 "the conditions backup_failed and backup_late",
+	"backup.remove_failed":          "the condition backup_old_stay",
+	"condition.state.began":         "ManadeProblem and ManadeWarning read the conditions",
+	"condition.state.changed":       "ManadeProblem and ManadeWarning read the conditions",
+	"condition.state.stands":        "ManadeProblem and ManadeWarning read the conditions",
+	"enrol.authority.open_failed":   "the condition host_listener_down",
+	"github.session.held_elsewhere": "the condition place_not_served",
+	"pool.host.capacity_too_large":  "the condition host_room_too_large",
+	"pool.host.proof_failed":        "the condition host_test_failed",
+	"pool.host_settings.refused":    "the condition host_settings_not_applied",
+	"pool.scale_set.name_taken":     "the condition name_taken",
+	"pool.visibility.public":        "the condition place_not_served",
+	"settings.host.invalid":         "the condition host_stopped",
+	"settings.host.unreadable":      "the condition host_stopped",
+	"settings.profile.invalid":      "the condition profile_stopped",
+	"signin.accounts.open_failed":   "the condition api_closed",
+	"sqlitestore.damage.found":      "the condition store_damaged",
+	"sqlitestore.file.not_in_place": "the condition store_gone",
+	"store.files.open_failed":       "the condition store_unreadable",
+	"store.key_file.foreign":        "the condition key_file_foreign",
+	"store.key_file.missing":        "the condition key_file_missing",
+	"store.key_file.older":          "the condition key_file_older",
+	"store.key_file.unusable":       "the condition key_file_unusable",
+}
+
 // alertedAs are the codes whose alert is another one than their level says.
 var alertedAs = map[string]health.Level{
 	"backup_failed": health.LevelWarning, // it is tried again in a quarter of an hour, and backup_late tells a night without one
@@ -33,7 +61,7 @@ func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
 		Build: func(t testing.TB, read alertrules.ConditionRead) *measure.Registry {
 			t.Helper()
 			snap := fixture()
-			m, err := New("v1.0.0-test", nil)
+			m, err := New("v1.0.0-test", nil, measure.NewErrorsLogged())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -53,11 +81,11 @@ func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
 		Read: func(context.Context) ([]health.Condition, map[string][]string, error) {
 			return []health.Condition{{Code: "no_connection", Level: health.LevelProblem, Since: time.Now().UTC().Truncate(time.Second)}}, map[string][]string{"host": {"default"}}, nil
 		},
-		Codes: status.Codes, NoRule: notAlerted,
+		Codes: status.Codes, NoRule: notAlerted, QuietErrors: quietErrors,
 		Released: map[string]string{
 			"ManadeDown": "", "ManadeBootStalled": "", "ManadeProblem": "", "ManadeWarning": "", "ManadeRunnerStartsFailing": "", "ManadeAssignedNotStarted": "",
 			"ManadeQueueBackedUp": "", "ManadeRunnerOOMKilled": "", "ManadeReconcileStalled": "", "ManadeHousekeepingStalled": "", "ManadeImageStale": "",
-			"ManadePollStalled": "", "ManadeQueueReadsStale": "", "ManadeScopeNotServing": "ManadeProblem",
+			"ManadePollStalled": "", "ManadeQueueReadsStale": "", "ManadeScopeNotServing": "ManadeProblem", "ManadeErrorsLogged": "",
 		},
 	})
 }
