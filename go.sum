@@ -10,8 +10,8 @@ github.com/cplieger/access/accessdb v1.0.0-dev.4 h1:GRVdeQwE1x7cpSVAP9zZxBcMueAK
 github.com/cplieger/access/accessdb v1.0.0-dev.4/go.mod h1:iGB1gHwN6XZgv25gMPCdLVcAbYdh2Hlgeg2hrrgbT6g=
 github.com/cplieger/access/accesswire v1.0.0-dev.9 h1:cDiyW6PO3RU33HWTIJgh3noeZTPhZNtFvqBSr8WgPZo=
 github.com/cplieger/access/accesswire v1.0.0-dev.9/go.mod h1:khpk23TSwXgvkyXOJTYY87yQ955l1KKOE16oNsbRtn8=
-github.com/cplieger/forgeapi/forgewire v1.0.0-dev.16 h1:+BW8z0+K4XF0/Rg+Z+gaOrrSZX8UeohPdNJifSorDIs=
-github.com/cplieger/forgeapi/forgewire v1.0.0-dev.16/go.mod h1:co+uyQg8gyfDpxQjF9EvIIg1qSO0DVEqD605cZQuOj8=
+github.com/cplieger/forgeapi/forgewire v1.0.0-dev.17 h1:WW6mXivQQa4bOevIqcXozWW1cpx1VSE1fGCX6m4zuJA=
+github.com/cplieger/forgeapi/forgewire v1.0.0-dev.17/go.mod h1:YJs/6JtP8T9i+vzbchf/FOSUrv31tq+IUI/3zrxfDfY=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.136 h1:zdqV99AMRtb4m+u9j4NL+SCbxJDqVu6vOKmRitmOW2c=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.136/go.mod h1:fBAUrFI5m1TDKFaTszU4K2eIbTpVZqZqbtYSTWX03n0=
 github.com/cplieger/go/apptest v1.0.0-dev.34 h1:CItdSPmor3is/RJd+dRqMNCbiOloRZlJxTgVMlUZxn8=
@@ -20,8 +20,8 @@ github.com/cplieger/go/chartdata/v2 v2.0.0-dev.21 h1:WHi2dPEyzxxCh72y7IYu3deJizh
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.21/go.mod h1:5SZHhPuIJwbE/0WGt8nI0mkudY0OVfHC/Ls2TQWo5Zc=
 github.com/cplieger/go/core v1.0.0-dev.26 h1:fWMHKufV4mKS7pu6ZB/sobaZ6lY0grga/s8CqpXALoA=
 github.com/cplieger/go/core v1.0.0-dev.26/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
-github.com/cplieger/go/health/v2 v2.1.0-dev.28 h1:2O0Ye8xh+HpzrdJvXAXfzynPx4SBLQWwaxH1wvjrxRM=
-github.com/cplieger/go/health/v2 v2.1.0-dev.28/go.mod h1:xFbtmrG+AvMDj6/Ru2rMka1Il40TXlkOPZCfJ+abtCg=
+github.com/cplieger/go/health/v2 v2.1.0-dev.29 h1:wrGkcofu00NlWib9V16b1H0vLA+Plp2cNZWNfwcNqDs=
+github.com/cplieger/go/health/v2 v2.1.0-dev.29/go.mod h1:xFbtmrG+AvMDj6/Ru2rMka1Il40TXlkOPZCfJ+abtCg=
 github.com/cplieger/go/httpcache/v2 v2.0.0-dev.3 h1:2zRPxhpQoNIubuLY+Z+hI72Vc9d7/nslobP+d6T2IB0=
 github.com/cplieger/go/httpcache/v2 v2.0.0-dev.3/go.mod h1:1/x3Y+RrK2nJq6Mdn8zXyQi2mFFBjrLnQGgexft/hcw=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56 h1:n86JILqmhyfA5lVvldoU4cu0CDsT/vHyPMP0sciYJlk=

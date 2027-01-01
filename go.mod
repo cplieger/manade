@@ -7,12 +7,12 @@ require (
 	github.com/cplieger/access v1.0.0-dev.108
 	github.com/cplieger/access/accessdb v1.0.0-dev.4
 	github.com/cplieger/access/accesswire v1.0.0-dev.9
-	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.16
+	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.17
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.136
 	github.com/cplieger/go/apptest v1.0.0-dev.34
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.21
 	github.com/cplieger/go/core v1.0.0-dev.26
-	github.com/cplieger/go/health/v2 v2.1.0-dev.28
+	github.com/cplieger/go/health/v2 v2.1.0-dev.29
 	github.com/cplieger/go/httpcache/v2 v2.0.0-dev.3
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.100
