@@ -32,6 +32,8 @@ type copies struct {
 	restart atomic.Pointer[func()]
 	st      atomic.Pointer[store.Store]
 	keys    atomic.Pointer[keyFile]
+	// serving says that people can sign in, nil until the API has been tried.
+	serving atomic.Pointer[func() bool]
 }
 
 func newCopies(dataDir string, o *store.Options) (*copies, error) {
@@ -78,15 +80,11 @@ func newCopies(dataDir string, o *store.Options) (*copies, error) {
 	return c, err
 }
 
-// nobodySignsIn reports that nobody can look at the backups and take one back: the accounts do
-// not open, or the key of the second factors is missing.
+// nobodySignsIn reports that nobody can look at the backups and take one back: the API is
+// closed, or the key of the second factors is missing.
 func (c *copies) nobodySignsIn() bool {
-	st, k := c.st.Load(), c.keys.Load()
-	if st == nil || k != nil && k.away.Code != "" {
-		return true
-	}
-	_, err := st.People()
-	return err != nil
+	serving, k := c.serving.Load(), c.keys.Load()
+	return serving == nil || !(*serving)() || k != nil && k.away.Code != ""
 }
 
 // carryOut brings back what somebody has asked for while the control plane ran, before the

@@ -101,9 +101,10 @@ func makeOwner(t *testing.T, out *syncBuffer, dataDir string) *caller {
 // ones goes for it.
 func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 	for name, tc := range map[string]struct {
-		away string
-		want int
-	}{"the key file is there": {"", 3}, "it is missing": {"key_file_missing", 5}} {
+		away   string
+		closed bool
+		want   int
+	}{"all is well": {"", false, 3}, "the key file is missing": {"key_file_missing", false, 5}, "the API is closed": {"", true, 5}} {
 		t.Run(name, func(t *testing.T) {
 			dir, o := t.TempDir(), store.Options{Log: slog.New(slog.DiscardHandler)}
 			st, err := store.Open(t.Context(), dir, o)
@@ -117,6 +118,7 @@ func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 			}
 			saved.opened(t.Context(), st, o.Log)
 			saved.keys.Store(&keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: tc.away}})
+			saved.serving.Store(new(func() bool { return !tc.closed }))
 			for range 5 {
 				if _, err := saved.Run(t.Context(), backup.ByKey, "a script"); err != nil {
 					t.Fatal(err)
