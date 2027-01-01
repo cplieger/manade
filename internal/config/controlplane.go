@@ -53,10 +53,6 @@ type ControlPlane struct {
 	HostsSocket, AdminSocket string
 	// KeyPath is the key file's absolute path, DATA_DIR/keys/manade.key unset.
 	KeyPath string
-	// AllowedHosts are ALLOWED_HOSTS's entries, blanks kept so a position
-	// counts the operator's commas; internal/hostcheck parses them. They are for the
-	// ops port: the API's own names are a setting of the sign-in.
-	AllowedHosts []string
 }
 
 // LoadControlPlane reads the control plane's environment.
@@ -79,9 +75,6 @@ func LoadControlPlane() (*ControlPlane, error) {
 	}
 	if !filepath.IsAbs(cp.KeyPath) {
 		errs = append(errs, errors.New("config: KEY_PATH: want an absolute path"))
-	}
-	if raw := envx.String(envx.K("ALLOWED_HOSTS")); raw != "" {
-		cp.AllowedHosts = httpserver.SplitHostSetting(raw)
 	}
 	var err error
 	if cp.Proxy, err = envx.Proxy(httpclient.ProxyFunc); err != nil {

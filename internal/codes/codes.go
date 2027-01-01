@@ -10,6 +10,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
+	"github.com/cplieger/go/storewire/reachapi"
 )
 
 // The host channel's codes.
@@ -70,6 +71,9 @@ const (
 	AccountUnknown    errcode.Code = "account_unknown"
 	// HostTestUnknown is a test of a machine that is not there.
 	HostTestUnknown errcode.Code = "host_test_unknown"
+	// KeyFileMissing is a save of something that has to be sealed while the right key file is
+	// not there.
+	KeyFileMissing errcode.Code = "key_file_missing"
 	// BrokenRunnerUnknown is a runner that broke without a job and is not there, or has not
 	// left what somebody asks for.
 	BrokenRunnerUnknown errcode.Code = "broken_runner_unknown"
@@ -142,6 +146,7 @@ var own = map[errcode.Code]httpwire.Spec{
 	AppKeyLost:          {Status: http.StatusBadGateway, Detail: reflect.TypeFor[AppAt](), Remediation: "See first whether connections.list has the App. If not, it stands at GitHub, on the page that detail names, or was never made: make a private key for it there and connect it with forge.connect, or delete it and start again."},
 	ProfileNameInUse:    {Status: http.StatusConflict, Remediation: "Choose another name, or save the kind of job that has this one.", NoEffect: true},
 	BrokenRunnerUnknown: {Status: http.StatusNotFound, Remediation: "List the broken runners of the machine. Each one says what it has left, and they go after a time.", NoEffect: true},
+	KeyFileMissing:      {Status: http.StatusServiceUnavailable, Remediation: "Put the right key file back, or mount the disk that it is on, and restart manade. Without it no key for GitHub can be kept.", NoEffect: true},
 	HostTestUnknown:     {Status: http.StatusNotFound, Remediation: "List the tests of the machine, and name one of them. They go after 30 days.", NoEffect: true},
 	HostUnknown:         {Status: http.StatusNotFound, Remediation: "Name one of the machines that there are, or add this one first.", NoEffect: true},
 	ProfileUnknown:      {Status: http.StatusNotFound, Remediation: "Name one of the kinds of job that there are, or add this one first.", NoEffect: true},
@@ -184,7 +189,7 @@ var own = map[errcode.Code]httpwire.Spec{
 var Catalog = build()
 
 func build() *httpwire.Catalog {
-	c, err := httpwire.NewCatalog(httpwire.PlainSpecs(sse.CodeSpecs()), accesswire.Specs(), accesswire.RouteSpecs(), rules(), own)
+	c, err := httpwire.NewCatalog(httpwire.PlainSpecs(sse.CodeSpecs()), accesswire.Specs(), accesswire.RouteSpecs(), reachapi.Specs(), rules(), own)
 	if err != nil {
 		panic(err)
 	}

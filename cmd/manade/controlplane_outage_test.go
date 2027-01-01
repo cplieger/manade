@@ -191,7 +191,15 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 // Where the file of manade's own rows alone is damaged, the owner is still signed in, every
 // call that needs it says so, and the owner brings a backup back.
 func TestTheOwnerBringsABackupBackOverADamagedStore(t *testing.T) {
+	t.Run("alone", func(t *testing.T) { bringBackOverADamagedStore(t, false) })
+	t.Run("and a damaged key file", func(t *testing.T) { bringBackOverADamagedStore(t, true) })
+}
+
+func bringBackOverADamagedStore(t *testing.T, keyToo bool) {
+	t.Helper()
 	dir := t.TempDir()
+	key := filepath.Join(dir, "manade.key")
+	t.Setenv("KEY_PATH", key)
 	t.Setenv("DATA_DIR", dir)
 	useSocket(t)
 	out, stop := startControlPlane(t)
@@ -208,12 +216,24 @@ func TestTheOwnerBringsABackupBackOverADamagedStore(t *testing.T) {
 	if _, err := f.Write(make([]byte, 64)); err != nil || f.Close() != nil {
 		t.Fatal(err)
 	}
+	right, err := os.ReadFile(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keyToo {
+		if err := os.WriteFile(key, []byte("no key"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	out, ended, _ := beginUntil(t, "store.files.open_failed")
 	again, _ := ports(t, out, dir)
 	again.Jar = person.Jar
 	hint := again.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
 	for row, call := range callsWithoutBody(t) {
+		if strings.HasPrefix(row, "signin.") { // the settings of the sign-in lie beside the accounts
+			continue
+		}
 		a := again.call(t, call.method, call.path, nil, "Account-Expect", hint, "If-Match", `"1"`)
 		if e, err := httpwire.DecodeEnvelope(a.body); err != nil || a.status != http.StatusServiceUnavailable || e.Code != "store_damaged" && row != "forge.delete" {
 			t.Errorf("%s answers %d %s, want that the store is damaged", row, a.status, a.body)
@@ -247,6 +267,9 @@ func TestTheOwnerBringsABackupBackOverADamagedStore(t *testing.T) {
 		t.Fatalf("the control plane did not end by itself; log:\n%s", out)
 	}
 
+	if err := os.WriteFile(key, right, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	out, stop = startControlPlane(t)
 	again, _ = ports(t, out, dir)
 	again.Jar = person.Jar

@@ -16,7 +16,6 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire/backupapi"
-	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin"
@@ -57,7 +56,7 @@ type Options struct {
 // document, and who admits. cmd/wiregen makes the document from the table.
 func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, *accesswire.Guard, error) {
 	log := cmp.Or(o.Log, slog.Default())
-	guard, err := accesswire.New(accesswire.Config{Accounts: o.People.Service, Audit: signin.Audit(log), Logger: o.Log})
+	guard, err := accesswire.New(accesswire.Config{Accounts: o.People.Service, Logger: o.Log})
 	if err != nil {
 		return nil, nil, nil, nil, fmt.Errorf("api: %w", err)
 	}
@@ -66,7 +65,7 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 		return nil, nil, nil, nil, fmt.Errorf("api: %w", err)
 	}
 	people, err1 := guard.Routes(accesswire.RoutesConfig{Catalog: codes.Catalog, KeyRate: rate, Prefix: prefix})
-	sections, err2 := settingsapi.Adapter(settingsSet(o))
+	sections, err2 := o.Store.SignIn().Adapter(o.People.Service, settingsSet(o))
 	keys, err3 := connector(o)
 	if err := errors.Join(err1, err2, err3); err != nil {
 		return nil, nil, nil, nil, fmt.Errorf("api: %w", err)
@@ -86,7 +85,7 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 			{Name: "journal", Description: "Who did what to manade, and what it did by itself."},
 			{Name: listConnections, Description: "The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve."},
 		},
-		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(o.Backups.Adapter(), false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
+		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, []string{"signin.import.check"}), use(o.Backups.Adapter(), false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
 	}
 	var bindings []httpwire.Binding
 	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, hostHistory, profiles, atGitHub, repositories, connections, appForms, jobs, runs, counted, state} {
@@ -111,17 +110,16 @@ func bind[P, Q, B, H, R any](o *Options, name string, do httpwire.Handler[P, Q, 
 	})
 }
 
-// waits are the parts of the sign-in that need the address people reach manade at, or
-// a login service. No setting holds either yet.
-var waits = []string{"oidc", "sso", "passkey", "second_passkey", "set_passkey", "passkeys", "webauthn", "well_known"}
+// waits are the parts of the sign-in that need a login service. No setting holds one yet.
+var waits = []string{"oidc", "sso"}
 
-// use mounts every row of a but those that have one of skip among the words of their
-// name.
+// use mounts every row of a but those that skip names, or that have one of its words in
+// their name.
 func use(a *httpwire.Adapter, admits bool, skip []string) httpwire.AdapterUse {
 	u := httpwire.AdapterUse{Adapter: a, Admits: admits}
 	for i := range a.Endpoints {
 		name := a.Endpoints[i].Name
-		if slices.ContainsFunc(skip, func(word string) bool { return slices.Contains(words(name), word) }) {
+		if slices.ContainsFunc(skip, func(word string) bool { return word == name || slices.Contains(words(name), word) }) {
 			u.Skip = append(u.Skip, name)
 		} else {
 			u.Mount = append(u.Mount, name)

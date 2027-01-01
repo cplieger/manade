@@ -38,8 +38,6 @@ services:
     restart: unless-stopped
     # A stop gives idle runners back to GitHub and waits for the last saves.
     stop_grace_period: 60s
-    environment:
-      ALLOWED_HOSTS: "manade"  # the name a program that reads the metrics uses
     ports:
       - "29260:29260"  # HTTPS
       - "29263:29263"  # plain HTTP, which only sends a caller on to HTTPS
@@ -88,7 +86,6 @@ You change the settings while manade runs, over its [API](docs/api-reference.md)
 
 | Variable | Description | Default |
 | --- | --- | --- |
-| `ALLOWED_HOSTS` | Names by which a program may call the port for metrics and health, with a comma between. An IP address and `localhost` always work | _(unset)_ |
 | `HTTPS_PROXY` | The proxy on the way to GitHub. See [Use a proxy](docs/github.md#use-a-proxy) | _(unset)_ |
 
 | Mount | Description |

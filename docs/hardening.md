@@ -41,9 +41,9 @@ A machine keeps its own certificate in its volume at `/var/lib/docker`. It never
 | 29261 | Metrics and health | Everybody who reaches the port. The example opens it for the same computer only |
 | 29262 | Machines on other computers | Machines with a certificate of this manade, or with a join code. The example keeps it closed |
 
-manade answers to an IP address and to `localhost`. It refuses any other name with 403, and it has no setting for a reverse proxy.
+manade answers to an IP address, to `localhost` and to the [addresses that you give it](configuration.md#address). It refuses any other name with 403. It believes a reverse proxy only if you have [named it](configuration.md#put-a-reverse-proxy-in-front).
 
-Its certificate names `localhost` only. To use the API from another computer, open a tunnel and keep calling `https://localhost:29260`:
+Its own certificate names `localhost` and those addresses. To use the API from another computer without an address, open a tunnel and keep calling `https://localhost:29260`:
 
 ```sh
 ssh -L 29260:localhost:29260 you@192.0.2.10
@@ -55,9 +55,9 @@ Whoever can use Docker on the server is the owner of manade in practice. The com
 
 ## The sign-in
 
-manade has one person, its owner. A sign-in always needs the password, of at least 15 characters, and a code from your authenticator app. The recovery code replaces the app once.
+manade has one person, its owner. A sign-in needs the password, of at least 15 characters, and a code from your authenticator app. The recovery code replaces the app once. Once manade has an address, its API takes a passkey too. You can switch the second factor off with [`second_factor`](configuration.md#factors), but then the password alone opens manade.
 
-A sign-in ends after 30 minutes without use, or after 7 days on a device that you marked as trusted. Some steps need a sign-in that is at most 10 minutes old, such as bringing a backup back or making a join code.
+A sign-in ends after 30 minutes without use, or after 7 days on a device that you marked as trusted. You can [change both times](configuration.md#stay). Some steps need a sign-in that is at most 10 minutes old, such as bringing a backup back or making a join code.
 
 If you cannot sign in any more, use the server:
 

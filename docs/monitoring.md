@@ -99,13 +99,20 @@ These codes have no `id`.
 
 | Code | What it means | What to do |
 | --- | --- | --- |
-| `api_closed` | Nobody can sign in and no API key works. The jobs go on, if `store_unreadable` is not there too. Each call of the API says what helps | Read `signin.accounts.open_failed`, `api.certificates.open_failed` or `store.key_file` in the log. Repair what the line names, then restart manade |
+| `api_closed` | Nobody can sign in and no API key works. The jobs go on, if `store_unreadable` is not there too. Each call of the API says what helps | Read `signin.accounts.open_failed` or `api.certificates.open_failed` in the log. Repair what the line names, then restart manade |
+| `key_file_missing` | The key file is gone, so manade cannot open its secrets. No job starts, and a code of your authenticator app does not count. API keys and passkeys work. `path` says where the file belongs | Put the file back and restart manade. If it is lost, see [If the key file is lost](backups.md#if-the-key-file-is-lost) |
+| `key_file_foreign` | The key file is that of another installation. The rest is the same | Put the right file in its place and restart manade |
+| `key_file_gone` | The key file went away while manade runs. manade still has the key in memory, so everything goes on, but it takes no new key for GitHub. After a restart, the same as for `key_file_missing` is true. `path` says where the file belongs | Put the file back before you restart manade. It then goes on by itself |
+| `tls_files_failing` | manade cannot use the certificate from [`certificate_path`](configuration.md#reach) | Look whether both files are there and belong together |
+| `tls_files_expiring` | That certificate ends soon, and nobody has renewed it | Repair the program that renews it |
+| `trusted_proxies_refused` | A stored proxy is no address and no network | Correct [`trusted_proxies`](configuration.md#reach) |
+| `trusted_proxies_unverifiable` | manade cannot read the addresses of its own container, so it cannot judge a proxy | Restart manade |
 | `tls_root_expiring` (warning) | The certificate that your browsers trust for manade ends in less than 90 days | Stop manade, move the folder `DATA_DIR/tls` away and start it. Then let your devices trust the new `DATA_DIR/tls-public/bundle.pem` |
 | `tls_reissue_failed` | manade could not renew its web certificate. It uses the old one and tries again every 10 minutes | If the code stays, restart manade |
 | `tls_leaf_file_unwritten` (warning) | manade uses a new web certificate and could not save it | Free some space, and let manade write in `DATA_DIR/tls` |
 | `tls_candidate_root_invalid` (warning) | The file `DATA_DIR/tls/root.candidate.pem` is there and cannot be read | Delete that file |
 
-manade has no settings for these codes, so they do not occur: `tls_files_failing`, `tls_files_expiring`, `trusted_proxies_refused`, `trusted_proxies_unverifiable`, `host_list_refused`, `host_list_empty` and `host_setting_refused`.
+`host_list_refused`, `host_list_empty` and `host_setting_refused` do not occur, since manade checks each name before it is saved.
 
 ## Alerting
 
@@ -156,7 +163,7 @@ The rules read both forms of the log. They do not say which machine, repository 
 
 manade serves `/metrics` on port 29261, or on the address in `OPS_LISTEN_ADDR`. The page has no login. The example start file opens the port for the same computer only.
 
-Your scraper calls manade by an IP address, by `localhost` or by a name in `ALLOWED_HOSTS`. manade refuses any other name with 403. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it.
+Your scraper calls manade by an IP address, by `localhost` or by a name in [`monitoring_names`](configuration.md#reach). manade refuses any other name with 403. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it.
 
 The label `scope` is a repository as `owner/name`, or an organization. Each series has a help text on the page. These are the ones to begin with:
 
@@ -192,7 +199,7 @@ Search the log for the names on this page, or for `"level":"ERROR"`.
 
 | Route | Method | Port | Login | Answers |
 | --- | --- | --- | --- | --- |
-| `/healthz` | `GET`, `HEAD` | 29261, or `OPS_LISTEN_ADDR` | none, `ALLOWED_HOSTS` applies | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
+| `/healthz` | `GET`, `HEAD` | 29261, or `OPS_LISTEN_ADDR` | none, `monitoring_names` applies | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
 | `/readyz` | `GET`, `HEAD` | the same | the same | the same |
 | `/metrics` | `GET`, `HEAD` | the same | the same | Prometheus text format |
 

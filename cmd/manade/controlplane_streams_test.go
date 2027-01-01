@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -71,31 +70,15 @@ func startProgram(t *testing.T, dataDir string, env ...string) (stdout, stderr *
 	return stdout, stderr, stop
 }
 
-// An unusable ALLOWED_HOSTS entry reaches the operator as one position-only
-// Warn on stderr while the control plane starts, with nothing on stdout: no
-// byte of any entry, dropped or kept, on either stream.
-func TestControlPlaneDroppedHostKeepsEveryStreamClean(t *testing.T) {
-	stdout, stderr, stop := startProgram(t, t.TempDir(), "ALLOWED_HOSTS=accepted-canary, ,https://u:REFUSED_CANARY@example.invalid")
+// Standard output is for what a command answers, so a running control plane writes nothing
+// there.
+func TestTheControlPlaneWritesToItsLogAlone(t *testing.T) {
+	stdout, stderr, stop := startProgram(t, t.TempDir())
 	if err := stop(); err != nil {
 		t.Fatalf("control-plane = %v, want exit 0; stderr:\n%s", err, stderr.String())
 	}
 	if stdout.String() != "" {
 		t.Errorf("stdout = %q, want nothing", stdout.String())
-	}
-	var warns []string
-	for line := range strings.SplitSeq(stderr.String(), "\n") {
-		if strings.Contains(line, "positions=") {
-			warns = append(warns, line)
-		}
-	}
-	if len(warns) != 1 || !strings.Contains(warns[0], "level=WARN") ||
-		!strings.Contains(warns[0], "setting=ALLOWED_HOSTS") || !strings.Contains(warns[0], "positions=[2]") {
-		t.Errorf("stderr = %q, want one Warn naming ALLOWED_HOSTS and position 2", stderr.String())
-	}
-	for _, v := range []string{"REFUSED_CANARY", "accepted-canary", "example.invalid"} {
-		if strings.Contains(stdout.String()+stderr.String(), v) {
-			t.Errorf("an output stream carries %q:\nstdout: %s\nstderr: %s", v, stdout.String(), stderr.String())
-		}
 	}
 }
 

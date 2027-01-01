@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/settings"
@@ -20,11 +21,12 @@ import (
 
 func configBelow(t *testing.T, dir string) sqlitestore.Config {
 	t.Helper()
+	o := &Options{Build: "test", Log: slog.New(slog.DiscardHandler)}
 	sections, err := settings.NewSections()
-	if err != nil {
+	if err = errors.Join(err, o.complete()); err != nil {
 		t.Fatal(err)
 	}
-	return configOf(dir, &Options{Build: "test", Log: slog.New(slog.DiscardHandler)}, sections)
+	return configOf(dir, o, sections)
 }
 
 // restoreInto brings backup back into the store below dir, which is closed.
@@ -349,7 +351,9 @@ func TestGoingBackWithoutToday(t *testing.T) {
 		s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {
 			return e.PutJoin([]byte("hash"), &Join{Name: "nas", CreatedAt: at, ExpiresAt: at})
 		}),
-		s.save(t.Context(), func(t tx) error { return wentBack(t.ctx, nil, t.Tx) }),
+		s.save(t.Context(), func(t tx) error {
+			return errors.Join(settingsapi.Part().WentBack(t.ctx, nil, t.Tx), wentBack(t.ctx, nil, t.Tx)) // as [sqlitestore.Back] does
+		}),
 	); err != nil {
 		t.Fatal(err)
 	}
