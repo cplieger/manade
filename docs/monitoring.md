@@ -149,7 +149,7 @@ For the other alerts:
 - `ManadeRunnerOOMKilled`: give the kind of job more memory.
 - `ManadeReconcileStalled` and `ManadeHousekeepingStalled`: read the log, then restart manade.
 - `ManadeImageStale`: `profiles.get` says what each machine has against the image.
-- `ManadeErrorsLogged`: search the log for the name in the label `event`. The line says what failed. `other` stands for a line that has no name.
+- `ManadeErrorsLogged`: search the log for the name in the label `event`. The line says what failed. `other` stands for a line that has no name. It does not tell you that manade restarts again and again. For that, take the alert `ContainerRestarting` of the [rules for every container](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#container-rules).
 
 Thresholds and the `severity` labels are starting points.
 
@@ -208,7 +208,16 @@ Search the log for the names on this page, or for `"level":"ERROR"`.
 | `/readyz` | `GET`, `HEAD` | the same | the same | the same |
 | `/metrics` | `GET`, `HEAD` | the same | the same | Prometheus text format |
 
-`/healthz` says whether manade works: it has started, its disk takes saves and none of its loops hangs. Each reason is a sentence. A machine or GitHub that does not answer never makes it unhealthy. If a file of its data cannot be opened, manade keeps running and `/healthz` gives the reason.
+`/healthz` says whether manade itself works. It answers 503 in these cases:
+
+- manade is starting or stopping.
+- A file of its data cannot be opened.
+- It cannot save: the disk is full or broken, or the folder with its data is gone.
+- It could not write a backup into the folder for backups.
+- The [key file](backups.md#if-the-key-file-is-lost) is missing at the start, or it is the wrong one.
+- One of its loops hangs.
+
+manade keeps running in all of these cases, so you can look at it and repair it. A machine or GitHub that does not answer, or a key that GitHub refuses, never makes it unhealthy. Each reason is a sentence. If manade has a code for it, the code comes first, as in `store_gone: The file is no longer in its place`.
 
 `/readyz` says whether people and machines can use manade. It also fails while nobody can sign in or other computers cannot connect.
 

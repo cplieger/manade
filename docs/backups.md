@@ -44,11 +44,11 @@ At first the backups are in `DATA_DIR/backups`, in the volume of the data. If th
    ```
 
 3. Run `docker compose up -d`.
-4. Choose the folder by its name. This takes no API key, so [sign in from a terminal](setup-by-api.md#sign-in-again) first:
+4. Choose the folder by its name, with an [API key](setup-by-api.md#create-an-api-key) that has the right `settings`:
 
    ```sh
-   person "$API/backups/move" -H "Account-Expect: $WHO" -d '{"folder": "manade"}'
-   person "$API/backups/folders" | jq .
+   manade "$API/backups/move" -d '{"folder": "manade"}'
+   manade "$API/backups/folders" | jq .
    ```
 
 The second command shows the folder under `chosen`. You can choose `/backups` itself with the name `.`, or a folder directly in it.
