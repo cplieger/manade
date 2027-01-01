@@ -82,7 +82,7 @@ func TestEachRuleOverTheLogFires(t *testing.T) {
 		},
 		"ManadeErrorsLogged": {
 			[]wrote{{msg: "backup.restore.failed", ago: 10 * time.Minute, failed: true}},
-			[]wrote{{msg: "backup.restore.failed", ago: 20 * time.Minute, failed: true}, {msg: "store.key_file.missing", ago: time.Minute, failed: true}, {msg: "backup.restore.failed", ago: time.Minute}},
+			[]wrote{{msg: "backup.restore.failed", ago: 20 * time.Minute, failed: true}, {msg: "store.key_file.missing", ago: time.Minute, failed: true}, {msg: "backup.restore.failed", ago: time.Minute}, {msg: "host.link.failed", ago: time.Minute, fields: []any{"error", "it answered level=ERROR msg=x"}}},
 		},
 		"ManadeRunnerOOMKilled": {[]wrote{ended(50*time.Minute, "oom")}, []wrote{ended(time.Minute, "completed")}},
 	}

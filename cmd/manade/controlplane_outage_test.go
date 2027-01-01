@@ -80,19 +80,13 @@ func TestTheStoreGoesAwayWhileManadeRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	if !st.Healthy() {
-		t.Error("a store in its place is not healthy")
-	}
 	if err := os.Rename(filepath.Join(dir, store.Folder), filepath.Join(dir, "away")); err != nil {
 		t.Fatal(err)
 	}
-	f, err := factsNow(t.Context(), st, &status.Facts{})
-	if err != nil {
-		t.Fatalf("the status cannot be read: %v", err)
-	}
-	gone := func(c health.Condition) bool { return c.Code == sqlitestore.CondGone }
-	if st.Healthy() || !slices.ContainsFunc(f.Files["manade"].Conditions, gone) {
-		t.Errorf("healthy: %v, and wrong is %+v; want the store gone", st.Healthy(), f.Files["manade"].Conditions)
+	f := (&apiPorts{}).facts(t.Context(), st, nil, &status.Facts{})
+	gone := func(c health.Condition) bool { return c.Code == sqlitestore.CondGone && c.Unhealthy }
+	if !slices.ContainsFunc(f.Files["manade"].Conditions, gone) {
+		t.Errorf("wrong is %+v; want the store gone, which is red", f.Files["manade"].Conditions)
 	}
 }
 

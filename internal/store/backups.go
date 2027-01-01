@@ -6,6 +6,7 @@ import (
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	storedsettings "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/manade/internal/settings"
 )
 
@@ -16,7 +17,7 @@ func BackupConfig(dataDir string, o *Options) (backup.Config, error) {
 	if e := errors.Join(err, o.complete()); e != nil {
 		return backup.Config{}, e
 	}
-	return backup.Config{Store: configOf(dataDir, o, sections), App: File, Dir: filepath.Join(dataDir, backups), Logger: o.Log}, nil
+	return backup.Config{Store: configOf(dataDir, o, sections), App: File, Dir: filepath.Join(dataDir, backups), Settings: map[string]*storedsettings.Settings{File: sections.All}, Logger: o.Log}, nil
 }
 
 // Set answers both files, for their backups.
