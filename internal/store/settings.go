@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore"
+	storedsettings "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/settings"
@@ -73,15 +75,28 @@ func (s *Store) edit(t tx, by *Actor, at string, whole []string, do func(*config
 	return errors.Join(s.follow(t, after.Settings, changed), journalSettings(t, by, at, after, changed))
 }
 
-// Follow saves in t what follows from settings of which the fields at changed are new,
-// which by has saved.
-func (s *Store) Follow(ctx context.Context, t *sqlitestore.Tx, by *Actor, changed []string) error {
+// Follow saves in t what follows from settings of which the fields at changed are new.
+func (s *Store) Follow(ctx context.Context, t *sqlitestore.Tx, changed []string) error {
 	after, err := s.settings.Read(ctx, t)
 	if err != nil {
 		return err
 	}
-	in := tx{ctx: ctx, Tx: t}
-	return errors.Join(s.follow(in, after.Settings, changed), journalSettings(in, by, "", after, changed))
+	return s.follow(tx{ctx: ctx, Tx: t}, after.Settings, changed)
+}
+
+// NoteSettings journals in t that by has changed section.
+func (s *Store) NoteSettings(ctx context.Context, t *sqlitestore.Tx, by *Actor, section string) error {
+	// A file changes several sections in one step, each with a line of its own in their history.
+	const sections = 32 // more than there are
+	newest, err := s.settings.All.Changes(ctx, t, 0, sections)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(newest, func(c storedsettings.ChangeRow) bool { return c.Section == section })
+	if i < 0 { // the library notes each change before it tells of it
+		return fmt.Errorf("store: no line in the history of the settings for %s", section)
+	}
+	return noteChange(tx{ctx: ctx, Tx: t}, by, section, uint64(newest[i].ID)) //nolint:gosec // G115: SQLite counts it from 1
 }
 
 // journalSettings writes the line of a save of the settings: of the entry at, or of the
@@ -101,9 +116,15 @@ func journalSettings(t tx, by *Actor, at string, after *settings.State, changed 
 		slices.Sort(sections)
 		at = strings.Join(slices.Compact(sections), ", ")
 	}
+	return noteChange(t, by, at, after.Revision-1)
+}
+
+// noteChange writes the line of the change that has the number change in the history of the
+// settings.
+func noteChange(t tx, by *Actor, at string, change uint64) error {
 	return write(t, &JournalEntry{
 		At: now(), Actor: *by, Action: actionSettingsSaved, Subject: at, Outcome: outcomeDone,
-		Facts: map[string]string{"change": strconv.FormatUint(after.Revision-1, 10)},
+		Facts: map[string]string{"change": strconv.FormatUint(change, 10)},
 	})
 }
 

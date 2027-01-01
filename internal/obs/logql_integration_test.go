@@ -73,11 +73,11 @@ func TestEachRuleOverTheLogFires(t *testing.T) {
 		"ManadeDown":        {[]wrote{measured(20*time.Minute, nil)}, []wrote{condition(4*time.Minute, "store_unreadable", health.LevelProblem, 1)}},
 		"ManadeBootStalled": {[]wrote{{msg: "lifecycle.app.started", ago: time.Minute}}, []wrote{{msg: "lifecycle.app.started", ago: 2 * time.Minute}, {msg: "controlplane.service.started", ago: time.Minute}}},
 		"ManadeProblem": {
-			[]wrote{condition(12*time.Minute, "no_connection", health.LevelProblem, 1)},
-			[]wrote{condition(12*time.Minute, "no_connection", health.LevelProblem, 1), condition(time.Minute, "no_connection", health.LevelProblem, 0), condition(time.Minute, "backup_failed", health.LevelProblem, 1)},
+			[]wrote{condition(22*time.Minute, "no_connection", health.LevelProblem, 1)},
+			[]wrote{condition(22*time.Minute, "no_connection", health.LevelProblem, 1), condition(time.Minute, "no_connection", health.LevelProblem, 0), condition(time.Minute, "backup_failed", health.LevelProblem, 1)},
 		},
 		"ManadeWarning": {
-			[]wrote{condition(12*time.Minute, "backup_failed", health.LevelProblem, 1)},
+			[]wrote{condition(22*time.Minute, "backup_failed", health.LevelProblem, 1)},
 			[]wrote{condition(time.Minute, "no_connection", health.LevelProblem, 1), condition(time.Minute, "host_waits_for_jobs", health.LevelWarning, 1)},
 		},
 		"ManadeErrorsLogged": {

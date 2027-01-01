@@ -88,6 +88,9 @@ func TestTheStoreGoesAwayWhileManadeRuns(t *testing.T) {
 	if !slices.ContainsFunc(f.Files["manade"].Conditions, gone) {
 		t.Errorf("wrong is %+v; want the store gone, which is red", f.Files["manade"].Conditions)
 	}
+	if _, err := st.Files(t.Context()); err == nil {
+		t.Error("nobody could ask how much room is left, and the figures would say none")
+	}
 }
 
 // A store file that cannot open holds the control plane in its outage:

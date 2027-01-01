@@ -32,6 +32,8 @@ type copies struct {
 	restart atomic.Pointer[func()]
 	st      atomic.Pointer[store.Store]
 	keys    atomic.Pointer[keyFile]
+	// serving says that people can sign in, nil until the API has been tried.
+	serving atomic.Pointer[func() bool]
 }
 
 func newCopies(dataDir string, o *store.Options) (*copies, error) {
@@ -53,6 +55,7 @@ func newCopies(dataDir string, o *store.Options) (*copies, error) {
 		return ""
 	}
 	conf.Changed = func() { c.calls.Changed() }
+	conf.KeepAll = c.nobodySignsIn
 	if c.Backups, err = backup.New(conf); err != nil {
 		return nil, err
 	}
@@ -75,6 +78,13 @@ func newCopies(dataDir string, o *store.Options) (*copies, error) {
 		},
 	})
 	return c, err
+}
+
+// nobodySignsIn reports that nobody can look at the backups and take one back: the API is
+// closed, or the key of the second factors is missing.
+func (c *copies) nobodySignsIn() bool {
+	serving, k := c.serving.Load(), c.keys.Load()
+	return serving == nil || !(*serving)() || k != nil && k.away.Code != ""
 }
 
 // carryOut brings back what somebody has asked for while the control plane ran, before the
@@ -128,7 +138,7 @@ func runStore(args []string, stdout, stderr io.Writer) int {
 	var conf backup.Config
 	if err == nil { // the command itself says what it does, and the log only what it cannot
 		log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: log, Build: version, KeyFile: cfg.KeyPath})
+		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: log, Build: version, KeyFile: cfg.KeyPath, Place: backupPlace})
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "manade store:", err)

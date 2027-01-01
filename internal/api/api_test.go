@@ -397,6 +397,32 @@ func (a *app) bring(t *testing.T, file map[string]any) *httptest.ResponseRecorde
 	return a.serve(a.request(t, http.MethodPost, "/settings/import", string(b)))
 }
 
+// A file that changes two sections has a line for each in the journal, and each leads to its own
+// change in the history of the settings.
+func TestAFileHasALineForEachSectionItChanges(t *testing.T) {
+	a := newApp(t)
+	file := a.export(t)
+	sections := file["sections"].(map[string]any)
+	sections["general"] = map[string]any{"time_zone": "Europe/Paris"}
+	sections["pool"] = map[string]any{"name": "manade", "runner_variable": "RUNNER", "head_reserve_ms": 120_000, "image_refresh_ms": 3_600_000}
+	if w := a.bring(t, file); w.Code != http.StatusOK {
+		t.Fatalf("the file was refused: %d %s", w.Code, w.Body)
+	}
+	changed := map[string]string{}
+	for _, c := range want[httpwire.List[settingsapi.Change]](t, a.serve(a.request(t, http.MethodGet, "/settings/changes", "")), http.StatusOK).Items {
+		changed[c.Section] = fmt.Sprint(c.ID)
+	}
+	lines := a.journal(t)
+	for _, section := range []string{"general", "pool"} {
+		if line := "alice@home.example (API key all): settings_saved " + section + " map[change:" + changed[section] + "]"; !slices.Contains(lines, line) {
+			t.Errorf("the journal is %q, want %q", lines, line)
+		}
+	}
+	if len(lines) != 2 {
+		t.Errorf("the journal is %q, want two lines", lines)
+	}
+}
+
 // A file that takes a machine away takes its key and its join code with it.
 func TestAFileThatTakesAMachineAwayTakesItsKey(t *testing.T) {
 	a := newApp(t)

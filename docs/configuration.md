@@ -22,7 +22,7 @@ You need none of them to start. The container of manade reads these:
 | `OPS_LISTEN_ADDR` | The address and port for `/metrics` and `/healthz` | `:29261` |
 | `HOSTS_LISTEN_ADDR` | The address and port to which machines on other computers connect. Set it to nothing to close the port | `:29262` |
 | `HOSTS_SOCKET` | The socket for machines on the same computer. Give each of them the same path in `CONTROL_PLANE` | `/run/manade-hosts/hosts.sock` |
-| `ADMIN_SOCKET` | The socket that `manade admin` uses | `/run/manade/admin.sock` |
+| `ADMIN_SOCKET` | The socket that `manade admin` uses | `admin/admin.sock` in `DATA_DIR` |
 | `HTTPS_PROXY` | The proxy on the way to GitHub. See [Use a proxy](github.md#use-a-proxy) | _(unset)_ |
 | `HTTP_PROXY` | The proxy for plain HTTP | _(unset)_ |
 | `NO_PROXY` | Names that need no proxy | _(unset)_ |
@@ -30,7 +30,7 @@ You need none of them to start. The container of manade reads these:
 
 To change a port on your computer, change the number before the colon under `ports`. The variables change the port inside the container.
 
-`DATA_DIR` and `KEY_PATH` have to be absolute paths, and two ports cannot be the same. If a value is wrong, manade does not start. Its log then says `controlplane.env.invalid` and names the variable.
+`DATA_DIR` and `KEY_PATH` have to be absolute paths, and two ports cannot be the same. If a value is wrong, manade does not start. Its log then says `app.start.failed` and names the variable.
 
 manade has no variable for its log level. It is [a setting in the app](#log).
 
@@ -169,10 +169,21 @@ Mount the two files into the container of manade first. manade uses its own cert
 #### Put a reverse proxy in front
 
 1. Send your proxy to the port `29260` of manade over HTTPS, and have it pass on the `Host` header. It also has to write `X-Forwarded-For` and `X-Forwarded-Proto` itself, as Caddy and Traefik do without a setting.
-2. Set the address with the command from above.
-3. Open manade by the number of the computer, and save the address of the proxy under `trusted_proxies`.
+2. Set the address, and name the proxy by its own IP address:
 
-From then on, manade sees each visitor behind the proxy by their own address. If somebody there types wrong passwords, only they have to wait. Without step 3, everybody behind the proxy counts as one visitor.
+   ```sh
+   docker exec manade /manade admin set-address https://manade.example.org --proxy 172.20.0.5
+   ```
+
+You can also open manade by the number of the computer and save the proxy under `trusted_proxies`.
+
+From then on, manade sees each visitor behind the proxy by their own address. If somebody there types wrong passwords, only they have to wait. If you do not name the proxy, everybody behind it counts as one visitor.
+
+If nobody can open manade any more because of this section, empty it on the server. manade then answers by the number of the computer, at the port `29260`:
+
+```sh
+docker exec manade /manade admin reset-reach
+```
 
 ### Factors
 

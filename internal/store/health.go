@@ -11,7 +11,7 @@ import (
 )
 
 // Files answers how each file of the store is, by its name. Of one that cannot be read it
-// still has what was counted since it was opened.
+// still has what was counted since it was opened, and the error says that its sizes are none.
 func (s *Store) Files(ctx context.Context) (out map[string]sqlitestore.State, err error) {
 	out = map[string]sqlitestore.State{}
 	for name, db := range map[string]*sqlitestore.DB{File: s.db, accountsFile: s.people} {
@@ -19,7 +19,7 @@ func (s *Store) Files(ctx context.Context) (out map[string]sqlitestore.State, er
 			continue
 		}
 		st, e := db.State(ctx)
-		out[name], err = st, errors.Join(err, e)
+		out[name], err = st, errors.Join(err, e, st.Why)
 	}
 	return out, err
 }
