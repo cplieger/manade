@@ -161,7 +161,7 @@ func TestTheJournalSaysWhoDidWhat(t *testing.T) {
 		got = append(got, fmt.Sprintf("%s %s: %s %s", e.By.Kind, e.By.Name, e.Action, e.Subject))
 	}
 	if want := []string{
-		"api_key alice@home.example (night): settings_saved hosts[default]", "api_key alice@home.example (all): connection_saved home", "api_key alice@home.example (clears): runs_cleared ",
+		"api_key alice@home.example (API key night): settings_saved hosts[default]", "api_key alice@home.example (API key all): connection_saved home", "api_key alice@home.example (API key clears): runs_cleared ",
 	}; !slices.Equal(got, want) {
 		t.Errorf("the journal %q\nwant %q", got, want)
 	}
