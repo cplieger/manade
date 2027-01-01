@@ -3,27 +3,27 @@ package host
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
 	"crypto/ed25519"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"math/big"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/manade/internal/connerr"
+	"github.com/cplieger/manade/internal/hostlink"
 )
 
 // testIdentity answers an identity for name whose certificate expires at
 // notAfter, with the CA's key to issue more for the same host key.
 func testIdentity(t *testing.T, name string, notAfter time.Time) (*identity, func(time.Time) []byte) {
 	t.Helper()
-	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	caKey, err := hostlink.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func testIdentity(t *testing.T, name string, notAfter time.Time) (*identity, fun
 		t.Fatal(err)
 	}
 	caCert, _ := x509.ParseCertificate(ca)
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := hostlink.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,6 +52,26 @@ func testIdentity(t *testing.T, name string, notAfter time.Time) (*identity, fun
 		t.Fatal(err)
 	}
 	return &identity{Name: name, Key: k, Cert: issue(notAfter), CA: ca, Token: bytes.Repeat([]byte{1}, 32), Newest: "192.0.2.1:7464", LastGood: "192.0.2.1:7464"}, issue
+}
+
+// The longest name and addresses fit into the file and into the answer that brings the
+// certificates, with room for a CA that follows this one.
+func TestTheLongestIdentityFits(t *testing.T) {
+	long := strings.Repeat("a", 63)
+	id, _ := testIdentity(t, long, time.Now().AddDate(1, 0, 0))
+	id.Newest = strings.Repeat(long+".", 3) + long + ":29262"
+	id.LastGood = id.Newest
+	path := filepath.Join(t.TempDir(), "identity", "identity.json")
+	if err := writeIdentity(t.Context(), path, id); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || len(b) > identityLimit*3/5 {
+		t.Errorf("the file has %d bytes, %v; want two fifths of %d free", len(b), err, identityLimit)
+	}
+	if got, found, err := readIdentity(t.Context(), path); err != nil || !found || got.check() != nil {
+		t.Errorf("read as %v, %v, %v", found, err, got.check())
+	}
 }
 
 func TestTheIdentityFileRoundTripsOwnerOnly(t *testing.T) {
@@ -151,7 +171,7 @@ func TestTLSPartsWordsEachFailure(t *testing.T) {
 		want   string
 	}{
 		"a key that does not parse":         {func(i *identity) { i.Key = []byte{1} }, "the identity's key does not parse"},
-		"a key that is not ECDSA":           {func(i *identity) { i.Key = edKey }, "the identity's key is not ECDSA"},
+		"a key of another kind":             {func(i *identity) { i.Key = edKey }, "the identity's key is not ML-DSA-65"},
 		"a certificate that does not parse": {func(i *identity) { i.Cert = []byte{1} }, "the identity's certificate does not parse"},
 		"a CA that does not parse":          {func(i *identity) { i.CA = []byte{1} }, "the identity's CA certificate does not parse"},
 	} {

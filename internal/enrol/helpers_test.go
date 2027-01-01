@@ -3,8 +3,7 @@ package enrol
 import (
 	"bytes"
 	"crypto"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -168,9 +167,9 @@ func (f *fixture) token(t *testing.T, name string) hostlink.Token {
 	return tok
 }
 
-func hostKey(t *testing.T) *ecdsa.PrivateKey {
+func hostKey(t *testing.T) *mldsa.PrivateKey {
 	t.Helper()
-	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	k, err := hostlink.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}

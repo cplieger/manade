@@ -3,9 +3,7 @@ package settings
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
+	"crypto/mldsa"
 	"crypto/x509"
 	"errors"
 	"io"
@@ -33,9 +31,9 @@ func keyFile(t *testing.T) *sealed.KeyFile {
 	return kf
 }
 
-func caKey(t *testing.T) *ecdsa.PrivateKey {
+func caKey(t *testing.T) *mldsa.PrivateKey {
 	t.Helper()
-	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	k, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatal(err)
 	}

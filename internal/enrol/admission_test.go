@@ -2,7 +2,7 @@ package enrol
 
 import (
 	"context"
-	"crypto/ecdsa"
+	"crypto/mldsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -90,12 +90,12 @@ func tokenSecret(tok *hostlink.Token) string {
 	return base64.RawURLEncoding.EncodeToString(tok.Secret[:])
 }
 
-func identity(key *ecdsa.PrivateKey, cert *x509.Certificate) *tls.Certificate {
+func identity(key *mldsa.PrivateKey, cert *x509.Certificate) *tls.Certificate {
 	return &tls.Certificate{Certificate: [][]byte{cert.Raw}, PrivateKey: key, Leaf: cert}
 }
 
 // issuedFor answers err unless is certifies key for name alone.
-func issuedFor(is *hostlink.Issued, err error, key *ecdsa.PrivateKey, name string) error {
+func issuedFor(is *hostlink.Issued, err error, key *mldsa.PrivateKey, name string) error {
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func issuedFor(is *hostlink.Issued, err error, key *ecdsa.PrivateKey, name strin
 	if perr != nil {
 		return perr
 	}
-	if !slices.Equal(cert.DNSNames, []string{name}) || !key.PublicKey.Equal(cert.PublicKey) {
+	if !slices.Equal(cert.DNSNames, []string{name}) || !key.PublicKey().Equal(cert.PublicKey) {
 		return errors.New("the answer certifies " + cert.Subject.CommonName + " for another name or key")
 	}
 	return nil
@@ -133,13 +133,13 @@ func TestEachListenerAdmitsEachOperation(t *testing.T) {
 		defer func() { _ = conn.Close() }()
 		return op(t.Context(), conn)
 	}
-	enrolAs := func(tok hostlink.Token, key *ecdsa.PrivateKey) func(context.Context, net.Conn) error {
+	enrolAs := func(tok hostlink.Token, key *mldsa.PrivateKey) func(context.Context, net.Conn) error {
 		return func(ctx context.Context, conn net.Conn) error {
 			is, err := hostlink.Enrol(ctx, conn, &hostlink.EnrolRequest{Token: tokenSecret(&tok), Name: tok.Name, CSR: csr(t, key, tok.Name)})
 			return issuedFor(is, err, key, tok.Name)
 		}
 	}
-	renewAs := func(key *ecdsa.PrivateKey, name string) func(context.Context, net.Conn) error {
+	renewAs := func(key *mldsa.PrivateKey, name string) func(context.Context, net.Conn) error {
 		return func(ctx context.Context, conn net.Conn) error {
 			is, err := hostlink.Renew(ctx, conn)
 			return issuedFor(is, err, key, name)
