@@ -1279,3 +1279,36 @@ tests:
       - eval_time: 20m
         alertname: ManadeQueueReadsStale
         exp_alerts: []
+
+  - name: ManadeErrorsLogged for a line that no other alert tells
+    interval: 1m
+    input_series:
+      - series: 'manade_errors_logged_total{event="other", job="manade", instance="manade:29261"}'
+        values: 0x60
+      - series: 'manade_errors_logged_total{event="backup.restore.failed", job="manade", instance="manade:29261"}'
+        values: _x29 1x31
+      - series: 'manade_errors_logged_total{event="store.key_file.missing", job="manade", instance="manade:29261"}'
+        values: _x29 1x31
+      - series: 'process_start_time_seconds{job="manade", instance="manade:29261"}'
+        values: 0x60
+    alert_rule_test:
+      - eval_time: 28m
+        alertname: ManadeErrorsLogged
+        exp_alerts: []
+      - eval_time: 32m
+        alertname: ManadeErrorsLogged
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              event: backup.restore.failed
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade has logged an error: backup.restore.failed"
+              description: >
+                manade wrote a line at ERROR into its log that no other alert tells.
+                Look for its name, in the label event, in the log: the line says
+                what failed. It rings for 15 minutes after the last one.
+      - eval_time: 50m
+        alertname: ManadeErrorsLogged
+        exp_alerts: []

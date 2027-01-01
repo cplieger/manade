@@ -92,6 +92,9 @@ func TestWithoutItsKeyFile(t *testing.T) {
 			if got := wrong(t, asks); len(got) != 1 || got[0] != tc.code {
 				t.Errorf("the status names %q, want %s", got, tc.code)
 			}
+			if _, page := opsGet(t, out, http.MethodGet, "/metrics", ""); !strings.Contains(page, `manade_errors_logged_total{event="enrol.authority.open_failed"} 1`) {
+				t.Error("the page of the figures does not count the lines at ERROR")
+			}
 			person.Jar, _ = cookiejar.New(nil) // never fails
 			in := read[accesshttp.SignInOutcome](t, person.call(t, http.MethodPost, "/api/auth/login/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase"}, "Account-Expect", ""), http.StatusOK)
 			if in.Pending == nil {

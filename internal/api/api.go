@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/access"
@@ -144,7 +145,7 @@ func who(ctx context.Context) string {
 	case !ok || p.User == nil:
 		return ""
 	case p.IsAPIKey():
-		return p.User.Username + " (" + cmp.Or(p.KeyLabel, "API key") + ")"
+		return p.User.Username + " (" + strings.TrimSpace("API key "+p.KeyLabel) + ")"
 	}
 	return p.User.Username
 }

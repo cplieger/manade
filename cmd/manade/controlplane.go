@@ -26,6 +26,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storecmd"
@@ -78,7 +79,8 @@ const storeFiles = 2
 // listener binds first and stops last, so /healthz and /readyz answer
 // starting while the store opens and draining until the pool has shut down.
 func serveControlPlane(ctx context.Context, stderr io.Writer) int {
-	level := logTo(stderr)
+	failed := measure.NewErrorsLogged()
+	level := logTo(stderr, func(event string) { failed.Inc(event) })
 	log := slog.Default()
 	memlimit.Set(memlimit.Config{Logger: log, Beside: storeFiles * sqlitestore.MemoryPerFile})
 	hc := &cpHealth{}
@@ -88,7 +90,7 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 		log.Error("controlplane.env.invalid", "error", err)
 		return 1
 	}
-	m, err := obs.New(version, log)
+	m, err := obs.New(version, log, failed)
 	if err != nil {
 		log.Error("controlplane.metrics.failed", "error", err)
 		return 1
