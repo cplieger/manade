@@ -86,7 +86,7 @@ func saveTokenAt(t *testing.T, dataDir, keyPath, text string, change func(*confi
 		t.Fatal(err)
 	}
 	saveToken(t, st, settings.NewSecrets(keys.sealer()), "key", text)
-	if err := errors.Join(keys.Close(), st.Close()); err != nil {
+	if err := errors.Join(keys.close(), st.Close()); err != nil {
 		t.Fatal(err)
 	}
 	settingsAt(t, dataDir, change)

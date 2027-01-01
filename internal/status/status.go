@@ -26,6 +26,14 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
+// KeyFile is what is wrong with the key file at Path, without a Code for nothing.
+type KeyFile struct {
+	// Later is since when the store knows the key that is needed, for an older file.
+	Later time.Time
+	// Reason is why a file that is there cannot be used.
+	Code, Path, Reason string
+}
+
 // Facts are what the conditions are derived from, all read at one time.
 type Facts struct {
 	Known *store.Overview
@@ -43,9 +51,8 @@ type Facts struct {
 	ListenerDown bool
 	// APIClosed says that nobody can sign in and no key works.
 	APIClosed bool
-	// KeyAway is the code of what is wrong with the key file at KeyPath, "" while the right
-	// one is there.
-	KeyAway, KeyPath string
+	// KeyFile is what is wrong with the key file.
+	KeyFile KeyFile
 	// SignIn is what is wrong with the settings of the sign-in, and Unasked the codes that
 	// nobody could ask for now.
 	SignIn  []health.Condition
@@ -135,7 +142,7 @@ func (w *Watch) unread(f *Facts, err error) []health.Condition {
 		all.add(sqlitestore.CondDamaged, store.File, time.Time{})
 	}
 	asked := slices.Concat(httpserver.ConditionCodes(), backup.ConditionCodes()).Names()
-	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed), health.KeyFileMissing().Name, health.KeyFileForeign().Name, health.KeyFileGone().Name)
+	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed), health.KeyFileMissing().Name, health.KeyFileForeign().Name, health.KeyFileOlder().Name, health.KeyFileUnusable().Name, health.KeyFileGone().Name)
 	return w.known.Fill(all, slices.DeleteFunc(Codes.Names(), func(code string) bool { return slices.Contains(asked, code) })...)
 }
 
@@ -254,8 +261,15 @@ func derive(f *Facts) conditions {
 // beside answers what is wrong by what f knows without the store.
 func beside(f *Facts) conditions {
 	cs := conditions(slices.Concat(f.Ports, f.Backups.Conditions, f.SignIn))
-	if f.KeyAway != "" {
-		cs.add(ConditionCode(f.KeyAway), "", time.Time{}).SetText("path", health.Text(f.KeyPath))
+	if k := f.KeyFile; k.Code != "" {
+		facts := cs.add(ConditionCode(k.Code), "", time.Time{})
+		facts.SetText("path", health.Text(k.Path))
+		if k.Reason != "" {
+			facts.SetText("reason", health.Text(k.Reason))
+		}
+		if !k.Later.IsZero() {
+			facts.SetInstant("later_key_at", k.Later)
+		}
 	}
 	if f.ListenerDown {
 		cs.add(codeHostListenerDown, "", time.Time{})

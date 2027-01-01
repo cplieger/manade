@@ -332,9 +332,9 @@ func (r *cpRun) keys(ctx context.Context, st *store.Store, saved *copies, ends *
 	if err != nil {
 		return nil, err
 	}
-	*ends = append(*ends, func(context.Context) error { return keys.Close() })
+	*ends = append(*ends, func(context.Context) error { return keys.close() })
 	saved.keys.Store(keys)
-	r.health.keyAway(keys.away)
+	r.health.keyAway(keys.away.Code)
 	return keys, nil
 }
 

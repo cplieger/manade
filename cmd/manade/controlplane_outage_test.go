@@ -243,7 +243,11 @@ func bringBackOverADamagedStore(t *testing.T, keyToo bool) {
 	for _, c := range read[wire.StatusView](t, again.call(t, http.MethodGet, "/api/status", nil), http.StatusOK).Conditions.Conditions {
 		wrong = append(wrong, string(c.Code)+":"+c.ID)
 	}
-	if want := []string{"store_damaged:manade", "store_unreadable:"}; !slices.Equal(wrong, want) {
+	want := []string{"store_damaged:manade", "store_unreadable:"}
+	if keyToo {
+		want = slices.Insert(want, 0, "key_file_unusable:")
+	}
+	if !slices.Equal(wrong, want) {
 		t.Errorf("the status names %q, want %q", wrong, want)
 	}
 	m := outageOpsRe.FindStringSubmatch(out.String())

@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin/signintest"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/wire"
 )
 
@@ -79,6 +80,8 @@ func TestWithoutItsKeyFile(t *testing.T) {
 	}{
 		{"missing", "key_file_missing", "the key file is missing", nil},
 		{"foreign", "key_file_foreign", "the key file is that of another installation", foreign},
+		{"damaged", "key_file_unusable", "holds no key that manade can read", []byte("no key")},
+		{"empty", "key_file_unusable", "holds no key that manade can read", []byte{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			person, asks := again(t, tc.file)
@@ -148,6 +151,19 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		if got := wrong(t, asks); got != nil {
 			t.Errorf("the status names %q", got)
 		}
+		_, asks = again(t, right)
+		if got := wrong(t, asks); !slices.Equal(got, []string{"key_file_older"}) {
+			t.Errorf("with the file from before the status names %q, want key_file_older", got)
+		}
+		if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, "one from before") {
+			t.Errorf("/healthz = %d %s, want it to say that the key file is an older one", code, body)
+		}
+		onTheServer(t, out, "new-key") // the owner goes on with it all the same
+		_, asks = again(t, right)
+		awaitReady(t, out)
+		if got := wrong(t, asks); got != nil {
+			t.Errorf("after the owner has chosen the file from before the status names %q", got)
+		}
 	})
 	if err := stop(); err != nil {
 		t.Errorf("stopped with %v; log:\n%s", err, out)
@@ -170,7 +186,7 @@ func TestANewKeyIsNotedOnTheNextTry(t *testing.T) {
 	if err := kf.Create(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	keys := &keyFile{KeyFile: kf, away: "key_file_missing"}
+	keys := &keyFile{KeyFile: kf, away: status.KeyFile{Code: "key_file_missing"}}
 	keys.made.Store(true)
 	if n, err := keys.newKey(t.Context(), st); n != 1 || err != nil {
 		t.Errorf("the next try answers %d, %v; want that one value is lost", n, err)
