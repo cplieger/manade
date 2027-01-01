@@ -29,7 +29,7 @@ func TestAdminUsage(t *testing.T) {
 func TestTheListOfCommands(t *testing.T) {
 	var stderr bytes.Buffer
 	runAdmin(nil, io.Discard, &stderr)
-	for _, name := range []string{"setup-token", "temporary-password", "reset-second-factor", "relink-oidc", "create-key", "new-key", "set-address"} {
+	for _, name := range []string{"setup-token", "temporary-password", "reset-second-factor", "relink-oidc", "create-key", "new-key", "set-address", "reset-reach"} {
 		if !strings.Contains(stderr.String(), "\n  manade admin "+name) {
 			t.Errorf("the list has no %s: %s", name, &stderr)
 		}

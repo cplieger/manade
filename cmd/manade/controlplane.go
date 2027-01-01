@@ -327,6 +327,7 @@ func (r *cpRun) commands(st *store.Store, keys *keyFile, ports *apiPorts, aln ne
 		c.SetAddress = func(ctx context.Context, to string) (account.RulesImpact, error) {
 			return st.SignIn().SetAddress(ctx, ports.accounts(), to)
 		}
+		c.AddProxy, c.ResetReach = st.SignIn().Reach.AddProxy, st.SignIn().Reach.Reset
 	}
 	if keys != nil {
 		c.NewKey = func(ctx context.Context) (int, error) { return keys.newKey(ctx, st) }
