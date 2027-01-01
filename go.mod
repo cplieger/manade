@@ -4,10 +4,10 @@ go 1.27.5
 
 require (
 	github.com/actions/scaleset v0.5.0
-	github.com/cplieger/access v1.0.0-dev.108
-	github.com/cplieger/access/accessdb v1.0.0-dev.4
-	github.com/cplieger/access/accesswire v1.0.0-dev.9
-	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.16
+	github.com/cplieger/access v1.0.0-dev.109
+	github.com/cplieger/access/accessdb v1.0.0-dev.5
+	github.com/cplieger/access/accesswire v1.0.0-dev.10
+	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.17
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.136
 	github.com/cplieger/go/apptest v1.0.0-dev.35
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.21
@@ -20,7 +20,7 @@ require (
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.9
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
 	github.com/cplieger/go/scheduler/v3 v3.0.0-dev.39
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.59
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.60
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.56
 	github.com/cplieger/go/storewire v1.0.0-dev.36
 	github.com/cplieger/go/textfold v1.0.0-dev.2
