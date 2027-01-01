@@ -270,6 +270,7 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 	if st == nil {
 		ports.why = why
 	}
+	saved.serving.Store(new(ports.serving))
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
 	parts = append(parts, part("status", watch.Run))
 	if ports.ports != nil {
@@ -289,12 +290,12 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 	return r.run(ctx, parts, ends)
 }
 
-// failed is the exit code of a start that cannot go on, 0 where a stop has ended it.
-func failed(ctx context.Context) int {
+// noKeyFile is the exit code of a start whose key file did not open, 0 where a stop has ended it.
+func noKeyFile(ctx context.Context, log *slog.Logger) int {
 	if ctx.Err() != nil {
 		return 0
 	}
-	return 1
+	return notStarted(log, "key_file", errors.New("the key file did not open, and the line before says why"))
 }
 
 // watched ends the control plane once one of the files of st has stopped.
@@ -392,12 +393,12 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	defer ends.giveUp(ctx, r.log)
 	keys, err := r.keys(ctx, st, saved, ends)
 	if err != nil {
-		return failed(ctx)
+		return noKeyFile(ctx, r.log)
 	}
 	secrets := keys.secrets()
 	source, err := newFeed(r, st, secrets)
 	if err != nil {
-		return notStarted(r.log, "github", err)
+		return notStarted(r.log, "github", err, "detail", "the way to GitHub could not be built")
 	}
 	*ends = append(*ends, func(ctx context.Context) error { source.close(ctx); return nil })
 	first, err := source.first(ctx)
@@ -420,8 +421,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	saved.restartBy(stop, r.log)
 	hosts, err := startHosts(ctx, r, st, secrets)
 	if err != nil {
-		r.log.Error("enrol.service.failed", "error", err)
-		return 1
+		return notStarted(r.log, "enrol", err)
 	}
 	srv := hosts.srv
 	rec := history.NewRecorder(st, r.log)
@@ -437,9 +437,9 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	}}
 	ports, err = openAPI(ctx, r, st, secrets, saved, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Started: time.Now()})
 	if err != nil {
-		r.log.Error("api.service.failed", "error", err)
-		return 1
+		return notStarted(r.log, "api", err)
 	}
+	saved.serving.Store(new(ports.serving))
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
 	keeper := history.NewHousekeeper(st, ports.whileServing(source.config.Load), r.log)
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.Now, Housekeeping: keeper.Due})
