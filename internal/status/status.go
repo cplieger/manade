@@ -147,10 +147,20 @@ func (w *Watch) found(f *Facts) []health.Condition {
 func (w *Watch) unread(f *Facts, err error) []health.Condition {
 	all := beside(f)
 	all.add(codeStoreUnreadable, "", time.Time{})
-	if errors.Is(err, sqlitestore.ErrDamaged) {
+	damaged := func(c health.Condition) bool { return c.Code == sqlitestore.CondDamaged }
+	if errors.Is(err, sqlitestore.ErrDamaged) && !slices.ContainsFunc(all, damaged) {
 		all.add(sqlitestore.CondDamaged, store.File, time.Time{})
 	}
 	asked := slices.Concat(httpserver.ConditionCodes(), backup.ConditionCodes()).Names()
+	if len(f.Files) > 0 {
+		asked = append(asked, sqlitestore.ConditionCodes().Names()...)
+	}
+	// Only a read that works again says that the file is not damaged.
+	unasked := []string{sqlitestore.CondDamaged}
+	for _, s := range f.Files {
+		unasked = append(unasked, s.Unasked...)
+	}
+	asked = slices.DeleteFunc(asked, func(code string) bool { return slices.Contains(unasked, code) })
 	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed), health.KeyFileMissing().Name, health.KeyFileForeign().Name, health.KeyFileOlder().Name, health.KeyFileUnusable().Name, health.KeyFileGone().Name)
 	return w.known.Fill(all, slices.DeleteFunc(Codes.Names(), func(code string) bool { return slices.Contains(asked, code) })...)
 }
@@ -260,9 +270,6 @@ func derive(f *Facts) conditions {
 	if f.Known.Settings.Held {
 		cs.add(codeJobsHeld, "", time.Time{})
 	}
-	for _, s := range f.Files {
-		cs = append(cs, s.Conditions...)
-	}
 	cs.folders(f.Reach)
 	return cs
 }
@@ -270,6 +277,9 @@ func derive(f *Facts) conditions {
 // beside answers what is wrong by what f knows without the store.
 func beside(f *Facts) conditions {
 	cs := conditions(slices.Concat(f.Ports, f.Backups.Conditions, f.SignIn))
+	for _, s := range f.Files {
+		cs = append(cs, s.Conditions...)
+	}
 	if k := f.KeyFile; k.Code != "" {
 		facts := cs.add(ConditionCode(k.Code), "", time.Time{})
 		facts.SetText("path", health.Text(k.Path))

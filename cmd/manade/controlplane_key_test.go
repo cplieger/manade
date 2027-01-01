@@ -86,9 +86,7 @@ func TestWithoutItsKeyFile(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			person, asks := again(t, tc.file)
-			if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, tc.code+": ") {
-				t.Errorf("/healthz = %d %s, want %s", code, body, tc.code)
-			}
+			awaitRed(t, out, tc.code)
 			if got := wrong(t, asks); len(got) != 1 || got[0] != tc.code {
 				t.Errorf("the status names %q, want %s", got, tc.code)
 			}
@@ -159,9 +157,7 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		if got := wrong(t, asks); !slices.Equal(got, []string{"key_file_older"}) {
 			t.Errorf("with the file from before the status names %q, want key_file_older", got)
 		}
-		if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, "key_file_older: ") {
-			t.Errorf("/healthz = %d %s, want it to say that the key file is an older one", code, body)
-		}
+		awaitRed(t, out, "key_file_older")
 		if err := os.WriteFile(key, made, 0o600); err != nil { // which only the next start sees
 			t.Fatal(err)
 		}

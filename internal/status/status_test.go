@@ -562,6 +562,15 @@ func TestWhatIsKnownWithoutTheStore(t *testing.T) {
 	if got, want := codes(), []string{"backup_late:", "host_disconnected:nas", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
 		t.Errorf("%q are wrong while the damaged store is busy, want still %q", got, want)
 	}
+	gone := health.Condition{Code: sqlitestore.CondGone, ID: "manade", Level: health.LevelProblem, Since: at, Unhealthy: true}
+	f, broken = &Facts{Files: map[string]sqlitestore.State{"manade": {Conditions: []health.Condition{gone}}}}, sqlitestore.ErrGone
+	if got, want := codes(), []string{"host_disconnected:nas", "store_damaged:manade", "store_gone:manade", "store_unreadable:"}; !slices.Equal(got, want) {
+		t.Errorf("%q are wrong without the folder, want %q", got, want)
+	}
+	f = &Facts{Files: map[string]sqlitestore.State{"manade": {}}}
+	if got, want := codes(), []string{"host_disconnected:nas", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
+		t.Errorf("%q are wrong with the folder back and no answer yet, want %q", got, want)
+	}
 	f, broken = well(), nil
 	if got := codes(); len(got) != 0 {
 		t.Errorf("%q are wrong once all is well again", got)
@@ -582,6 +591,9 @@ func TestWhatTurnsTheContainerRed(t *testing.T) {
 		"the data folder gone": {func(f *Facts) {
 			f.Files = map[string]sqlitestore.State{"manade": {Conditions: []health.Condition{gone}}}
 		}, sqlitestore.CondGone},
+		"the data folder gone, and nothing can be read": {func(f *Facts) {
+			*f = Facts{Files: map[string]sqlitestore.State{"manade": {Conditions: []health.Condition{gone}}}}
+		}, sqlitestore.CondGone},
 		"the accounts do not open": {func(f *Facts) { f.APIClosed = true }, "api_closed"},
 		"a machine away": {func(f *Facts) {
 			f.Pool.Hosts[0].State, f.Pool.Hosts[0].Status = pool.HostState(pool.HostDisconnected), nil
@@ -591,7 +603,12 @@ func TestWhatTurnsTheContainerRed(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := well()
 				tc.change(f)
-				w := &Watch{Said: NewLog(slog.New(slog.DiscardHandler)), Read: func(context.Context) (*Facts, error) { return f, nil }}
+				w := &Watch{Said: NewLog(slog.New(slog.DiscardHandler)), Read: func(context.Context) (*Facts, error) {
+					if f.Known == nil {
+						return f, sqlitestore.ErrGone
+					}
+					return f, nil
+				}}
 				go w.Run(t.Context())
 				for _, after := range []time.Duration{0, lookEvery} {
 					time.Sleep(after)
