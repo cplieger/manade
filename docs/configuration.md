@@ -22,7 +22,7 @@ You need none of them to start. The container of manade reads these:
 | `OPS_LISTEN_ADDR` | The address and port for `/metrics` and `/healthz` | `:29261` |
 | `HOSTS_LISTEN_ADDR` | The address and port to which machines on other computers connect. Set it to nothing to close the port | `:29262` |
 | `HOSTS_SOCKET` | The socket for machines on the same computer. Give each of them the same path in `CONTROL_PLANE` | `/run/manade-hosts/hosts.sock` |
-| `ADMIN_SOCKET` | The socket that `manade admin` uses | `/run/manade/admin.sock` |
+| `ADMIN_SOCKET` | The socket that `manade admin` uses | `admin/admin.sock` in `DATA_DIR` |
 | `HTTPS_PROXY` | The proxy on the way to GitHub. See [Use a proxy](github.md#use-a-proxy) | _(unset)_ |
 | `HTTP_PROXY` | The proxy for plain HTTP | _(unset)_ |
 | `NO_PROXY` | Names that need no proxy | _(unset)_ |
@@ -30,7 +30,7 @@ You need none of them to start. The container of manade reads these:
 
 To change a port on your computer, change the number before the colon under `ports`. The variables change the port inside the container.
 
-`DATA_DIR` and `KEY_PATH` have to be absolute paths, and two ports cannot be the same. If a value is wrong, manade does not start. Its log then says `controlplane.env.invalid` and names the variable.
+`DATA_DIR` and `KEY_PATH` have to be absolute paths, and two ports cannot be the same. If a value is wrong, manade does not start. Its log then says `app.start.failed` and names the variable.
 
 manade has no variable for its log level. It is [a setting in the app](#log).
 

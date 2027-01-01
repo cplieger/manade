@@ -189,6 +189,8 @@ The label `scope` is a repository as `owner/name`, or an organization. Each seri
 | `manade_job_duration_seconds` | histogram | `profile`, `result` | How long jobs ran |
 | `manade_github_errors_total` | counter | `op` | Failed calls to GitHub |
 | `manade_errors_logged_total` | counter | `event` | Lines at `ERROR` in manade's log, by their name |
+| `manade_http_requests_total` | counter | `method`, `route`, `code`, `refusal` | Calls to the API. `refusal` is why a port let one not through |
+| `manade_http_request_duration_seconds` | histogram | | How long a call took, without those that a page keeps open |
 | `manade_host_data_free_bytes` | gauge | `host` | Free space for images and jobs on the machine |
 | `manade_store_size_bytes`, `manade_store_free_bytes` | gauge | | The size of manade's data, and the free space on its disk |
 
