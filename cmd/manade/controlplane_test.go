@@ -396,6 +396,15 @@ func TestAProxyIsNoVisitor(t *testing.T) {
 	if a := signIn("203.0.113.8", "a long enough passphrase"); a.status != http.StatusOK {
 		t.Errorf("somebody else behind the proxy gets %d %s, want in", a.status, a.body)
 	}
+	// Both can be said on the server too, where the page is out of reach.
+	onTheServer(t, out, "reset-reach")
+	if a := signIn("203.0.113.8", "a long enough passphrase"); a.status == http.StatusOK {
+		t.Errorf("after reset-reach the proxy's word still counts: %d %s", a.status, a.body)
+	}
+	onTheServer(t, out, "set-address", "https://manade.example.net", "--proxy", "127.0.0.9")
+	if a := signIn("203.0.113.8", "a long enough passphrase"); a.status != http.StatusOK {
+		t.Errorf("after set-address --proxy somebody behind it gets %d %s, want in", a.status, a.body)
+	}
 }
 
 // A program that watches manade calls the ops port by a name, which the owner saves. The
