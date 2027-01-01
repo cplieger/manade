@@ -56,6 +56,19 @@ func Renew(ctx context.Context, conn net.Conn) (*Issued, error) {
 	return call(ctx, conn, RenewPath, nil)
 }
 
+// exchange sends req on conn and reads its answer with the reader it also returns. Whoever
+// refuses a certificate says why in an alert and closes at once, so the write can fail while
+// the alert is here already, and that is the error then.
+func exchange(conn net.Conn, req *http.Request) (*http.Response, *bufio.Reader, error) {
+	werr := req.Write(conn)
+	br := bufio.NewReader(conn)
+	resp, err := http.ReadResponse(br, req)
+	if err != nil && werr != nil && ClassifyDial(err) == DialFailed {
+		err = werr
+	}
+	return resp, br, err
+}
+
 // call sends one HTTP/1.1 POST on conn and reads its answer inside
 // handshakeTimeout, leaving the connection with no deadline after it.
 func call(ctx context.Context, conn net.Conn, path string, body []byte) (*Issued, error) {
@@ -67,12 +80,9 @@ func call(ctx context.Context, conn net.Conn, path string, body []byte) (*Issued
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if werr := req.Write(conn); werr != nil {
-		return nil, connerr.Wrap(path, werr)
-	}
-	resp, err := http.ReadResponse(bufio.NewReader(conn), req)
+	resp, _, err := exchange(conn, req)
 	if err != nil {
-		return nil, connerr.Wrap(path+"'s answer", err)
+		return nil, connerr.Wrap(path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, issuedLimit))

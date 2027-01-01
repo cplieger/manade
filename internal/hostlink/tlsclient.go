@@ -1,7 +1,7 @@
 package hostlink
 
 import (
-	"crypto"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -81,7 +81,7 @@ func (e *AnswerError) Error() string { return "the answer failed the host's chec
 // answered: for key, chained to ca at the certificate's own NotBefore,
 // never the host's clock, which may lag, naming name alone, for client
 // authentication, and not expired at now. Any failure is an *AnswerError.
-func CheckIssued(der []byte, ca *x509.Certificate, key interface{ Equal(crypto.PublicKey) bool }, name string, now time.Time) (*x509.Certificate, error) {
+func CheckIssued(der []byte, ca *x509.Certificate, key *mldsa.PublicKey, name string, now time.Time) (*x509.Certificate, error) {
 	c, err := x509.ParseCertificate(der)
 	if err != nil {
 		return nil, &AnswerError{Reason: "the certificate does not parse"}

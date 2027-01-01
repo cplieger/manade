@@ -262,13 +262,9 @@ func (u *Uplink) upgrade(ctx context.Context, conn net.Conn, hello *Hello) (*buf
 	req.Header.Set("Upgrade", protocol)
 	req.Header.Set(headerAPI, hostapi.Version.String())
 	hello.header(req.Header)
-	if werr := req.Write(conn); werr != nil {
-		return nil, connerr.Wrap("the upgrade request", werr)
-	}
-	br := bufio.NewReader(conn)
-	resp, err := http.ReadResponse(br, req)
+	resp, br, err := exchange(conn, req)
 	if err != nil {
-		return nil, connerr.Wrap("the upgrade's answer", err)
+		return nil, connerr.Wrap("the upgrade", err)
 	}
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, refusalLimit))

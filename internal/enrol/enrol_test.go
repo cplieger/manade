@@ -3,6 +3,7 @@ package enrol
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/mldsa"
@@ -374,10 +375,10 @@ func TestOneTokenSignsOneCertificateWhateverAnswersIt(t *testing.T) {
 	}
 }
 
-// csrOfAnotherKind answers a request by a key of a kind that the host channel does not take.
-func csrOfAnotherKind(t *testing.T) []byte {
+// csrOf answers a request by the key that make answers.
+func csrOf[K crypto.Signer](t *testing.T, make func() (K, error)) []byte {
 	t.Helper()
-	k, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	k, err := make()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +417,10 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 		"unknown member":        {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh","csr":"AAAA","x":1}`), 400, BadRequest},
 		"missing request":       {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh"}`), 400, BadRequest},
 		"short secret":          {http.MethodPost, []byte(`{"token":"AAAA","name":"fresh","csr":"AAAA"}`), 400, BadRequest},
-		"P-384 key":             {http.MethodPost, body(t, &fresh, "fresh", csrOfAnotherKind(t)), 400, BadRequest},
+		"P-384 key": {http.MethodPost, body(t, &fresh, "fresh", csrOf(t, func() (*ecdsa.PrivateKey, error) {
+			return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+		})), 400, BadRequest},
+		"a weaker key": {http.MethodPost, body(t, &fresh, "fresh", csrOf(t, func() (*mldsa.PrivateKey, error) { return mldsa.GenerateKey(mldsa.MLDSA44()) })), 400, BadRequest},
 	}
 	covered := map[Reason]bool{rateLimited: true} // TestTenFailuresAMinuteWaitTheAddress
 	n := 0
