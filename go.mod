@@ -20,9 +20,9 @@ require (
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.9
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
 	github.com/cplieger/go/scheduler/v3 v3.0.0-dev.41
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.77
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.78
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.58
-	github.com/cplieger/go/storewire v1.0.0-dev.41
+	github.com/cplieger/go/storewire v1.0.0-dev.43
 	github.com/cplieger/go/textfold v1.0.0-dev.2
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.116
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3

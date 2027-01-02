@@ -167,7 +167,7 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		refusal(t, person.call(t, http.MethodPost, "/api/backups/restore", backupapi.Restore{Run: runs[0].Run, Agreed: runs[0].Asks}, "Account-Expect", program.hint), http.StatusConflict, "backup_key_file_gone")
 		t.Setenv("DATA_DIR", dir)
 		var said bytes.Buffer
-		if code := runStore([]string{"reset", "manade", "accounts"}, &said, &said); code == 0 || !strings.Contains(said.String(), "Do not stop it") {
+		if code := runStore([]string{"reset", "manade", "accounts"}, &said, &said); code == 0 || !strings.Contains(said.String(), "a stop would lose it") {
 			t.Errorf("the command on the server ends with %d and says %q, want that nobody stops manade now", code, &said)
 		}
 		start := map[string]string{"return_to": person.base + "/apps"}
