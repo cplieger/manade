@@ -193,7 +193,30 @@ unset PASSWORD RECOVERY
 
 Then set up the app on your new phone with the steps 3 and 4 of [Create your account](#create-your-account). You are signed in after that, and you get a new recovery code.
 
-### The password is forgotten, or everything is lost
+### The password is forgotten
+
+If you have set up a [mail server](configuration.md#mail), you need no access to the server:
+
+1. Ask for a mail:
+
+   ```sh
+   jq -n '{username: env.NAME}' | person "$API/auth/password/forgot" -d @-
+   ```
+
+   manade answers the same for every address. At most one mail goes out in 5 minutes.
+
+2. Copy what stands behind `#link=` in the mail, and enter it when `read` waits. The link works for 24 hours:
+
+   ```sh
+   read -rs LINK
+   export LINK
+   export TICKET=$(jq -n '{token: env.LINK}' | person "$API/auth/login/link" -d @- | jq -r .pending.ticket)
+   unset LINK
+   ```
+
+3. Go on with the steps 3 to 5 of the next part.
+
+### Everything is lost, or you have no mail server
 
 1. Print a password that works once:
 

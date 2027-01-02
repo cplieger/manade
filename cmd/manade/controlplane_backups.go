@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storecmd"
@@ -27,6 +29,8 @@ var backupPlace = "/backups"
 // the key of its secrets before they are open.
 type copies struct {
 	*backup.Backups
+	// conf is what Backups was made of.
+	conf  backup.Config
 	calls *backupapi.Calls
 	// restart begins to end the control plane, nil until there is something to end.
 	restart atomic.Pointer[func()]
@@ -56,9 +60,14 @@ func newCopies(dataDir string, o *store.Options) (*copies, error) {
 	}
 	conf.Changed = func() { c.calls.Changed() }
 	conf.KeepAll = c.nobodySignsIn
+	conf.KeyGone = func() bool {
+		k := c.keys.Load()
+		return k != nil && k.wrong().Code == health.KeyFileGone().Name
+	}
 	if c.Backups, err = backup.New(conf); err != nil {
 		return nil, err
 	}
+	c.conf = conf
 	c.calls, err = api.NewBackups(c.Backups, &conf, &api.BackupsOn{
 		Place: backupPlace, Log: o.Log,
 		Restart: func() {
@@ -78,6 +87,28 @@ func newCopies(dataDir string, o *store.Options) (*copies, error) {
 		},
 	})
 	return c, err
+}
+
+// noteEvery is how often note looks again, for a disk that was full.
+const noteEvery = 10 * time.Minute
+
+// note writes down until ctx ends whether anybody can sign in, and makes no backup: the night
+// after the repair then removes none. Next needs an hour for that, which nobody can read from
+// a store that does not open, so it is asked of other Backups, and State reports no night as
+// late that there was not.
+func (c *copies) note(ctx context.Context) {
+	look, err := backup.New(c.conf)
+	if err != nil { // newCopies has made one of the same
+		<-ctx.Done()
+		return
+	}
+	for ctx.Err() == nil {
+		look.Next(ctx, time.Now(), 0)
+		select {
+		case <-ctx.Done():
+		case <-time.After(noteEvery):
+		}
+	}
 }
 
 // nobodySignsIn reports that nobody can look at the backups and take one back: the API is
@@ -139,6 +170,10 @@ func runStore(args []string, stdout, stderr io.Writer) int {
 	if err == nil { // the command itself says what it does, and the log only what it cannot
 		log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: log, Build: version, KeyFile: cfg.KeyPath, Place: backupPlace})
+		conf.KeyGone = func() bool { // whoever stops a running manade then loses its key
+			_, e := sealed.OpenKeyFileReadOnly(ctx, cfg.KeyPath)
+			return e != nil
+		}
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "manade store:", err)

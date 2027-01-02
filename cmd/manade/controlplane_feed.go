@@ -160,6 +160,13 @@ func (a *feed) run(ctx context.Context) {
 	}
 }
 
+// named reports that a machine or a kind of job has that name.
+func (a *feed) named(name string) bool {
+	c := a.config.Load()
+	return c != nil && (slices.ContainsFunc(c.Hosts, func(h config.Host) bool { return h.Name == name }) ||
+		slices.ContainsFunc(c.Profiles, func(p config.Profile) bool { return p.Name == name }))
+}
+
 // goesOn renews run's lease.
 func (a *feed) goesOn() {
 	now := time.Now()
@@ -458,6 +465,7 @@ func (a *feed) settings(ctx context.Context) (s *pool.Settings, changed bool, er
 	a.places.Store(places)
 	if a.last == nil || a.last.revision != now.revision {
 		a.r.level.Set(set.Log.Level.Slog())
+		a.r.form.Set(set.Log.Format.Slog())
 		a.stopped = stoppedBy(known.Settings, a.r.log)
 	}
 	changed = a.last == nil || a.last.revision != now.revision || a.last.confirmed != now.confirmed || !maps.Equal(a.last.sides, now.sides) || !reflect.DeepEqual(a.last.scopes, now.scopes) || !reflect.DeepEqual(a.last.repos, now.repos) || !slices.Equal(a.last.out, now.out)

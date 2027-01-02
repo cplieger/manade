@@ -35,7 +35,7 @@ type wrote struct {
 
 func (w *wrote) in(form slogx.Format, now time.Time) alertrules.Entry {
 	var out bytes.Buffer
-	h, _ := slogx.NewHandler(slogx.Options{Output: &out, Format: form})
+	h, _, _ := slogx.NewHandler(slogx.Options{Output: &out, Format: form})
 	args := w.fields
 	if w.msg == "controlplane.figures.measured" {
 		for _, name := range []string{"poll_age_seconds", "queue_read_late_seconds", "reconcile_late_seconds", "housekeeping_late_seconds", "image_check_late_seconds", "head_wait_seconds", "assigned_unstarted", "runner_starts_failing"} {

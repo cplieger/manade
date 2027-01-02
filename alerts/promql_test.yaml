@@ -153,7 +153,7 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="store_saves_failing", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="store_unreadable", job="manade", instance="manade:29261"}'
+      - series: 'manade_condition{code="store_unreadable", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="tls_files_expiring", job="manade", instance="manade:29261"}'
         values: 1x100
@@ -594,10 +594,11 @@ tests:
           - exp_labels:
               severity: critical
               code: store_unreadable
+              id: manade
               job: manade
               instance: manade:29261
             exp_annotations:
-              summary: "manade: store_unreadable "
+              summary: "manade: store_unreadable manade"
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
@@ -688,6 +689,8 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="jobs_without_profile", id="12", job="manade", instance="manade:29261"}'
         values: 1x100
+      - series: 'manade_condition{code="mail_failing", job="manade", instance="manade:29261"}'
+        values: 1x100
       - series: 'manade_condition{code="settings_unconfirmed", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="runner_outdated", id="small", job="manade", instance="manade:29261"}'
@@ -725,6 +728,17 @@ tests:
               instance: manade:29261
             exp_annotations:
               summary: "manade: account_rights_missing 5"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: mail_failing
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: mail_failing "
               description: >
                 Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,

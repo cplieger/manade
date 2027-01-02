@@ -26,13 +26,12 @@ You need none of them to start. The container of manade reads these:
 | `HTTPS_PROXY` | The proxy on the way to GitHub. See [Use a proxy](github.md#use-a-proxy) | _(unset)_ |
 | `HTTP_PROXY` | The proxy for plain HTTP | _(unset)_ |
 | `NO_PROXY` | Names that need no proxy | _(unset)_ |
-| `LOG_FORMAT` | The form of the log: `json`, or `text` for lines of `name=value` | `json` |
 
 To change a port on your computer, change the number before the colon under `ports`. The variables change the port inside the container.
 
 `DATA_DIR` and `KEY_PATH` have to be absolute paths, and two ports cannot be the same. If a value is wrong, manade does not start. Its log then says `app.start.failed` and names the variable.
 
-manade has no variable for its log level. It is [a setting in the app](#log).
+manade has no variables for its log. How much it logs, and in which form, are [settings in the app](#log).
 
 ## Variables of a machine
 
@@ -107,7 +106,10 @@ An API key needs the right `history` for such a save, and you need to have signe
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `level` | `info` | How much manade logs: `debug`, `info`, `warn` or `error`. Each machine has its own `LOG_LEVEL` |
+| `level` | `info` | How much manade logs: `debug`, `info`, `warn` or `error` |
+| `format` | `json` | The form of the log: `json`, or `text` for lines of `name=value` |
+
+Both count from the next line on. The first lines after a start are always JSON, until manade has read its settings. Each machine has its own `LOG_LEVEL` and `LOG_FORMAT`.
 
 ### Installation
 
@@ -191,6 +193,28 @@ docker exec manade /manade admin reset-reach
 | --- | --- | --- |
 | `second_factor` | `true` | Whether the sign-in asks for a second factor beside the password |
 | `owner_passwords_only` | `false` | It changes nothing, since manade has one person |
+
+### Mail
+
+With a mail server you can get back in by yourself when you have forgotten your password. manade sends no other mails than those about your sign-in.
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `enabled` | `false` | Whether manade sends mails |
+| `host` | _(empty)_ | The mail server, by its name or IP address |
+| `port` | `587` | Its port. `465` is usual for `tls` |
+| `encryption` | `starttls` | `tls`, `starttls` or `none`. `none` is for a relay at home and takes no name and no password |
+| `from` | _(empty)_ | The address that the mails come from |
+| `username` | _(empty)_ | Your name at the mail server, if it asks for one |
+| `certificate` | _(empty)_ | The certificate of your own authority, as text, for a mail server at home |
+
+The password of the mail server goes into `secrets.password` of the same call. manade seals it and never shows it again.
+
+1. Give manade an [address](#address), since the link in a mail begins with it.
+2. Save the mail server with [`signin.mail.save`](api-reference.md#put-apisigninmail-signinmailsave), and send yourself a mail with [`signin.mail.test`](api-reference.md#post-apisigninmailtest-signinmailtest).
+3. Confirm your own address. [`auth.address.begin`](api-reference.md#post-apiauthaddressbegin-authaddressbegin) sends six digits to it, and [`auth.address.finish`](api-reference.md#post-apiauthaddressfinish-authaddressfinish) takes them. Without this step no link goes out.
+
+If the mail server takes no mail, the status says [`mail_failing`](monitoring.md#sign-in-and-certificates).
 
 ### Stay
 

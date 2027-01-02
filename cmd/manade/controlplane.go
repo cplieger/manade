@@ -8,7 +8,7 @@ import (
 	stdlog "log"
 	"log/slog"
 	"net"
-	"net/netip"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -18,10 +18,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/memlimit"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
@@ -81,7 +83,7 @@ func notStarted(log *slog.Logger, stage string, err error, more ...any) int {
 // starting while the store opens and draining until the pool has shut down.
 func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	failed := measure.NewErrorsLogged()
-	level := logTo(stderr, func(event string) { failed.Inc(event) })
+	level, form := logAs(stderr, slogx.JSON, func(event string) { failed.Inc(event) })
 	log := slog.Default()
 	memlimit.Set(memlimit.Config{Logger: log, Beside: storeFiles * sqlitestore.MemoryPerFile})
 	said := status.NewLog(log)
@@ -97,7 +99,7 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	}
 	opsCtx, stopOps := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopOps()
-	r := &cpRun{cfg: cfg, metrics: m, health: hc, said: said, log: log, level: level}
+	r := &cpRun{cfg: cfg, metrics: m, health: hc, said: said, log: log, level: level, form: form}
 	ops, err := httpserver.ListenOps(opsCtx, httpserver.OpsConfig{
 		Metrics: m.Handler(), Healthz: hc.handler(), Readyz: hc.readyz(), Logger: log,
 		Setting: "OPS_LISTEN_ADDR", Addr: cfg.OpsAddr, HostPolicy: r.monitoring,
@@ -179,8 +181,13 @@ type cpRun struct {
 	log *slog.Logger
 	// said has the conditions as they were last looked at.
 	said *health.ConditionLog
-	// level is what log writes at least, info until the settings say.
+	// level is what log writes at least, and form how: info and JSON until the settings say.
 	level *slog.LevelVar
+	form  *slogx.FormatVar
+	// named says whether a machine or a kind of job has that name, nil without a store.
+	named func(string) bool
+	// key is the key file as the start found it.
+	key *foundKey
 	// ports are the API's, once they are open.
 	ports atomic.Pointer[httpserver.Ports]
 }
@@ -198,8 +205,12 @@ func (r *cpRun) monitoring() *httpserver.HostPolicy {
 // its history and its housekeeping over the open store until ctx ends.
 func servePool(ctx context.Context, r *cpRun) int {
 	folder := filepath.Join(r.cfg.DataDir, store.Folder)
+	r.key = findKey(ctx, r.cfg.KeyPath, r.log)
+	if r.key.err == nil {
+		defer r.key.Close() // a second Close is harmless
+	}
 	var saved *copies
-	way, err := signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, r.log)
+	way, err := signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, r.key.Sealer(), r.log)
 	if err != nil {
 		return notStarted(r.log, "sign_in", err)
 	}
@@ -265,7 +276,7 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 	}
 	saved.serving.Store(new(ports.serving))
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
-	parts = append(parts, part("status", watch.Run))
+	parts = append(parts, part("status", watch.Run), part("backups", saved.note))
 	if ports.ports != nil {
 		parts = append(parts, lifecycle.Part{Name: "api", Run: ports.run})
 	}
@@ -296,12 +307,9 @@ func watched(st *store.Store) lifecycle.Part {
 	return lifecycle.Part{Name: "store", Last: true, Run: func(ctx context.Context) error { return storeEnds(ctx, st) }}
 }
 
-// proxies are the reverse proxies whose word counts now, by the settings that the ports are at.
-func (r *cpRun) proxies() []netip.Prefix {
-	if p := r.ports.Load(); p != nil {
-		return p.TrustedProxies().Live()
-	}
-	return nil
+// visitor says who q comes from. Nobody asks before the ports are open.
+func (r *cpRun) visitor(q *http.Request) access.ClientAddr {
+	return access.ClientAddr(r.ports.Load().Visitor(q))
 }
 
 // admin opens the socket of the commands on the server, nil where it does not open.
@@ -333,7 +341,7 @@ func (r *cpRun) commands(st *store.Store, keys *keyFile, ports *apiPorts, aln ne
 
 // keys opens the key file for st, and has ends close it.
 func (r *cpRun) keys(ctx context.Context, st *store.Store, saved *copies, ends *open) (*keyFile, error) {
-	keys, err := openKeys(ctx, r.cfg.KeyPath, st, r.log)
+	keys, err := openKeys(ctx, r.key, st, r.log)
 	if err != nil {
 		return nil, err
 	}
@@ -394,6 +402,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		return notStarted(r.log, "github", err, "detail", "the way to GitHub could not be built")
 	}
 	*ends = append(*ends, func(ctx context.Context) error { source.close(ctx); return nil })
+	r.named = source.named
 	first, err := source.first(ctx)
 	if err != nil {
 		return notStarted(r.log, "accounts", err, "detail", "manade could not work out whom it serves")

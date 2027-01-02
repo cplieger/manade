@@ -9,10 +9,10 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
-	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/signin"
 )
 
 // ConditionCode is the kind of a condition.
@@ -64,7 +64,6 @@ const (
 	codeRunnerVariableNotSet ConditionCode = "runner_variable_not_set"
 	codeJobsUnmatched        ConditionCode = "jobs_without_profile"
 	codeJobsHeld             ConditionCode = "jobs_held"
-	codeStoreUnreadable      ConditionCode = "store_unreadable"
 	codeAPIClosed            ConditionCode = "api_closed"
 )
 
@@ -181,6 +180,5 @@ var Codes = slices.Concat(health.Codes{
 		reading(number(factWaiting, "How many jobs."))),
 	code(codeJobsHeld, "", health.LevelProblem, "manade starts no job and changes nothing at GitHub before somebody has confirmed the settings, as after a backup was brought back. Running jobs end as usual. Look at the settings, and call settings.confirm."),
 	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. Jobs run on where only this is wrong. The log says which one to repair before manade is started anew. Only the metric and the log have this, since the API cannot answer then.")),
-	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong and no job starts. The log says why. What was wrong before stays beside it.")),
 	codeDataReach, urgent(health.KeyFileMissing()), urgent(health.KeyFileForeign()), health.KeyFileOlder(), health.KeyFileUnusable(), health.KeyFileGone(),
-}, httpserver.ConditionCodes(), settingsapi.ConditionCodes(), settings.ConditionCodes(), sqlitestore.ConditionCodes(), backup.ConditionCodes())
+}, httpserver.ConditionCodes(), settingsapi.ConditionCodes(), signin.ConditionCodes(), sqlitestore.ConditionCodes(), backup.ConditionCodes())

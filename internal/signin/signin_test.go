@@ -24,7 +24,7 @@ import (
 // theFile is the file of the people with what manade needs in it, and the settings there.
 func theFile(t *testing.T, older bool) (*sqlitestore.DB, *signin.Settings) {
 	t.Helper()
-	set, err := signin.NewSettings(func(context.Context) bool { return older }, slog.New(slog.DiscardHandler))
+	set, err := signin.NewSettings(func(context.Context) bool { return older }, nil, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

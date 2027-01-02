@@ -105,7 +105,7 @@ To bring back the settings alone, without a restart, use [`backups.settings`](ap
 
 ### If the data of today is damaged
 
-You can still sign in, since your account is in a file of its own. manade starts no job, and `status.get` has the code `store_damaged` with the name of the file in `id`.
+You can still sign in, since your account is in a file of its own. manade starts no job, and `status.get` has the code `store_unreadable` with the name of the file in `id` and the reason `damaged`.
 
 `backups.runs` then has `today_unreadable:manade` in `asks`, because what only the file of today has would be lost. That is what happened since the backup. The restore above is refused until you agree to that in `agreed`:
 

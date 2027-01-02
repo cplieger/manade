@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin/signintest"
 	"github.com/cplieger/manade/internal/status"
@@ -129,6 +130,45 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		}
 		if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusOK {
 			t.Errorf("/healthz = %d %s, want 200, since a restart loses the key", code, body)
+		}
+		// Somebody swaps it in one step, so that a file is there all the time.
+		swap := func(file []byte) {
+			if err := errors.Join(os.WriteFile(key+".new", file, 0o600), os.Rename(key+".new", key)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		swap(right)
+		if got := wrong(t, asks); got != nil {
+			t.Errorf("with the same key in a new file the status names %q", got)
+		}
+		swap(foreign)
+		if got := wrong(t, asks); !slices.Equal(got, []string{"key_file_gone"}) {
+			t.Errorf("with another key swapped in the status names %q, want key_file_gone", got)
+		}
+		for what, file := range map[string][]byte{"another key": foreign, "no key": []byte("no key")} {
+			if err := os.WriteFile(key, file, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := wrong(t, asks); !slices.Equal(got, []string{"key_file_gone"}) {
+				t.Errorf("with %s in its place the status names %q, want still key_file_gone", what, got)
+			}
+		}
+		if err := os.Remove(key); err != nil {
+			t.Fatal(err)
+		}
+		person.Jar = program.owner.Jar
+		var runs []backupapi.Run
+		for wait := time.Now().Add(20 * time.Second); len(runs) == 0 && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+			runs = read[backupapi.Runs](t, person.call(t, http.MethodGet, "/api/backups/runs", nil), http.StatusOK).Runs
+		}
+		if len(runs) == 0 {
+			t.Fatal("no backup is named")
+		}
+		refusal(t, person.call(t, http.MethodPost, "/api/backups/restore", backupapi.Restore{Run: runs[0].Run, Agreed: runs[0].Asks}, "Account-Expect", program.hint), http.StatusConflict, "backup_key_file_gone")
+		t.Setenv("DATA_DIR", dir)
+		var said bytes.Buffer
+		if code := runStore([]string{"reset", "manade", "accounts"}, &said, &said); code == 0 || !strings.Contains(said.String(), "Do not stop it") {
+			t.Errorf("the command on the server ends with %d and says %q, want that nobody stops manade now", code, &said)
 		}
 		start := map[string]string{"return_to": person.base + "/apps"}
 		refusal(t, asks.call(t, http.MethodPost, "/api/connections/start-app", start), http.StatusServiceUnavailable, "key_file_missing")

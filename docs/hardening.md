@@ -59,6 +59,8 @@ manade has one person, its owner. A sign-in needs the password, of at least 15 c
 
 A sign-in ends after 30 minutes without use, or after 7 days on a device that you marked as trusted. You can [change both times](configuration.md#stay). Some steps need a sign-in that is at most 10 minutes old, such as bringing a backup back or making a join code.
 
+With a [mail server](configuration.md#mail), a link in a mail lets you choose a new password. manade still asks for your authenticator app. If you have switched the second factor off, your mailbox alone opens manade.
+
 If you cannot sign in any more, `docker exec manade /manade admin temporary-password NAME` on the server prints a password that works once within a day. It removes your API keys, unless you add `--keep-keys`. With `--reset-second-factor` it also removes the authenticator app and the recovery code. [The setup page](setup-by-api.md#if-you-cannot-sign-in-any-more) shows each step.
 
 [`auth.security_log`](api-reference.md#get-apiauthsecurity-log-authsecurity_log) lists what happened to your account. [`journal.list`](api-reference.md#get-apijournal-journallist) lists who changed what in manade.
