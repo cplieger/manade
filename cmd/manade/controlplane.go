@@ -9,7 +9,7 @@ import (
 	stdlog "log"
 	"log/slog"
 	"net"
-	"net/netip"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/lifecycle"
@@ -311,12 +312,9 @@ func watched(st *store.Store) lifecycle.Part {
 	return lifecycle.Part{Name: "store", Last: true, Run: func(ctx context.Context) error { return storeEnds(ctx, st) }}
 }
 
-// proxies are the reverse proxies whose word counts now, by the settings that the ports are at.
-func (r *cpRun) proxies() []netip.Prefix {
-	if p := r.ports.Load(); p != nil {
-		return p.TrustedProxies().Live()
-	}
-	return nil
+// visitor says who q comes from. Nobody asks before the ports are open.
+func (r *cpRun) visitor(q *http.Request) access.ClientAddr {
+	return access.ClientAddr(r.ports.Load().Visitor(q))
 }
 
 // admin opens the socket of the commands on the server, nil where it does not open.
