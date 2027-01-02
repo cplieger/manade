@@ -58,7 +58,7 @@ type Options struct {
 // complete fills in what a caller has left out.
 func (o *Options) complete() (err error) {
 	if o.SignIn == nil {
-		o.SignIn, err = signin.NewSettings(nil, o.Log)
+		o.SignIn, err = signin.NewSettings(nil, nil, o.Log)
 	}
 	return err
 }
@@ -160,7 +160,7 @@ const closeWait = 30 * time.Second
 func (s *Store) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), closeWait)
 	defer cancel()
-	return s.set.Close(ctx)
+	return errors.Join(s.signIn.Close(ctx), s.set.Close(ctx))
 }
 
 // Stopped is closed once nobody knows whether a save is on the disk. Every

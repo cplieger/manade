@@ -16,12 +16,15 @@ Version\: `1.0`
   - [Streams and live lists](#streams-and-live-lists)
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
+- [In common](#in-common)
 - [Area `accounts`](#area-accounts)
   - [`GET /api/accounts/{id}` accounts.get](#get-apiaccountsid-accountsget) - Read an account at GitHub
   - [`GET /api/accounts` accounts.list](#get-apiaccounts-accountslist) - List the accounts at GitHub
   - [`PUT /api/accounts/{id}` accounts.save](#put-apiaccountsid-accountssave) - Save an account at GitHub
 - [Area `auth`](#area-auth)
   - [`GET /api/auth/activity` auth.activity](#get-apiauthactivity-authactivity) - Answers a page of what happened on the account, and the tries to sign in that failed
+  - [`POST /api/auth/address/begin` auth.address.begin](#post-apiauthaddressbegin-authaddressbegin) - Sends six digits to the address the signed-in account wants to have, or confirms with them the one it has; without mail the new address is the account's at once
+  - [`POST /api/auth/address/finish` auth.address.finish](#post-apiauthaddressfinish-authaddressfinish) - Takes the six digits and gives the signed-in account the address they were sent to, confirmed
   - [`GET /api/auth/apikeys` auth.apikeys](#get-apiauthapikeys-authapikeys) - Lists the account's API keys, which a person needs no permission for and an API key needs api\_keys for
   - [`POST /api/auth/apikeys` auth.apikeys.create](#post-apiauthapikeys-authapikeyscreate) - Creates an API key and answers its secret once
   - [`DELETE /api/auth/apikeys/{id}` auth.apikeys.delete](#delete-apiauthapikeysid-authapikeysdelete) - Revokes one of the account's API keys, which a person needs no permission for and an API key needs api\_keys for
@@ -34,16 +37,17 @@ Version\: `1.0`
   - [`GET /api/auth/browsers` auth.browsers](#get-apiauthbrowsers-authbrowsers) - Lists the browsers the account knows, since the person has signed in on them
   - [`DELETE /api/auth/browsers/{id}` auth.browsers.delete](#delete-apiauthbrowsersid-authbrowsersdelete) - Forgets one of the account's browsers and ends its sessions
   - [`POST /api/auth/browsers/forget-others` auth.browsers.forget\_others](#post-apiauthbrowsersforget-others-authbrowsersforget_others) - Ends every session of the account but the current one, and forgets every browser but its own
-  - [`POST /api/auth/login/code` auth.login.code](#post-apiauthlogincode-authlogincode) - Completes a pending sign-in with an authenticator app code or, after a temporary password, answers the step that sets a new credential
+  - [`POST /api/auth/login/code` auth.login.code](#post-apiauthlogincode-authlogincode) - Completes a pending sign-in with an authenticator app code or, after a temporary password or a link by mail, answers the step that sets a new credential
+  - [`POST /api/auth/login/link` auth.login.link](#post-apiauthloginlink-authloginlink) - Opens a link for a new password and answers the step that asks for the second factor or for the new password; the old one stays in force until the last step
   - [`POST /api/auth/login/passkey/begin` auth.login.passkey.begin](#post-apiauthloginpasskeybegin-authloginpasskeybegin) - Starts a passkey sign-in, unless the request's Origin header names another page
   - [`POST /api/auth/login/passkey/finish` auth.login.passkey.finish](#post-apiauthloginpasskeyfinish-authloginpasskeyfinish) - Finishes a passkey sign-in and answers the session
   - [`POST /api/auth/login/password` auth.login.password](#post-apiauthloginpassword-authloginpassword) - Signs in with a password and answers a session or a pending sign-in
-  - [`POST /api/auth/login/recovery-code` auth.login.recovery\_code](#post-apiauthloginrecovery-code-authloginrecovery_code) - Checks a recovery code on a pending sign-in and answers the next step\: enrolling a new second factor or, after a temporary password, setting a new credential
+  - [`POST /api/auth/login/recovery-code` auth.login.recovery\_code](#post-apiauthloginrecovery-code-authloginrecovery_code) - Checks a recovery code on a pending sign-in and answers the next step\: enrolling a new second factor or, after a temporary password or a link by mail, setting a new credential
   - [`POST /api/auth/login/second-passkey/begin` auth.login.second\_passkey.begin](#post-apiauthloginsecond-passkeybegin-authloginsecond_passkeybegin) - Starts the passkey assertion that completes a pending sign-in, unless the request's Origin header names another page
-  - [`POST /api/auth/login/second-passkey/finish` auth.login.second\_passkey.finish](#post-apiauthloginsecond-passkeyfinish-authloginsecond_passkeyfinish) - Finishes the passkey assertion that completes a pending sign-in or, after a temporary password, answers the step that sets a new credential
-  - [`POST /api/auth/login/set-passkey/begin` auth.login.set\_passkey.begin](#post-apiauthloginset-passkeybegin-authloginset_passkeybegin) - Starts the passkey registration that replaces a temporary password, unless the request's Origin header names another page
-  - [`POST /api/auth/login/set-passkey/finish` auth.login.set\_passkey.finish](#post-apiauthloginset-passkeyfinish-authloginset_passkeyfinish) - Finishes the passkey registration that replaces a temporary password and answers the credential set, with no session
-  - [`POST /api/auth/login/set-password` auth.login.set\_password](#post-apiauthloginset-password-authloginset_password) - Sets the password chosen after a temporary password and answers the credential set, with no session, or a pending sign-in
+  - [`POST /api/auth/login/second-passkey/finish` auth.login.second\_passkey.finish](#post-apiauthloginsecond-passkeyfinish-authloginsecond_passkeyfinish) - Finishes the passkey assertion that completes a pending sign-in or, after a temporary password or a link by mail, answers the step that sets a new credential
+  - [`POST /api/auth/login/set-passkey/begin` auth.login.set\_passkey.begin](#post-apiauthloginset-passkeybegin-authloginset_passkeybegin) - Starts the passkey registration that replaces a temporary password, or the password a link by mail is for, unless the request's Origin header names another page
+  - [`POST /api/auth/login/set-passkey/finish` auth.login.set\_passkey.finish](#post-apiauthloginset-passkeyfinish-authloginset_passkeyfinish) - Finishes the passkey registration that replaces a temporary password, or the password a link by mail is for, and answers the credential set, with no session
+  - [`POST /api/auth/login/set-password` auth.login.set\_password](#post-apiauthloginset-password-authloginset_password) - Sets the password chosen after a temporary password or a link by mail and answers the credential set, with no session, or a pending sign-in
   - [`POST /api/auth/logout` auth.logout](#post-apiauthlogout-authlogout) - Ends the presented session and clears its cookie
   - [`GET /api/auth/me` auth.me](#get-apiauthme-authme) - Answers the signed-in account, its session and its sign-in methods
   - [`GET /api/auth/passkeys` auth.passkeys](#get-apiauthpasskeys-authpasskeys) - Lists the account's passkeys
@@ -51,6 +55,7 @@ Version\: `1.0`
   - [`POST /api/auth/passkeys/finish` auth.passkeys.finish](#post-apiauthpasskeysfinish-authpasskeysfinish) - Finishes registering a passkey and answers it with any new recovery code
   - [`POST /api/auth/passkeys/{id}/remove` auth.passkeys.remove](#post-apiauthpasskeysidremove-authpasskeysremove) - Removes one of the account's passkeys
   - [`POST /api/auth/passkeys/{id}/rename` auth.passkeys.rename](#post-apiauthpasskeysidrename-authpasskeysrename) - Renames one of the account's passkeys
+  - [`POST /api/auth/password/forgot` auth.password.forgot](#post-apiauthpasswordforgot-authpasswordforgot) - Sends a link for a new password by mail to the address, when an account has it that may use one; the answer is the same for every address
   - [`POST /api/auth/password/remove` auth.password.remove](#post-apiauthpasswordremove-authpasswordremove) - Removes the account's password
   - [`POST /api/auth/password/set` auth.password.set](#post-apiauthpasswordset-authpasswordset) - Sets or changes the account's password and answers any new recovery code
   - [`POST /api/auth/pending/passkey/begin` auth.pending.passkey.begin](#post-apiauthpendingpasskeybegin-authpendingpasskeybegin) - Starts the passkey registration a pending sign-in enrols, unless the request's Origin header names another page
@@ -192,6 +197,10 @@ Version\: `1.0`
   - [`PUT /api/signin/factors` signin.factors.save](#put-apisigninfactors-signinfactorssave) - Save the settings How people sign in
   - [`POST /api/signin/factors/check` signin.factors.save.check](#post-apisigninfactorscheck-signinfactorssavecheck) - Check signin.factors.save
   - [`POST /api/signin/import` signin.import](#post-apisigninimport-signinimport) - Bring a file of settings in
+  - [`GET /api/signin/mail` signin.mail.get](#get-apisigninmail-signinmailget) - Read the settings Mail
+  - [`PUT /api/signin/mail` signin.mail.save](#put-apisigninmail-signinmailsave) - Save the settings Mail
+  - [`POST /api/signin/mail/check` signin.mail.save.check](#post-apisigninmailcheck-signinmailsavecheck) - Check signin.mail.save
+  - [`POST /api/signin/mail/test` signin.mail.test](#post-apisigninmailtest-signinmailtest) - Send a test mail
   - [`GET /api/signin/reach` signin.reach.get](#get-apisigninreach-signinreachget) - Read the settings Proxies, certificate and monitoring
   - [`PUT /api/signin/reach` signin.reach.save](#put-apisigninreach-signinreachsave) - Save the settings Proxies, certificate and monitoring
   - [`POST /api/signin/reach/check` signin.reach.save.check](#post-apisigninreachcheck-signinreachsavecheck) - Check signin.reach.save
@@ -212,7 +221,10 @@ Version\: `1.0`
   - [Shape `ActivityEntryView`](#shape-activityentryview)
   - [Shape `ActivityView`](#shape-activityview)
   - [Shape `Address`](#shape-address)
+  - [Shape `AddressCodeRequest`](#shape-addresscoderequest)
   - [Shape `AddressInput`](#shape-addressinput)
+  - [Shape `AddressRequest`](#shape-addressrequest)
+  - [Shape `AddressWaitingView`](#shape-addresswaitingview)
   - [Shape `Allow`](#shape-allow)
   - [Shape `AllowInput`](#shape-allowinput)
   - [Shape `AppAt`](#shape-appat)
@@ -263,6 +275,7 @@ Version\: `1.0`
   - [Shape `Effect`](#shape-effect)
   - [Shape `Egress`](#shape-egress)
   - [Shape `EgressInput`](#shape-egressinput)
+  - [Shape `Encryption`](#shape-encryption)
   - [Shape `EnrolledResponse`](#shape-enrolledresponse)
   - [Shape `EnrolmentOutcome`](#shape-enrolmentoutcome)
   - [Shape `Envelope`](#shape-envelope)
@@ -372,6 +385,12 @@ Version\: `1.0`
   - [Shape `LogLevel`](#shape-loglevel)
   - [Shape `LogOrder`](#shape-logorder)
   - [Shape `LoginRequest`](#shape-loginrequest)
+  - [Shape `Mail`](#shape-mail)
+  - [Shape `MailInput`](#shape-mailinput)
+  - [Shape `MailOutcome`](#shape-mailoutcome)
+  - [Shape `MailSecrets`](#shape-mailsecrets)
+  - [Shape `MailTest`](#shape-mailtest)
+  - [Shape `MailTested`](#shape-mailtested)
   - [Shape `MeResponse`](#shape-meresponse)
   - [Shape `MethodsView`](#shape-methodsview)
   - [Shape `Mount`](#shape-mount)
@@ -399,11 +418,13 @@ Version\: `1.0`
   - [Shape `PasskeyStepOutcome`](#shape-passkeystepoutcome)
   - [Shape `PasskeyView`](#shape-passkeyview)
   - [Shape `PasswordChangeRequest`](#shape-passwordchangerequest)
+  - [Shape `PasswordForgotRequest`](#shape-passwordforgotrequest)
   - [Shape `PasswordLengthView`](#shape-passwordlengthview)
   - [Shape `PasswordRemoveRequest`](#shape-passwordremoverequest)
   - [Shape `PasswordRequest`](#shape-passwordrequest)
   - [Shape `Past`](#shape-past)
   - [Shape `Pending`](#shape-pending)
+  - [Shape `PendingByLink`](#shape-pendingbylink)
   - [Shape `PendingTOTPBeginResponse`](#shape-pendingtotpbeginresponse)
   - [Shape `Pool`](#shape-pool)
   - [Shape `PoolInput`](#shape-poolinput)
@@ -474,6 +495,7 @@ Version\: `1.0`
   - [Shape `Save_History_NoSecrets`](#shape-save_history_nosecrets)
   - [Shape `Save_Installation_NoSecrets`](#shape-save_installation_nosecrets)
   - [Shape `Save_Log_NoSecrets`](#shape-save_log_nosecrets)
+  - [Shape `Save_Mail_MailSecrets`](#shape-save_mail_mailsecrets)
   - [Shape `Save_Pool_NoSecrets`](#shape-save_pool_nosecrets)
   - [Shape `Save_Reach_NoSecrets`](#shape-save_reach_nosecrets)
   - [Shape `Save_Settings_NoSecrets`](#shape-save_settings_nosecrets)
@@ -490,6 +512,7 @@ Version\: `1.0`
   - [Shape `SeriesFrame`](#shape-seriesframe)
   - [Shape `SessionRenewedResponse`](#shape-sessionrenewedresponse)
   - [Shape `SessionView`](#shape-sessionview)
+  - [Shape `SetPasskeyBeginRequest`](#shape-setpasskeybeginrequest)
   - [Shape `SetPasswordRequest`](#shape-setpasswordrequest)
   - [Shape `Settings`](#shape-settings)
   - [Shape `SettingsInput`](#shape-settingsinput)
@@ -519,6 +542,7 @@ Version\: `1.0`
   - [Shape `Tmpfs`](#shape-tmpfs)
   - [Shape `TmpfsInput`](#shape-tmpfsinput)
   - [Shape `TokenKind`](#shape-tokenkind)
+  - [Shape `TokenRequest`](#shape-tokenrequest)
   - [Shape `TokenResult`](#shape-tokenresult)
   - [Shape `Trouble`](#shape-trouble)
   - [Shape `Upstream`](#shape-upstream)
@@ -531,6 +555,7 @@ Version\: `1.0`
   - [Shape `View_History`](#shape-view_history)
   - [Shape `View_Installation`](#shape-view_installation)
   - [Shape `View_Log`](#shape-view_log)
+  - [Shape `View_Mail`](#shape-view_mail)
   - [Shape `View_Pool`](#shape-view_pool)
   - [Shape `View_Reach`](#shape-view_reach)
   - [Shape `View_Settings`](#shape-view_settings)
@@ -722,6 +747,31 @@ Anything else, such as an undeclared 2xx or a 300\: `decode`.
 
 A body read that fails after the headers, under rule 6 or 7, is `truncated`, or `cancelled` or `timeout` when the caller's signal or the timeout aborted it.
 
+## In common
+
+Each call says which of these headers it requires. Any other is optional, unless its description says when to send it or to leave it out.
+
+Headers that several calls take
+
+| Name | Type | Constraints | Description |
+| --- | --- | --- | --- |
+| `Account-Expect` | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+| `Account-Expect` (2) | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+| `If-Match` | string | | |
+| `Wire-Version` | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `X-Auth-Ceremony` | string | `1` to `4096` bytes; pattern `"^[\\x20-\\x7E]*$"` | |
+| `X-Auth-Trusted-Device` | boolean | | |
+
+Errors that every call can answer
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
 ## Area `accounts`
 
 The people and organizations at GitHub whose repositories manade serves, all of them or the chosen ones.
@@ -735,6 +785,8 @@ Answers one account, by GitHub's number of it, as accounts.list does.
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of accounts.get
 
@@ -752,18 +804,16 @@ Errors of accounts.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`account_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`account_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/accounts` accounts.list
@@ -777,6 +827,8 @@ Access\: an API key with scope `view`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `name`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of accounts.list
 
@@ -796,18 +848,15 @@ Errors of accounts.list
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/accounts/{id}` accounts.save
@@ -824,14 +873,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it aga
 
 Request body\: JSON [`SaveGitHubAccount`](#shape-savegithubaccount)
 
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of accounts.save
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of accounts.save
 
@@ -843,11 +893,10 @@ Errors of accounts.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`account_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`account_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -855,9 +904,8 @@ Errors of accounts.save
 | 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `auth`
@@ -879,6 +927,8 @@ Person only\: Reachable only by a person's own session, stepped up where the row
 Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of auth.activity
 
@@ -907,13 +957,115 @@ Errors of auth.activity
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_query`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_query`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `POST /api/auth/address/begin` auth.address.begin
+
+Sends six digits to the address the signed-in account wants to have, or confirms with them the one it has; without mail the new address is the account's at once
+
+Sends six digits to the address the signed-in account wants to have, or confirms with them the one it has; without mail the new address is the account's at once.
+
+Access\: a signed-in session, after a recent step-up, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`AddressRequest`](#shape-addressrequest)
+
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
+Answers of auth.address.begin
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`MeResponse`](#shape-meresponse) |
+
+Reasons of auth.address.begin
+
+| Code | Reasons |
+| --- | --- |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
+| `auth_username_invalid` | `disallowed_character`, `empty`, `not_an_address`, `too_long` |
+| `bad_body` | `body`, `malformed_json`, `trailing_data` |
+| `invalid_body` | `body`, `unknown_field` |
+| `unsupported_media_type` | `content_type` |
+
+Errors of auth.address.begin
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_username_invalid`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
+| 409 Conflict | [`auth_username_taken`](#errors), [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 503 Service Unavailable | [`mail_busy`](#errors), [`accounts_unavailable`](#errors) |
+
+### `POST /api/auth/address/finish` auth.address.finish
+
+Takes the six digits and gives the signed-in account the address they were sent to, confirmed
+
+Takes the six digits and gives the signed-in account the address they were sent to, confirmed.
+
+Access\: a signed-in session, after a recent step-up, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`AddressCodeRequest`](#shape-addresscoderequest)
+
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
+Answers of auth.address.finish
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`MeResponse`](#shape-meresponse) |
+
+Reasons of auth.address.finish
+
+| Code | Reasons |
+| --- | --- |
+| `auth_code_invalid` | `code_expired`, `code_invalid` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
+| `bad_body` | `body`, `malformed_json`, `trailing_data` |
+| `invalid_body` | `body`, `unknown_field` |
+| `unsupported_media_type` | `content_type` |
+
+Errors of auth.address.finish
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors), [`auth_code_invalid`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
+| 409 Conflict | [`auth_username_taken`](#errors), [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `GET /api/auth/apikeys` auth.apikeys
@@ -929,6 +1081,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `api_keys` o
 Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.apikeys
 
@@ -947,14 +1101,11 @@ Errors of auth.apikeys
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/apikeys` auth.apikeys.create
@@ -977,12 +1128,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`NewKeyRequest`](#shape-newkeyrequest)
 
-Parameters of auth.apikeys.create
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.apikeys.create
 
@@ -1005,16 +1153,13 @@ Errors of auth.apikeys.create
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_unknown_right`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_unknown_right`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`auth_key_label_taken`](#errors), [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `DELETE /api/auth/apikeys/{id}` auth.apikeys.delete
@@ -1033,13 +1178,15 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of auth.apikeys.delete
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
 Answers of auth.apikeys.delete
 
@@ -1058,14 +1205,11 @@ Errors of auth.apikeys.delete
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/apikeys/{id}/pause` auth.apikeys.pause
@@ -1086,13 +1230,15 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of auth.apikeys.pause
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
 Answers of auth.apikeys.pause
 
@@ -1110,13 +1256,10 @@ Errors of auth.apikeys.pause
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/apikeys/{id}/rename` auth.apikeys.rename
@@ -1137,13 +1280,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`NameRequest`](#shape-namerequest)
 
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of auth.apikeys.rename
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
 Answers of auth.apikeys.rename
 
@@ -1165,16 +1310,13 @@ Errors of auth.apikeys.rename
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`auth_key_label_taken`](#errors), [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/apikeys/{id}/resume` auth.apikeys.resume
@@ -1195,13 +1337,15 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of auth.apikeys.resume
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
 Answers of auth.apikeys.resume
 
@@ -1221,13 +1365,10 @@ Errors of auth.apikeys.resume
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/apikeys/{id}/rights` auth.apikeys.rights
@@ -1250,13 +1391,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`KeyRightsRequest`](#shape-keyrightsrequest)
 
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of auth.apikeys.rights
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
 Answers of auth.apikeys.rights
 
@@ -1279,15 +1422,12 @@ Errors of auth.apikeys.rights
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_unknown_right`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_unknown_right`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/apikeys/{id}/rotate` auth.apikeys.rotate
@@ -1310,13 +1450,15 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of auth.apikeys.rotate
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
 Answers of auth.apikeys.rotate
 
@@ -1336,13 +1478,10 @@ Errors of auth.apikeys.rotate
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `GET /api/auth/apikeys/self` auth.apikeys.self
@@ -1358,6 +1497,8 @@ Credentials\: `key` (HTTP bearer)
 Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.apikeys.self
 
@@ -1375,14 +1516,11 @@ Errors of auth.apikeys.self
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_key_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_key_required`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `GET /api/auth/browsers` auth.browsers
@@ -1401,6 +1539,8 @@ Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of auth.browsers
 
 | Status | Answer |
@@ -1417,13 +1557,10 @@ Errors of auth.browsers
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `DELETE /api/auth/browsers/{id}` auth.browsers.delete
@@ -1444,13 +1581,15 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of auth.browsers.delete
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | exactly `32` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
 Answers of auth.browsers.delete
 
@@ -1468,13 +1607,10 @@ Errors of auth.browsers.delete
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/browsers/forget-others` auth.browsers.forget\_others
@@ -1495,12 +1631,9 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of auth.browsers.forget\_others
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.browsers.forget\_others
 
@@ -1518,20 +1651,17 @@ Errors of auth.browsers.forget\_others
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/login/code` auth.login.code
 
-Completes a pending sign-in with an authenticator app code or, after a temporary password, answers the step that sets a new credential
+Completes a pending sign-in with an authenticator app code or, after a temporary password or a link by mail, answers the step that sets a new credential
 
-Completes a pending sign-in with an authenticator app code or, after a temporary password, answers the step that sets a new credential.
+Completes a pending sign-in with an authenticator app code or, after a temporary password or a link by mail, answers the step that sets a new credential.
 
 Access\: public\: no credential
 
@@ -1545,13 +1675,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`CodeRequest`](#shape-coderequest)
 
-Parameters of auth.login.code
+Headers\: `X-Auth-Trusted-Device`, `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `X-Auth-Trusted-Device` | header | no | boolean | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.login.code
 
@@ -1572,17 +1698,65 @@ Errors of auth.login.code
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_code_invalid`](#errors), [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors), [`auth_second_factor_unavailable`](#errors) |
+
+### `POST /api/auth/login/link` auth.login.link
+
+Opens a link for a new password and answers the step that asks for the second factor or for the new password; the old one stays in force until the last step
+
+Opens a link for a new password and answers the step that asks for the second factor or for the new password; the old one stays in force until the last step.
+
+Access\: public\: no credential
+
+Shown once\: the answer carries a secret shown once, which no later call answers again
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`TokenRequest`](#shape-tokenrequest)
+
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
+Answers of auth.login.link
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`SignInOutcome`](#shape-signinoutcome) |
+
+Reasons of auth.login.link
+
+| Code | Reasons |
+| --- | --- |
+| `auth_forbidden` | `no_usable_method` |
+| `bad_body` | `body`, `malformed_json`, `trailing_data` |
+| `bad_query` | `token_in_query` |
+| `invalid_body` | `body`, `unknown_field` |
+| `unsupported_media_type` | `content_type` |
+
+Errors of auth.login.link
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`bad_query`](#errors) |
+| 401 Unauthorized | [`auth_token_invalid`](#errors) |
+| 403 Forbidden | [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/login/passkey/begin` auth.login.passkey.begin
 
@@ -1598,12 +1772,9 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of auth.login.passkey.begin
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.login.passkey.begin
 
@@ -1621,13 +1792,10 @@ Errors of auth.login.passkey.begin
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/login/passkey/finish` auth.login.passkey.finish
@@ -1646,14 +1814,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`AuthenticationResponseJSON`](#shape-authenticationresponsejson)
 
-Parameters of auth.login.passkey.finish
+Headers\: `X-Auth-Ceremony` required, `X-Auth-Trusted-Device`, `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `X-Auth-Ceremony` | header | yes | string | `1` to `4096` bytes; pattern `"^[\\x20-\\x7E]*$"` | |
-| `X-Auth-Trusted-Device` | header | no | boolean | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.login.passkey.finish
 
@@ -1673,16 +1836,13 @@ Errors of auth.login.passkey.finish
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors) |
 | 401 Unauthorized | [`auth_invalid_credentials`](#errors), [`auth_ceremony_invalid`](#errors), [`auth_unknown_credential`](#errors), [`auth_assertion_failed`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/login/password` auth.login.password
@@ -1703,13 +1863,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`LoginRequest`](#shape-loginrequest)
 
-Parameters of auth.login.password
+Headers\: `X-Auth-Trusted-Device`, `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `X-Auth-Trusted-Device` | header | no | boolean | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.login.password
 
@@ -1732,23 +1888,20 @@ Errors of auth.login.password
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_username_invalid`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_username_invalid`](#errors) |
 | 401 Unauthorized | [`auth_invalid_credentials`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_second_factor_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_forbidden`](#errors), [`auth_second_factor_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/login/recovery-code` auth.login.recovery\_code
 
-Checks a recovery code on a pending sign-in and answers the next step\: enrolling a new second factor or, after a temporary password, setting a new credential
+Checks a recovery code on a pending sign-in and answers the next step\: enrolling a new second factor or, after a temporary password or a link by mail, setting a new credential
 
-Checks a recovery code on a pending sign-in and answers the next step\: enrolling a new second factor or, after a temporary password, setting a new credential.
+Checks a recovery code on a pending sign-in and answers the next step\: enrolling a new second factor or, after a temporary password or a link by mail, setting a new credential.
 
 Access\: public\: no credential
 
@@ -1762,12 +1915,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`CodeRequest`](#shape-coderequest)
 
-Parameters of auth.login.recovery\_code
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.login.recovery\_code
 
@@ -1789,16 +1939,13 @@ Errors of auth.login.recovery\_code
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_code_invalid`](#errors), [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/login/second-passkey/begin` auth.login.second\_passkey.begin
@@ -1817,12 +1964,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`TicketRequest`](#shape-ticketrequest)
 
-Parameters of auth.login.second\_passkey.begin
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.login.second\_passkey.begin
 
@@ -1843,23 +1987,20 @@ Errors of auth.login.second\_passkey.begin
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors) |
 | 401 Unauthorized | [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/login/second-passkey/finish` auth.login.second\_passkey.finish
 
-Finishes the passkey assertion that completes a pending sign-in or, after a temporary password, answers the step that sets a new credential
+Finishes the passkey assertion that completes a pending sign-in or, after a temporary password or a link by mail, answers the step that sets a new credential
 
-Finishes the passkey assertion that completes a pending sign-in or, after a temporary password, answers the step that sets a new credential.
+Finishes the passkey assertion that completes a pending sign-in or, after a temporary password or a link by mail, answers the step that sets a new credential.
 
 Access\: public\: no credential
 
@@ -1871,14 +2012,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`AuthenticationResponseJSON`](#shape-authenticationresponsejson)
 
-Parameters of auth.login.second\_passkey.finish
+Headers\: `X-Auth-Ceremony` required, `X-Auth-Trusted-Device`, `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `X-Auth-Ceremony` | header | yes | string | `1` to `4096` bytes; pattern `"^[\\x20-\\x7E]*$"` | |
-| `X-Auth-Trusted-Device` | header | no | boolean | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.login.second\_passkey.finish
 
@@ -1899,23 +2035,20 @@ Errors of auth.login.second\_passkey.finish
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors) |
 | 401 Unauthorized | [`auth_token_invalid`](#errors), [`auth_ceremony_invalid`](#errors), [`auth_unknown_credential`](#errors), [`auth_assertion_failed`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/login/set-passkey/begin` auth.login.set\_passkey.begin
 
-Starts the passkey registration that replaces a temporary password, unless the request's Origin header names another page
+Starts the passkey registration that replaces a temporary password, or the password a link by mail is for, unless the request's Origin header names another page
 
-Starts the passkey registration that replaces a temporary password, unless the request's Origin header names another page.
+Starts the passkey registration that replaces a temporary password, or the password a link by mail is for, unless the request's Origin header names another page.
 
 Access\: public\: no credential
 
@@ -1925,14 +2058,11 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Request body\: JSON [`TicketRequest`](#shape-ticketrequest)
+Request body\: JSON [`SetPasskeyBeginRequest`](#shape-setpasskeybeginrequest)
 
-Parameters of auth.login.set\_passkey.begin
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.login.set\_passkey.begin
 
@@ -1953,23 +2083,20 @@ Errors of auth.login.set\_passkey.begin
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors) |
 | 401 Unauthorized | [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/login/set-passkey/finish` auth.login.set\_passkey.finish
 
-Finishes the passkey registration that replaces a temporary password and answers the credential set, with no session
+Finishes the passkey registration that replaces a temporary password, or the password a link by mail is for, and answers the credential set, with no session
 
-Finishes the passkey registration that replaces a temporary password and answers the credential set, with no session.
+Finishes the passkey registration that replaces a temporary password, or the password a link by mail is for, and answers the credential set, with no session.
 
 Access\: public\: no credential
 
@@ -1983,13 +2110,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`RegistrationResponseJSON`](#shape-registrationresponsejson)
 
-Parameters of auth.login.set\_passkey.finish
+Headers\: `X-Auth-Ceremony` required, `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `X-Auth-Ceremony` | header | yes | string | `1` to `4096` bytes; pattern `"^[\\x20-\\x7E]*$"` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.login.set\_passkey.finish
 
@@ -2009,23 +2132,20 @@ Errors of auth.login.set\_passkey.finish
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_not_discoverable`](#errors), [`auth_registration_failed`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_not_discoverable`](#errors), [`auth_registration_failed`](#errors) |
 | 401 Unauthorized | [`auth_token_invalid`](#errors), [`auth_ceremony_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`auth_duplicate_credential`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/login/set-password` auth.login.set\_password
 
-Sets the password chosen after a temporary password and answers the credential set, with no session, or a pending sign-in
+Sets the password chosen after a temporary password or a link by mail and answers the credential set, with no session, or a pending sign-in
 
-Sets the password chosen after a temporary password and answers the credential set, with no session, or a pending sign-in.
+Sets the password chosen after a temporary password or a link by mail and answers the credential set, with no session, or a pending sign-in.
 
 Access\: public\: no credential
 
@@ -2039,12 +2159,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`SetPasswordRequest`](#shape-setpasswordrequest)
 
-Parameters of auth.login.set\_password
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.login.set\_password
 
@@ -2066,16 +2183,13 @@ Errors of auth.login.set\_password
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_password_rejected`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_password_rejected`](#errors) |
 | 401 Unauthorized | [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_password_owner_only`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_forbidden`](#errors), [`auth_password_owner_only`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors), [`auth_breach_check_unavailable`](#errors) |
 
 ### `POST /api/auth/logout` auth.logout
@@ -2092,12 +2206,9 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of auth.logout
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.logout
 
@@ -2109,12 +2220,9 @@ Errors of auth.logout
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
+| 403 Forbidden | [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `GET /api/auth/me` auth.me
@@ -2133,6 +2241,8 @@ Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of auth.me
 
 | Status | Answer |
@@ -2149,13 +2259,10 @@ Errors of auth.me
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `GET /api/auth/passkeys` auth.passkeys
@@ -2174,6 +2281,8 @@ Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of auth.passkeys
 
 | Status | Answer |
@@ -2190,13 +2299,10 @@ Errors of auth.passkeys
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/passkeys/begin` auth.passkeys.begin
@@ -2219,12 +2325,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`SecondFactorProof`](#shape-secondfactorproof)
 
-Parameters of auth.passkeys.begin
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.passkeys.begin
 
@@ -2247,16 +2350,13 @@ Errors of auth.passkeys.begin
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors), [`auth_code_invalid`](#errors), [`auth_ceremony_invalid`](#errors), [`auth_unknown_credential`](#errors), [`auth_assertion_failed`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors), [`auth_second_factor_unavailable`](#errors) |
 
 ### `POST /api/auth/passkeys/finish` auth.passkeys.finish
@@ -2281,13 +2381,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`RegistrationResponseJSON`](#shape-registrationresponsejson)
 
-Parameters of auth.passkeys.finish
+Headers\: `X-Auth-Ceremony` required, `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `X-Auth-Ceremony` | header | yes | string | `1` to `4096` bytes; pattern `"^[\\x20-\\x7E]*$"` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.passkeys.finish
 
@@ -2308,15 +2404,12 @@ Errors of auth.passkeys.finish
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_not_discoverable`](#errors), [`auth_registration_failed`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_not_discoverable`](#errors), [`auth_registration_failed`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors), [`auth_ceremony_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`auth_duplicate_credential`](#errors), [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/passkeys/{id}/remove` auth.passkeys.remove
@@ -2339,13 +2432,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`FactorRemovalRequest`](#shape-factorremovalrequest)
 
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of auth.passkeys.remove
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
 Answers of auth.passkeys.remove
 
@@ -2368,16 +2463,13 @@ Errors of auth.passkeys.remove
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors), [`auth_code_invalid`](#errors), [`auth_ceremony_invalid`](#errors), [`auth_unknown_credential`](#errors), [`auth_assertion_failed`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`auth_last_method`](#errors), [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors), [`auth_second_factor_unavailable`](#errors) |
 
 ### `POST /api/auth/passkeys/{id}/rename` auth.passkeys.rename
@@ -2400,13 +2492,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`NameRequest`](#shape-namerequest)
 
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of auth.passkeys.rename
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
 Answers of auth.passkeys.rename
 
@@ -2427,15 +2521,58 @@ Errors of auth.passkeys.rename
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `POST /api/auth/password/forgot` auth.password.forgot
+
+Sends a link for a new password by mail to the address, when an account has it that may use one; the answer is the same for every address
+
+Sends a link for a new password by mail to the address, when an account has it that may use one; the answer is the same for every address.
+
+Access\: public\: no credential
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`PasswordForgotRequest`](#shape-passwordforgotrequest)
+
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
+Answers of auth.password.forgot
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | no body |
+
+Reasons of auth.password.forgot
+
+| Code | Reasons |
+| --- | --- |
+| `bad_body` | `body`, `malformed_json`, `trailing_data` |
+| `invalid_body` | `body`, `unknown_field` |
+| `unsupported_media_type` | `content_type` |
+
+Errors of auth.password.forgot
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
+| 403 Forbidden | [`auth_cross_origin`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/password/remove` auth.password.remove
@@ -2458,12 +2595,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`PasswordRemoveRequest`](#shape-passwordremoverequest)
 
-Parameters of auth.password.remove
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.password.remove
 
@@ -2485,16 +2619,13 @@ Errors of auth.password.remove
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`auth_last_method`](#errors), [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/password/set` auth.password.set
@@ -2519,12 +2650,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`PasswordChangeRequest`](#shape-passwordchangerequest)
 
-Parameters of auth.password.set
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.password.set
 
@@ -2546,16 +2674,13 @@ Errors of auth.password.set
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_password_rejected`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_password_rejected`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_password_owner_only`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_password_owner_only`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors), [`auth_breach_check_unavailable`](#errors) |
 
 ### `POST /api/auth/pending/passkey/begin` auth.pending.passkey.begin
@@ -2574,12 +2699,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`TicketRequest`](#shape-ticketrequest)
 
-Parameters of auth.pending.passkey.begin
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.pending.passkey.begin
 
@@ -2600,16 +2722,13 @@ Errors of auth.pending.passkey.begin
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors) |
 | 401 Unauthorized | [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/pending/passkey/finish` auth.pending.passkey.finish
@@ -2630,14 +2749,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`RegistrationResponseJSON`](#shape-registrationresponsejson)
 
-Parameters of auth.pending.passkey.finish
+Headers\: `X-Auth-Ceremony` required, `X-Auth-Trusted-Device`, `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `X-Auth-Ceremony` | header | yes | string | `1` to `4096` bytes; pattern `"^[\\x20-\\x7E]*$"` | |
-| `X-Auth-Trusted-Device` | header | no | boolean | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.pending.passkey.finish
 
@@ -2659,16 +2773,13 @@ Errors of auth.pending.passkey.finish
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_not_discoverable`](#errors), [`auth_registration_failed`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_not_discoverable`](#errors), [`auth_registration_failed`](#errors) |
 | 401 Unauthorized | [`auth_setup_token_required`](#errors), [`auth_token_invalid`](#errors), [`auth_ceremony_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_registration_closed`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_forbidden`](#errors), [`auth_registration_closed`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`auth_username_taken`](#errors), [`auth_setup_complete`](#errors), [`auth_duplicate_credential`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/pending/totp/begin` auth.pending.totp.begin
@@ -2689,12 +2800,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`TicketRequest`](#shape-ticketrequest)
 
-Parameters of auth.pending.totp.begin
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.pending.totp.begin
 
@@ -2714,16 +2822,13 @@ Errors of auth.pending.totp.begin
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/pending/totp/finish` auth.pending.totp.finish
@@ -2744,13 +2849,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`CodeRequest`](#shape-coderequest)
 
-Parameters of auth.pending.totp.finish
+Headers\: `X-Auth-Trusted-Device`, `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `X-Auth-Trusted-Device` | header | no | boolean | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.pending.totp.finish
 
@@ -2773,16 +2874,13 @@ Errors of auth.pending.totp.finish
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_code_invalid`](#errors), [`auth_setup_token_required`](#errors), [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_totp_disabled`](#errors), [`auth_registration_closed`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_forbidden`](#errors), [`auth_totp_disabled`](#errors), [`auth_registration_closed`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`auth_username_taken`](#errors), [`auth_setup_complete`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/profile/set-display-name` auth.profile.set\_display\_name
@@ -2805,12 +2903,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`ProfileRequest`](#shape-profilerequest)
 
-Parameters of auth.profile.set\_display\_name
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.profile.set\_display\_name
 
@@ -2831,15 +2926,12 @@ Errors of auth.profile.set\_display\_name
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/recovery-code` auth.recovery\_code
@@ -2864,12 +2956,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`SecondFactorProof`](#shape-secondfactorproof)
 
-Parameters of auth.recovery\_code
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.recovery\_code
 
@@ -2891,16 +2980,13 @@ Errors of auth.recovery\_code
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors), [`auth_code_invalid`](#errors), [`auth_ceremony_invalid`](#errors), [`auth_unknown_credential`](#errors), [`auth_assertion_failed`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors), [`auth_second_factor_unavailable`](#errors) |
 
 ### `GET /api/auth/rights` auth.rights
@@ -2919,6 +3005,8 @@ Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of auth.rights
 
 | Status | Answer |
@@ -2935,13 +3023,10 @@ Errors of auth.rights
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `GET /api/auth/security-log` auth.security\_log
@@ -2957,6 +3042,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `api_keys` o
 Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of auth.security\_log
 
@@ -2989,14 +3076,11 @@ Errors of auth.security\_log
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_query`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_query`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/session/present` auth.session.present
@@ -3017,12 +3101,9 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of auth.session.present
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.session.present
 
@@ -3040,13 +3121,10 @@ Errors of auth.session.present
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/session/renew` auth.session.renew
@@ -3067,12 +3145,9 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of auth.session.renew
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.session.renew
 
@@ -3090,13 +3165,10 @@ Errors of auth.session.renew
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `GET /api/auth/sessions` auth.sessions
@@ -3115,6 +3187,8 @@ Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of auth.sessions
 
 | Status | Answer |
@@ -3131,13 +3205,10 @@ Errors of auth.sessions
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `DELETE /api/auth/sessions/{id}` auth.sessions.delete
@@ -3158,13 +3229,15 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of auth.sessions.delete
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | exactly `32` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
 Answers of auth.sessions.delete
 
@@ -3182,13 +3255,10 @@ Errors of auth.sessions.delete
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/sessions/{id}/rename` auth.sessions.rename
@@ -3211,13 +3281,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`NameRequest`](#shape-namerequest)
 
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of auth.sessions.rename
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | exactly `32` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
 Answers of auth.sessions.rename
 
@@ -3238,15 +3310,12 @@ Errors of auth.sessions.rename
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/sessions/revoke-others` auth.sessions.revoke\_others
@@ -3267,12 +3336,9 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of auth.sessions.revoke\_others
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.sessions.revoke\_others
 
@@ -3290,13 +3356,10 @@ Errors of auth.sessions.revoke\_others
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/setup/password` auth.setup.password
@@ -3317,13 +3380,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`SetupPasswordRequest`](#shape-setuppasswordrequest)
 
-Parameters of auth.setup.password
+Headers\: `X-Auth-Trusted-Device`, `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `X-Auth-Trusted-Device` | header | no | boolean | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.setup.password
 
@@ -3347,16 +3406,13 @@ Errors of auth.setup.password
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`bad_query`](#errors), [`auth_username_invalid`](#errors), [`auth_password_rejected`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`bad_query`](#errors), [`auth_username_invalid`](#errors), [`auth_password_rejected`](#errors) |
 | 401 Unauthorized | [`auth_setup_token_required`](#errors), [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`auth_setup_complete`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors), [`auth_breach_check_unavailable`](#errors) |
 
 ### `GET /api/auth/state` auth.state
@@ -3371,6 +3427,8 @@ Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of auth.state
 
 | Status | Answer |
@@ -3381,11 +3439,7 @@ Errors of auth.state
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/stepup/code` auth.stepup.code
@@ -3408,12 +3462,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`StepUpCodeRequest`](#shape-stepupcoderequest)
 
-Parameters of auth.stepup.code
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.stepup.code
 
@@ -3435,16 +3486,13 @@ Errors of auth.stepup.code
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors), [`auth_code_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors), [`auth_second_factor_unavailable`](#errors) |
 
 ### `POST /api/auth/stepup/passkey/begin` auth.stepup.passkey.begin
@@ -3465,12 +3513,9 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of auth.stepup.passkey.begin
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.stepup.passkey.begin
 
@@ -3489,14 +3534,11 @@ Errors of auth.stepup.passkey.begin
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`auth_passkeys_unavailable`](#errors), [`auth_origin_refused`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/stepup/passkey/finish` auth.stepup.passkey.finish
@@ -3519,13 +3561,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`AuthenticationResponseJSON`](#shape-authenticationresponsejson)
 
-Parameters of auth.stepup.passkey.finish
+Headers\: `X-Auth-Ceremony` required, `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `X-Auth-Ceremony` | header | yes | string | `1` to `4096` bytes; pattern `"^[\\x20-\\x7E]*$"` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.stepup.passkey.finish
 
@@ -3546,15 +3584,12 @@ Errors of auth.stepup.passkey.finish
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors), [`auth_ceremony_invalid`](#errors), [`auth_unknown_credential`](#errors), [`auth_assertion_failed`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/stepup/password` auth.stepup.password
@@ -3577,12 +3612,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`PasswordRequest`](#shape-passwordrequest)
 
-Parameters of auth.stepup.password
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.stepup.password
 
@@ -3605,16 +3637,13 @@ Errors of auth.stepup.password
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors), [`auth_code_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_password_owner_only`](#errors), [`auth_second_factor_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_password_owner_only`](#errors), [`auth_second_factor_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors), [`auth_second_factor_unavailable`](#errors) |
 
 ### `POST /api/auth/totp/begin` auth.totp.begin
@@ -3637,12 +3666,9 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of auth.totp.begin
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.totp.begin
 
@@ -3661,14 +3687,11 @@ Errors of auth.totp.begin
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_forbidden`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `POST /api/auth/totp/finish` auth.totp.finish
@@ -3693,12 +3716,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`TOTPFinishRequest`](#shape-totpfinishrequest)
 
-Parameters of auth.totp.finish
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.totp.finish
 
@@ -3721,16 +3741,13 @@ Errors of auth.totp.finish
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors), [`auth_code_invalid`](#errors), [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_forbidden`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`auth_busy`](#errors), [`accounts_unavailable`](#errors), [`auth_second_factor_unavailable`](#errors) |
 
 ### `POST /api/auth/totp/remove` auth.totp.remove
@@ -3753,12 +3770,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`FactorRemovalRequest`](#shape-factorremovalrequest)
 
-Parameters of auth.totp.remove
+Headers\: `Wire-Version`, `Account-Expect` (2); [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of auth.totp.remove
 
@@ -3781,16 +3795,13 @@ Errors of auth.totp.remove
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_passkeys_unavailable`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors), [`auth_code_invalid`](#errors), [`auth_ceremony_invalid`](#errors), [`auth_unknown_credential`](#errors), [`auth_assertion_failed`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_cross_origin`](#errors) |
 | 409 Conflict | [`auth_last_method`](#errors), [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors), [`auth_second_factor_unavailable`](#errors) |
 
 ### `GET /api/auth/webauthn/signals` auth.webauthn.signals
@@ -3809,6 +3820,8 @@ Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of auth.webauthn.signals
 
 | Status | Answer |
@@ -3825,13 +3838,10 @@ Errors of auth.webauthn.signals
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`auth_passkeys_unavailable`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`auth_passkeys_unavailable`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`person_required`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `GET /.well-known/change-password` auth.well\_known.change\_password
@@ -3846,6 +3856,8 @@ Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of auth.well\_known.change\_password
 
 | Status | Answer |
@@ -3856,11 +3868,7 @@ Errors of auth.well\_known.change\_password
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 
 ### `GET /.well-known/passkey-endpoints` auth.well\_known.passkey\_endpoints
 
@@ -3874,6 +3882,8 @@ Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of auth.well\_known.passkey\_endpoints
 
 | Status | Answer |
@@ -3884,11 +3894,7 @@ Errors of auth.well\_known.passkey\_endpoints
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ## Area `backups`
@@ -3907,6 +3913,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` o
 
 Adapter\: `backupapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of backups.attempts.get
 
 | Name | In | Required | Type | Constraints | Description |
@@ -3923,16 +3931,14 @@ Errors of backups.attempts.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/back` backups.back
@@ -3953,12 +3959,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Back`](#shape-back)
 
-Parameters of backups.back
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of backups.back
 
@@ -3970,17 +3973,15 @@ Errors of backups.back
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_folder_gone`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_folder_gone`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/backups/folders` backups.folders
@@ -3995,6 +3996,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` o
 
 Adapter\: `backupapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of backups.folders
 
 | Status | Answer |
@@ -4005,16 +4008,14 @@ Errors of backups.folders
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/make` backups.make
@@ -4031,12 +4032,9 @@ Adapter\: `backupapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of backups.make
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of backups.make
 
@@ -4048,16 +4046,14 @@ Errors of backups.make
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`backup_recent`](#errors), [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/move` backups.move
@@ -4076,12 +4072,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Move`](#shape-move)
 
-Parameters of backups.move
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of backups.move
 
@@ -4093,18 +4086,16 @@ Errors of backups.move
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_folder_closed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_folder_closed`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/backups/replaced` backups.replaced
@@ -4119,6 +4110,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `k
 
 Adapter\: `backupapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of backups.replaced
 
 | Status | Answer |
@@ -4129,16 +4122,14 @@ Errors of backups.replaced
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/restore` backups.restore
@@ -4159,12 +4150,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Restore`](#shape-restore)
 
-Parameters of backups.restore
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of backups.restore
 
@@ -4176,17 +4164,15 @@ Errors of backups.restore
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors) |
+| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/backups/runs` backups.runs
@@ -4201,6 +4187,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `k
 
 Adapter\: `backupapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of backups.runs
 
 | Status | Answer |
@@ -4211,16 +4199,14 @@ Errors of backups.runs
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors) |
+| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `DELETE /api/backups/runs/{run}` backups.runs.delete
@@ -4239,13 +4225,15 @@ Adapter\: `backupapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of backups.runs.delete
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `run` | path | yes | string | `1` to `255` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of backups.runs.delete
 
@@ -4257,15 +4245,13 @@ Errors of backups.runs.delete
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/settings` backups.settings
@@ -4286,12 +4272,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`SettingsOf`](#shape-settingsof)
 
-Parameters of backups.settings
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of backups.settings
 
@@ -4303,17 +4286,15 @@ Errors of backups.settings
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_older`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_older`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/backups/state` backups.state
@@ -4328,6 +4309,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `k
 
 Adapter\: `backupapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of backups.state
 
 | Status | Answer |
@@ -4338,16 +4321,14 @@ Errors of backups.state
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/withdraw` backups.withdraw
@@ -4368,12 +4349,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Withdraw`](#shape-withdraw)
 
-Parameters of backups.withdraw
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of backups.withdraw
 
@@ -4385,17 +4363,15 @@ Errors of backups.withdraw
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `connections`
@@ -4416,12 +4392,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`FinishApp`](#shape-finishapp)
 
-Parameters of connections.finish\_app
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of connections.finish\_app
 
@@ -4433,18 +4406,15 @@ Errors of connections.finish\_app
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`app_form_ended`](#errors), [`app_code_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`app_not_fetched`](#errors), [`app_key_lost`](#errors), [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/connections/{key}` connections.get
@@ -4456,6 +4426,8 @@ Answers one key as connections.list does.
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of connections.get
 
@@ -4473,16 +4445,14 @@ Errors of connections.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/connections` connections.list
@@ -4496,6 +4466,8 @@ Access\: an API key with scope `view`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `name`, `accounts`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of connections.list
 
@@ -4515,16 +4487,13 @@ Errors of connections.list
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/connections/{key}/refresh` connections.refresh
@@ -4539,13 +4508,15 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of connections.refresh
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `key` | path | yes | string | `1` to `256` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of connections.refresh
 
@@ -4557,16 +4528,14 @@ Errors of connections.refresh
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/connections/start-app` connections.start\_app
@@ -4583,12 +4552,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`NewApp`](#shape-newapp)
 
-Parameters of connections.start\_app
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of connections.start\_app
 
@@ -4600,18 +4566,15 @@ Errors of connections.start\_app
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`key_file_missing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`key_file_missing`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/connections/{key}/take-account` connections.take\_account
@@ -4628,13 +4591,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`TakeAccount`](#shape-takeaccount)
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of connections.take\_account
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `key` | path | yes | string | `1` to `256` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of connections.take\_account
 
@@ -4646,18 +4611,16 @@ Errors of connections.take\_account
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_not_reached`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/connections/take-over` connections.take\_over
@@ -4674,12 +4637,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`TakeOver`](#shape-takeover)
 
-Parameters of connections.take\_over
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of connections.take\_over
 
@@ -4691,18 +4651,15 @@ Errors of connections.take\_over
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`name_not_taken`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/connections/take-over-all` connections.take\_over\_all
@@ -4717,12 +4674,9 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of connections.take\_over\_all
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of connections.take\_over\_all
 
@@ -4734,16 +4688,13 @@ Errors of connections.take\_over\_all
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `document`
@@ -4760,6 +4711,8 @@ Access\: public\: no credential
 
 Adapter\: `document`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of document.api\_catalog
 
 | Status | Answer |
@@ -4770,12 +4723,8 @@ Errors of document.api\_catalog
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ### `GET /api/openapi.json` document.get
 
@@ -4787,6 +4736,8 @@ Access\: public\: no credential
 
 Adapter\: `document`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of document.get
 
 | Status | Answer |
@@ -4797,12 +4748,8 @@ Errors of document.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ### `GET /api/reference` document.reference
 
@@ -4814,6 +4761,8 @@ Access\: public\: no credential
 
 Adapter\: `document`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of document.reference
 
 | Status | Answer |
@@ -4824,12 +4773,8 @@ Errors of document.reference
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ### `GET /api/version` document.version
 
@@ -4841,6 +4786,8 @@ Access\: public\: no credential
 
 Adapter\: `document`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of document.version
 
 | Status | Answer |
@@ -4851,11 +4798,7 @@ Errors of document.version
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors) |
 
 ## Area `forge`
 
@@ -4879,12 +4822,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`SaveRequest_Connection`](#shape-saverequest_connection)
 
-Parameters of forge.connect
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of forge.connect
 
@@ -4912,18 +4852,15 @@ Errors of forge.connect
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`forge_unknown_product`](#errors), [`forge_token_invalid`](#errors), [`forge_app_key_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`forge_unknown_product`](#errors), [`forge_token_invalid`](#errors), [`forge_app_key_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`connection_forbidden`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`connection_forbidden`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors) |
 | 409 Conflict | [`connection_changed`](#errors), [`reconnect_required`](#errors), [`forge_device_pending`](#errors), [`grant_consumed`](#errors), [`forge_device_denied`](#errors), [`connection_account_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 410 Gone | [`forge_device_expired`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`forge_refused`](#errors), [`connection_invalid`](#errors), [`connection_refused`](#errors), [`forge_caps_insufficient`](#errors) |
 | 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors), [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`key_file_missing`](#errors), [`accounts_unavailable`](#errors) |
 
@@ -4941,6 +4878,10 @@ Adapter\: `forgewire`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of forge.delete
 
 | Name | In | Required | Type | Constraints | Description |
@@ -4948,8 +4889,6 @@ Parameters of forge.delete
 | `key` | path | yes | string | `1` to `256` bytes | |
 | `version` | query | yes | string | `1` to `19` bytes | |
 | `end_token` | query | no | boolean | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of forge.delete
 
@@ -4968,15 +4907,13 @@ Errors of forge.delete
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`connection_forbidden`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`connection_forbidden`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`invalid_path`](#errors) |
 | 409 Conflict | [`connection_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 422 Unprocessable Entity | [`connection_invalid`](#errors), [`connection_refused`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`accounts_unavailable`](#errors) |
 
@@ -4998,12 +4935,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`DraftRequest_Connection`](#shape-draftrequest_connection)
 
-Parameters of forge.test
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of forge.test
 
@@ -5031,18 +4965,15 @@ Errors of forge.test
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`forge_unknown_product`](#errors), [`forge_token_invalid`](#errors), [`forge_app_key_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`forge_unknown_product`](#errors), [`forge_token_invalid`](#errors), [`forge_app_key_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`connection_forbidden`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`connection_forbidden`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors) |
 | 409 Conflict | [`connection_changed`](#errors), [`reconnect_required`](#errors), [`forge_device_pending`](#errors), [`grant_consumed`](#errors), [`forge_device_denied`](#errors), [`connection_account_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 410 Gone | [`forge_device_expired`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`forge_refused`](#errors), [`connection_invalid`](#errors), [`connection_refused`](#errors) |
 | 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors) |
 | 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`key_file_missing`](#errors), [`accounts_unavailable`](#errors) |
 
@@ -5062,13 +4993,15 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `k
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of hosts.apply\_now
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `63` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of hosts.apply\_now
 
@@ -5080,18 +5013,16 @@ Errors of hosts.apply\_now
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`pool_behind`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/hosts/{name}/broken` hosts.broken
@@ -5103,6 +5034,8 @@ Answers the runners that ended badly before GitHub gave them a job, newest first
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of hosts.broken
 
@@ -5122,16 +5055,14 @@ Errors of hosts.broken
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/hosts/{name}/broken/{id}/diagnostics` hosts.broken.diagnostics
@@ -5143,6 +5074,8 @@ Answers the diagnostics folder of a runner that broke without a job as a tar fil
 Access\: an API key with scope `logs`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `logs` or `key` (HTTP bearer) with scope `logs`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of hosts.broken.diagnostics
 
@@ -5161,17 +5094,15 @@ Errors of hosts.broken.diagnostics
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`broken_runner_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`broken_runner_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/hosts/{name}/broken/{id}/log` hosts.broken.log
@@ -5183,6 +5114,8 @@ Answers the last part of what a runner wrote that broke without a job, as plain 
 Access\: an API key with scope `logs`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `logs` or `key` (HTTP bearer) with scope `logs`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of hosts.broken.log
 
@@ -5201,17 +5134,15 @@ Errors of hosts.broken.log
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`broken_runner_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`broken_runner_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/hosts/{name}/cancel-join` hosts.cancel\_join
@@ -5226,13 +5157,15 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `add_runners
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of hosts.cancel\_join
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `63` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of hosts.cancel\_join
 
@@ -5244,18 +5177,16 @@ Errors of hosts.cancel\_join
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/hosts` hosts.create
@@ -5272,12 +5203,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`NewHost`](#shape-newhost)
 
-Parameters of hosts.create
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of hosts.create
 
@@ -5289,20 +5217,18 @@ Errors of hosts.create
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`host_name_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `DELETE /api/hosts/{name}` hosts.delete
@@ -5317,14 +5243,15 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `runners` or
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `host_unknown` then means done
 
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of hosts.delete
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `63` bytes | |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of hosts.delete
 
@@ -5336,19 +5263,17 @@ Errors of hosts.delete
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/hosts/{name}/events` hosts.events
@@ -5360,6 +5285,8 @@ Answers when a machine took jobs and when it did not, and why, its restarts, its
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of hosts.events
 
@@ -5381,16 +5308,14 @@ Errors of hosts.events
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/hosts/{name}` hosts.get
@@ -5402,6 +5327,8 @@ Answers one machine as hosts.list does.
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of hosts.get
 
@@ -5419,18 +5346,16 @@ Errors of hosts.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/hosts/{name}/join` hosts.join
@@ -5447,13 +5372,15 @@ Shown once\: the answer carries a secret shown once, which no later call answers
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of hosts.join
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `63` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of hosts.join
 
@@ -5465,18 +5392,16 @@ Errors of hosts.join
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`host_address_unusable`](#errors), [`host_listener_down`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/hosts` hosts.list
@@ -5490,6 +5415,8 @@ Access\: an API key with scope `view`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `name`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of hosts.list
 
@@ -5510,18 +5437,15 @@ Errors of hosts.list
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/hosts/{name}/pause` hosts.pause
@@ -5536,13 +5460,15 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `k
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of hosts.pause
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `63` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of hosts.pause
 
@@ -5554,18 +5480,16 @@ Errors of hosts.pause
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/hosts/{name}/resume` hosts.resume
@@ -5580,13 +5504,15 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `k
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of hosts.resume
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `63` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of hosts.resume
 
@@ -5598,18 +5524,16 @@ Errors of hosts.resume
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/hosts/{name}` hosts.save
@@ -5626,14 +5550,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it aga
 
 Request body\: JSON [`SaveHost`](#shape-savehost)
 
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of hosts.save
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `63` bytes | |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of hosts.save
 
@@ -5645,11 +5570,10 @@ Errors of hosts.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -5657,9 +5581,8 @@ Errors of hosts.save
 | 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/hosts/{name}/test` hosts.test
@@ -5674,13 +5597,15 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `k
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of hosts.test
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `63` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of hosts.test
 
@@ -5692,18 +5617,16 @@ Errors of hosts.test
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`host_not_up`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/hosts/{name}/tests` hosts.tests
@@ -5715,6 +5638,8 @@ Answers the tests of what a machine's jobs can reach, newest first, and why one 
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of hosts.tests
 
@@ -5734,16 +5659,14 @@ Errors of hosts.tests
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/hosts/{name}/tests/{id}` hosts.tests.get
@@ -5755,6 +5678,8 @@ Answers one test with its checks\: what a job tried to reach, and what came of i
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of hosts.tests.get
 
@@ -5773,16 +5698,14 @@ Errors of hosts.tests.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`host_test_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`host_test_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `jobs`
@@ -5801,13 +5724,15 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `k
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of jobs.cancel
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of jobs.cancel
 
@@ -5819,16 +5744,14 @@ Errors of jobs.cancel
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`job_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`job_not_started`](#errors), [`job_out_of_reach`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/jobs/{id}` jobs.get
@@ -5840,6 +5763,8 @@ Answers one job as jobs.list does. One that has ended is in runs.get under the s
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of jobs.get
 
@@ -5857,16 +5782,14 @@ Errors of jobs.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`job_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/jobs` jobs.list
@@ -5880,6 +5803,8 @@ Access\: an API key with scope `view`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `repository`, `job`, `workflow`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of jobs.list
 
@@ -5906,16 +5831,13 @@ Errors of jobs.list
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `journal`
@@ -5933,6 +5855,8 @@ Access\: an API key with scope `view`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `subject`, `by`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of journal.list
 
@@ -5956,16 +5880,13 @@ Errors of journal.list
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `lists`
@@ -5981,6 +5902,8 @@ Says at which version each of the lists is\: when the stream opens, after each c
 Access\: an API key with scope `view`, not counted as session activity
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of lists.live
 
@@ -6004,14 +5927,11 @@ Errors of lists.live
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors), [`held_limit`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `GET /api/lists/now` lists.now
@@ -6023,6 +5943,8 @@ Answers once what lists.live says, for a client that cannot hold a stream open.
 Access\: an API key with scope `view`, not counted as session activity
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of lists.now
 
@@ -6040,14 +5962,11 @@ Errors of lists.now
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ## Area `profiles`
@@ -6068,12 +5987,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`NewProfile`](#shape-newprofile)
 
-Parameters of profiles.create
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of profiles.create
 
@@ -6085,20 +6001,18 @@ Errors of profiles.create
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`profile_name_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `DELETE /api/profiles/{name}` profiles.delete
@@ -6113,14 +6027,15 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` o
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `profile_unknown` then means done
 
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of profiles.delete
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `32` bytes | |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of profiles.delete
 
@@ -6132,19 +6047,17 @@ Errors of profiles.delete
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`profile_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`profile_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/profiles/{name}` profiles.get
@@ -6156,6 +6069,8 @@ Answers one kind of job as profiles.list does.
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of profiles.get
 
@@ -6173,18 +6088,16 @@ Errors of profiles.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`profile_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`profile_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/profiles` profiles.list
@@ -6198,6 +6111,8 @@ Access\: an API key with scope `view`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `name`, `image`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of profiles.list
 
@@ -6218,18 +6133,15 @@ Errors of profiles.list
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/profiles/{name}/pull` profiles.pull
@@ -6244,13 +6156,15 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `k
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of profiles.pull
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `32` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of profiles.pull
 
@@ -6262,18 +6176,16 @@ Errors of profiles.pull
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`profile_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`profile_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`profile_not_up`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/profiles/{name}` profiles.save
@@ -6290,14 +6202,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it aga
 
 Request body\: JSON [`SaveProfile`](#shape-saveprofile)
 
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of profiles.save
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `32` bytes | |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of profiles.save
 
@@ -6309,11 +6222,10 @@ Errors of profiles.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -6321,9 +6233,8 @@ Errors of profiles.save
 | 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `repositories`
@@ -6339,6 +6250,8 @@ Answers one repository, by GitHub's number of it, as repositories.list does.
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of repositories.get
 
@@ -6356,18 +6269,16 @@ Errors of repositories.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`repository_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`repository_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/repositories` repositories.list
@@ -6381,6 +6292,8 @@ Access\: an API key with scope `view`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `name`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of repositories.list
 
@@ -6404,18 +6317,15 @@ Errors of repositories.list
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/repositories/{id}` repositories.save
@@ -6432,14 +6342,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it aga
 
 Request body\: JSON [`SaveRepository`](#shape-saverepository)
 
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of repositories.save
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of repositories.save
 
@@ -6451,11 +6362,10 @@ Errors of repositories.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`repository_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`repository_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -6463,9 +6373,8 @@ Errors of repositories.save
 | 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/repositories/save-many` repositories.save\_many
@@ -6482,13 +6391,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`SaveRepositories`](#shape-saverepositories)
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of repositories.save\_many
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `offers` | query | no | boolean | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of repositories.save\_many
 
@@ -6500,20 +6411,18 @@ Errors of repositories.save\_many
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`row_stale`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/repositories/{id}/stop-now` repositories.stop\_now
@@ -6528,13 +6437,15 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `k
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of repositories.stop\_now
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of repositories.stop\_now
 
@@ -6546,18 +6457,16 @@ Errors of repositories.stop\_now
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`repository_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`repository_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`pool_behind`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `runs`
@@ -6573,6 +6482,8 @@ Answers the names that a job's machine refused while it ran, since that machine 
 Access\: an API key with scope `logs`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `logs` or `key` (HTTP bearer) with scope `logs`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of runs.blocked
 
@@ -6590,16 +6501,14 @@ Errors of runs.blocked
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/runs/clear` runs.clear
@@ -6616,12 +6525,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`ClearRuns`](#shape-clearruns)
 
-Parameters of runs.clear
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of runs.clear
 
@@ -6633,18 +6539,15 @@ Errors of runs.clear
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/runs/{id}/diagnostics` runs.diagnostics
@@ -6656,6 +6559,8 @@ Answers the runner's own diagnostics folder as a tar file.
 Access\: an API key with scope `logs`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `logs` or `key` (HTTP bearer) with scope `logs`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of runs.diagnostics
 
@@ -6673,17 +6578,15 @@ Errors of runs.diagnostics
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/runs/{id}` runs.get
@@ -6695,6 +6598,8 @@ Answers one job as runs.list does, with the sizes of what a failed one left.
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of runs.get
 
@@ -6712,16 +6617,14 @@ Errors of runs.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/runs` runs.list
@@ -6735,6 +6638,8 @@ Access\: an API key with scope `view`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `repository`, `job`, `workflow`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of runs.list
 
@@ -6762,16 +6667,13 @@ Errors of runs.list
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/runs/{id}/log` runs.log
@@ -6783,6 +6685,8 @@ Answers the last part of what the runner of a failed job wrote, as plain text. I
 Access\: an API key with scope `logs`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `logs` or `key` (HTTP bearer) with scope `logs`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of runs.log
 
@@ -6800,17 +6704,15 @@ Errors of runs.log
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`run_unknown`](#errors), [`invalid_path`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `settings`
@@ -6829,6 +6731,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `k
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of settings.backups.get
 
 | Status | Answer |
@@ -6839,18 +6743,15 @@ Errors of settings.backups.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/backups` settings.backups.save
@@ -6873,13 +6774,9 @@ Check\: [`settings.backups.save.check`](#post-apisettingsbackupscheck-settingsba
 
 Request body\: JSON [`Save_Settings_NoSecrets`](#shape-save_settings_nosecrets)
 
-Parameters of settings.backups.save
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.backups.save
 
@@ -6897,11 +6794,9 @@ Errors of settings.backups.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -6909,9 +6804,8 @@ Errors of settings.backups.save
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/backups/check` settings.backups.save.check
@@ -6930,12 +6824,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Save_Settings_NoSecrets`](#shape-save_settings_nosecrets)
 
-Parameters of settings.backups.save.check
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.backups.save.check
 
@@ -6953,20 +6844,17 @@ Errors of settings.backups.save.check
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/changes` settings.changes
@@ -6980,6 +6868,8 @@ Access\: an API key with scope `view`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Adapter\: `settingsapi`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of settings.changes
 
@@ -6998,18 +6888,15 @@ Errors of settings.changes
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/confirm` settings.confirm
@@ -7028,13 +6915,9 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of settings.confirm
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.confirm
 
@@ -7052,19 +6935,16 @@ Errors of settings.confirm
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/export` settings.export
@@ -7078,6 +6958,8 @@ Access\: an API key with scope `view`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Adapter\: `settingsapi`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.export
 
@@ -7095,19 +6977,16 @@ Errors of settings.export
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/general` settings.general.get
@@ -7122,6 +7001,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `k
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of settings.general.get
 
 | Status | Answer |
@@ -7132,18 +7013,15 @@ Errors of settings.general.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/general` settings.general.save
@@ -7164,13 +7042,9 @@ Check\: [`settings.general.save.check`](#post-apisettingsgeneralcheck-settingsge
 
 Request body\: JSON [`Save_GeneralSettings_NoSecrets`](#shape-save_generalsettings_nosecrets)
 
-Parameters of settings.general.save
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.general.save
 
@@ -7182,11 +7056,9 @@ Errors of settings.general.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -7194,9 +7066,8 @@ Errors of settings.general.save
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/general/check` settings.general.save.check
@@ -7215,12 +7086,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Save_GeneralSettings_NoSecrets`](#shape-save_generalsettings_nosecrets)
 
-Parameters of settings.general.save.check
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.general.save.check
 
@@ -7232,20 +7100,17 @@ Errors of settings.general.save.check
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/history` settings.history.get
@@ -7260,6 +7125,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `k
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of settings.history.get
 
 | Status | Answer |
@@ -7270,18 +7137,15 @@ Errors of settings.history.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/history` settings.history.save
@@ -7304,13 +7168,9 @@ Check\: [`settings.history.save.check`](#post-apisettingshistorycheck-settingshi
 
 Request body\: JSON [`Save_History_NoSecrets`](#shape-save_history_nosecrets)
 
-Parameters of settings.history.save
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.history.save
 
@@ -7328,11 +7188,9 @@ Errors of settings.history.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -7340,9 +7198,8 @@ Errors of settings.history.save
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/history/check` settings.history.save.check
@@ -7361,12 +7218,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Save_History_NoSecrets`](#shape-save_history_nosecrets)
 
-Parameters of settings.history.save.check
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.history.save.check
 
@@ -7384,20 +7238,17 @@ Errors of settings.history.save.check
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/import` settings.import
@@ -7418,13 +7269,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON any JSON value
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of settings.import
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `tag` | query | no | string | `1` to `64` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of settings.import
 
@@ -7442,20 +7295,18 @@ Errors of settings.import
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/import/check` settings.import.check
@@ -7474,12 +7325,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON any JSON value
 
-Parameters of settings.import.check
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.import.check
 
@@ -7497,20 +7345,18 @@ Errors of settings.import.check
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/installation` settings.installation.get
@@ -7525,6 +7371,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `k
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of settings.installation.get
 
 | Status | Answer |
@@ -7535,18 +7383,15 @@ Errors of settings.installation.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/installation` settings.installation.save
@@ -7567,13 +7412,9 @@ Check\: [`settings.installation.save.check`](#post-apisettingsinstallationcheck-
 
 Request body\: JSON [`Save_Installation_NoSecrets`](#shape-save_installation_nosecrets)
 
-Parameters of settings.installation.save
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.installation.save
 
@@ -7585,11 +7426,10 @@ Errors of settings.installation.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -7597,9 +7437,8 @@ Errors of settings.installation.save
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/installation/check` settings.installation.save.check
@@ -7618,12 +7457,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Save_Installation_NoSecrets`](#shape-save_installation_nosecrets)
 
-Parameters of settings.installation.save.check
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.installation.save.check
 
@@ -7635,20 +7471,18 @@ Errors of settings.installation.save.check
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`profile_unknown`](#errors) |
 | 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/log` settings.log.get
@@ -7663,6 +7497,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `k
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of settings.log.get
 
 | Status | Answer |
@@ -7673,18 +7509,15 @@ Errors of settings.log.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/log` settings.log.save
@@ -7705,13 +7538,9 @@ Check\: [`settings.log.save.check`](#post-apisettingslogcheck-settingslogsaveche
 
 Request body\: JSON [`Save_Log_NoSecrets`](#shape-save_log_nosecrets)
 
-Parameters of settings.log.save
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.log.save
 
@@ -7723,11 +7552,9 @@ Errors of settings.log.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -7735,9 +7562,8 @@ Errors of settings.log.save
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/log/check` settings.log.save.check
@@ -7756,12 +7582,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Save_Log_NoSecrets`](#shape-save_log_nosecrets)
 
-Parameters of settings.log.save.check
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.log.save.check
 
@@ -7773,20 +7596,17 @@ Errors of settings.log.save.check
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/pool` settings.pool.get
@@ -7801,6 +7621,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `k
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of settings.pool.get
 
 | Status | Answer |
@@ -7811,18 +7633,15 @@ Errors of settings.pool.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/pool` settings.pool.save
@@ -7843,13 +7662,9 @@ Check\: [`settings.pool.save.check`](#post-apisettingspoolcheck-settingspoolsave
 
 Request body\: JSON [`Save_Pool_NoSecrets`](#shape-save_pool_nosecrets)
 
-Parameters of settings.pool.save
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.pool.save
 
@@ -7861,11 +7676,9 @@ Errors of settings.pool.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -7873,9 +7686,8 @@ Errors of settings.pool.save
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/pool/check` settings.pool.save.check
@@ -7894,12 +7706,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Save_Pool_NoSecrets`](#shape-save_pool_nosecrets)
 
-Parameters of settings.pool.save.check
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of settings.pool.save.check
 
@@ -7911,20 +7720,17 @@ Errors of settings.pool.save.check
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/sections` settings.sections
@@ -7939,6 +7745,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `k
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of settings.sections
 
 | Status | Answer |
@@ -7949,18 +7757,15 @@ Errors of settings.sections
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `signin`
@@ -7979,6 +7784,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` o
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of signin.address.get
 
 | Status | Answer |
@@ -7989,18 +7796,15 @@ Errors of signin.address.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/signin/address` signin.address.save
@@ -8019,17 +7823,13 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
-Check\: [`signin.address.save.check`](#post-apisigninaddresscheck-signinaddresssavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `address_passkeys_stop`, `address_people_locked_out`
+Check\: [`signin.address.save.check`](#post-apisigninaddresscheck-signinaddresssavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `address_passkeys_stop`, `address_people_locked_out`, `mail_needs_address`
 
 Request body\: JSON [`Save_Address_NoSecrets`](#shape-save_address_nosecrets)
 
-Parameters of signin.address.save
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of signin.address.save
 
@@ -8041,20 +7841,17 @@ Errors of signin.address.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`address_opened_elsewhere`](#errors), [`address_hidden_by_proxy`](#errors), [`address_needs_number`](#errors), [`address_old_name_missing`](#errors), [`address_shuts_this_page`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/signin/address/check` signin.address.save.check
@@ -8075,12 +7872,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Save_Address_NoSecrets`](#shape-save_address_nosecrets)
 
-Parameters of signin.address.save.check
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of signin.address.save.check
 
@@ -8092,19 +7886,16 @@ Errors of signin.address.save.check
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`address_opened_elsewhere`](#errors), [`address_hidden_by_proxy`](#errors), [`address_needs_number`](#errors), [`address_old_name_missing`](#errors), [`address_shuts_this_page`](#errors), [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/signin/changes` signin.changes
@@ -8118,6 +7909,8 @@ Access\: an API key with scope `settings`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of signin.changes
 
@@ -8136,18 +7929,15 @@ Errors of signin.changes
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/signin/export` signin.export
@@ -8161,6 +7951,8 @@ Access\: an API key with scope `settings`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of signin.export
 
@@ -8178,19 +7970,16 @@ Errors of signin.export
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/signin/factors` signin.factors.get
@@ -8205,6 +7994,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` o
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of signin.factors.get
 
 | Status | Answer |
@@ -8215,18 +8006,15 @@ Errors of signin.factors.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/signin/factors` signin.factors.save
@@ -8249,13 +8037,9 @@ Check\: [`signin.factors.save.check`](#post-apisigninfactorscheck-signinfactorss
 
 Request body\: JSON [`Save_Factors_NoSecrets`](#shape-save_factors_nosecrets)
 
-Parameters of signin.factors.save
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of signin.factors.save
 
@@ -8267,20 +8051,17 @@ Errors of signin.factors.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`factors_owner_needs_one`](#errors), [`factors_yours_first`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/signin/factors/check` signin.factors.save.check
@@ -8301,12 +8082,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Save_Factors_NoSecrets`](#shape-save_factors_nosecrets)
 
-Parameters of signin.factors.save.check
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of signin.factors.save.check
 
@@ -8318,19 +8096,16 @@ Errors of signin.factors.save.check
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`factors_owner_needs_one`](#errors), [`factors_yours_first`](#errors), [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/signin/import` signin.import
@@ -8351,13 +8126,15 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON any JSON value
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of signin.import
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `tag` | query | no | string | `1` to `64` bytes | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of signin.import
 
@@ -8375,20 +8152,186 @@ Errors of signin.import
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`address_opened_elsewhere`](#errors), [`address_hidden_by_proxy`](#errors), [`address_needs_number`](#errors), [`address_old_name_missing`](#errors), [`address_shuts_this_page`](#errors), [`factors_owner_needs_one`](#errors), [`factors_yours_first`](#errors), [`certificate_bad_path`](#errors), [`certificate_expired`](#errors), [`certificate_half`](#errors), [`certificate_link_broken`](#errors), [`certificate_malformed`](#errors), [`certificate_mismatch`](#errors), [`certificate_missing`](#errors), [`certificate_no_host_name`](#errors), [`certificate_not_yet_valid`](#errors), [`certificate_unreadable`](#errors), [`reach_shuts_this_page`](#errors), [`reach_certificate_needs_number`](#errors), [`reach_addresses_unread`](#errors), [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`address_opened_elsewhere`](#errors), [`address_hidden_by_proxy`](#errors), [`address_needs_number`](#errors), [`address_old_name_missing`](#errors), [`address_shuts_this_page`](#errors), [`factors_owner_needs_one`](#errors), [`factors_yours_first`](#errors), [`mail_password_needs_encryption`](#errors), [`mail_password_missing`](#errors), [`certificate_bad_path`](#errors), [`certificate_expired`](#errors), [`certificate_half`](#errors), [`certificate_link_broken`](#errors), [`certificate_malformed`](#errors), [`certificate_mismatch`](#errors), [`certificate_missing`](#errors), [`certificate_no_host_name`](#errors), [`certificate_not_yet_valid`](#errors), [`certificate_unreadable`](#errors), [`reach_shuts_this_page`](#errors), [`reach_certificate_needs_number`](#errors), [`reach_addresses_unread`](#errors), [`settings_file_foreign`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/signin/mail` signin.mail.get
+
+Read the settings Mail
+
+Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `settingsapi`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
+Answers of signin.mail.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_Mail`](#shape-view_mail) |
+
+Errors of signin.mail.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/signin/mail` signin.mail.save
+
+Save the settings Mail
+
+Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
+
+Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `owner`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Check\: [`signin.mail.save.check`](#post-apisigninmailcheck-signinmailsavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `mail_needs_address`
+
+Request body\: JSON [`Save_Mail_MailSecrets`](#shape-save_mail_mailsecrets)
+
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
+Answers of signin.mail.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_Mail`](#shape-view_mail) |
+
+Errors of signin.mail.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`mail_password_needs_encryption`](#errors), [`mail_password_missing`](#errors), [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/signin/mail/check` signin.mail.save.check
+
+Check signin.mail.save
+
+Takes what signin.mail.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
+
+Access\: a signed-in session with scope `owner`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `owner`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`Save_Mail_MailSecrets`](#shape-save_mail_mailsecrets)
+
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
+Answers of signin.mail.save.check
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Checked`](#shape-checked) |
+
+Errors of signin.mail.save.check
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`mail_password_needs_encryption`](#errors), [`mail_password_missing`](#errors), [`settings_file_foreign`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/signin/mail/test` signin.mail.test
+
+Send a test mail
+
+Sends a fixed text to an address with the values on the page, saves nothing, and answers within half a minute how it went. One at a time, and ten an hour.
+
+Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `owner`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`MailTest`](#shape-mailtest)
+
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
+Answers of signin.mail.test
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`MailTested`](#shape-mailtested) |
+
+Errors of signin.mail.test
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`mail_password_needs_encryption`](#errors), [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`accounts_unavailable`](#errors) |
 
 ### `GET /api/signin/reach` signin.reach.get
 
@@ -8402,6 +8345,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` o
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of signin.reach.get
 
 | Status | Answer |
@@ -8412,18 +8357,15 @@ Errors of signin.reach.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/signin/reach` signin.reach.save
@@ -8446,13 +8388,9 @@ Check\: [`signin.reach.save.check`](#post-apisigninreachcheck-signinreachsaveche
 
 Request body\: JSON [`Save_Reach_NoSecrets`](#shape-save_reach_nosecrets)
 
-Parameters of signin.reach.save
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of signin.reach.save
 
@@ -8464,20 +8402,17 @@ Errors of signin.reach.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`certificate_bad_path`](#errors), [`certificate_expired`](#errors), [`certificate_half`](#errors), [`certificate_link_broken`](#errors), [`certificate_malformed`](#errors), [`certificate_mismatch`](#errors), [`certificate_missing`](#errors), [`certificate_no_host_name`](#errors), [`certificate_not_yet_valid`](#errors), [`certificate_unreadable`](#errors), [`reach_shuts_this_page`](#errors), [`reach_certificate_needs_number`](#errors), [`reach_addresses_unread`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/signin/reach/check` signin.reach.save.check
@@ -8498,12 +8433,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Save_Reach_NoSecrets`](#shape-save_reach_nosecrets)
 
-Parameters of signin.reach.save.check
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of signin.reach.save.check
 
@@ -8515,19 +8447,16 @@ Errors of signin.reach.save.check
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`certificate_bad_path`](#errors), [`certificate_expired`](#errors), [`certificate_half`](#errors), [`certificate_link_broken`](#errors), [`certificate_malformed`](#errors), [`certificate_mismatch`](#errors), [`certificate_missing`](#errors), [`certificate_no_host_name`](#errors), [`certificate_not_yet_valid`](#errors), [`certificate_unreadable`](#errors), [`reach_shuts_this_page`](#errors), [`reach_certificate_needs_number`](#errors), [`reach_addresses_unread`](#errors), [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/signin/sections` signin.sections
@@ -8542,6 +8471,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` o
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of signin.sections
 
 | Status | Answer |
@@ -8552,18 +8483,15 @@ Errors of signin.sections
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/signin/stay` signin.stay.get
@@ -8578,6 +8506,8 @@ Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` o
 
 Adapter\: `settingsapi`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of signin.stay.get
 
 | Status | Answer |
@@ -8588,18 +8518,15 @@ Errors of signin.stay.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/signin/stay` signin.stay.save
@@ -8622,13 +8549,9 @@ Check\: [`signin.stay.save.check`](#post-apisigninstaycheck-signinstaysavecheck)
 
 Request body\: JSON [`Save_Stay_NoSecrets`](#shape-save_stay_nosecrets)
 
-Parameters of signin.stay.save
+Headers\: `If-Match` required, `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of signin.stay.save
 
@@ -8640,20 +8563,17 @@ Errors of signin.stay.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/signin/stay/check` signin.stay.save.check
@@ -8674,12 +8594,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Save_Stay_NoSecrets`](#shape-save_stay_nosecrets)
 
-Parameters of signin.stay.save.check
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of signin.stay.save.check
 
@@ -8691,19 +8608,16 @@ Errors of signin.stay.save.check
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`person_required`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `stats`
@@ -8719,6 +8633,8 @@ Answers four charts of the last days\: how many jobs ended and how long they ran
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of stats.days
 
@@ -8742,16 +8658,13 @@ Errors of stats.days
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/stats/jobs` stats.jobs
@@ -8765,6 +8678,8 @@ Access\: an API key with scope `view`
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `repository`, `job`, `workflow`
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of stats.jobs
 
@@ -8791,16 +8706,13 @@ Errors of stats.jobs
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `status`
@@ -8817,6 +8729,8 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of status.codes.all
 
 | Status | Answer |
@@ -8827,14 +8741,11 @@ Errors of status.codes.all
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `GET /api/status` status.get
@@ -8847,6 +8758,8 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of status.get
 
 | Status | Answer |
@@ -8857,14 +8770,11 @@ Errors of status.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_forbidden`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ## Errors
@@ -8928,7 +8838,9 @@ Every error code
 | `backup_damaged` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Choose another backup. This one cannot be read. |
 | `backup_folder_closed` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Let the app write into this folder, or choose another one. |
 | `backup_folder_gone` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Mount the folder for the backups again, or choose another one. |
+| `backup_key_file_gone` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Put the key file back first. A restart now would lose the key that the app still has. |
 | `backup_newer` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Update the app to the version that made this backup, or choose another one. |
+| `backup_no_access` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Only if you are sure that this server made it, give it to the user the app runs as, on the machine whose disk it is on. Else leave it alone\: it can belong to another server that uses this folder. |
 | `backup_not_agreed` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Ask the person about what the reason names, and send in agreed what the asks of this backup have for it. |
 | `backup_older` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Only the version from before the update goes back to this state. Install it, and use the command on the server. |
 | `backup_other_app` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Choose a backup that this app has made. |
@@ -8999,6 +8911,9 @@ Every error code
 | `job_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the jobs that run or wait, or read the finished job of this number. |
 | `key_file_missing` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Put the right key file back, or mount the disk that it is on, and restart manade. Without it no key for GitHub can be kept. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
+| `mail_busy` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Too many mails wait to be sent. Try again in a few minutes. |
+| `mail_password_missing` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Type the password that belongs to this name. |
+| `mail_password_needs_encryption` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Choose an encryption, or leave the name empty for a server that asks for none. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `name_not_taken` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Read status.get again\: it names what is in the way now, if anything is. |
 | `needs_ipv6` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Turn on IPv6 for the jobs of this machine first. |
@@ -9041,6 +8956,7 @@ Every error code
 | `store_damaged` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The server cannot read its data. Restore a backup, then send the request again. |
 | `store_failed` | 503 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Nothing was written\: the app is stopping or its store failed; send the request again once it runs. |
 | `store_full` | 507 | yes | no | | [the error envelope](#the-error-envelope) | The disk with the server's data is full. Free some space on it, then send the request again. |
+| `store_saves_failing` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The server cannot write its data. Check that the disk is connected and not failing, and that the server may write to the folder with its data. Put that right, then send the request again. If the error stays, restart the server. |
 | `store_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 | `subnet_taken` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Choose another network for the jobs\: this one holds an address they need. |
 | `unsupported_media_type` | 415 | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
@@ -9130,6 +9046,16 @@ Members of Address
 | `address` | string | yes | at most `267` bytes |
 | `aliases` | array of string or null | yes | `0` to `32` items |
 
+### Shape `AddressCodeRequest`
+
+A member not listed here is refused.
+
+Members of AddressCodeRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | |
+
 ### Shape `AddressInput`
 
 A member not listed here is refused.
@@ -9140,6 +9066,30 @@ Members of AddressInput
 | --- | --- | --- | --- |
 | `address` | string | yes | at most `267` bytes |
 | `aliases` | array of string or null | yes | `0` to `32` items |
+
+### Shape `AddressRequest`
+
+A member not listed here is refused.
+
+Members of AddressRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `username` | string | yes | |
+
+### Shape `AddressWaitingView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of AddressWaitingView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `again_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `ends_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `failed` | boolean | yes | |
+| `tries_left` | integer | yes | `0` to `9007199254740991` |
+| `username` | string | yes | |
 
 ### Shape `Allow`
 
@@ -9561,7 +9511,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"jobs_held"`, `"api_closed"`, `"data_reach_wide"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"settings_unconfirmed"`, `"settings_invalid"`, `"store_unreadable"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, or a value a later version adds
+Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"jobs_held"`, `"api_closed"`, `"data_reach_wide"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"settings_unconfirmed"`, `"settings_invalid"`, `"mail_failing"`, `"store_unreadable"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, or a value a later version adds
 
 ### Shape `Connection`
 
@@ -9777,6 +9727,10 @@ Members of EgressInput
 | `internet` | boolean | yes | |
 | `ipv6` | boolean | yes | |
 | `open` | boolean | yes | |
+
+### Shape `Encryption`
+
+Type\: one of `"tls"`, `"starttls"`, `"none"`
 
 ### Shape `EnrolledResponse`
 
@@ -11217,6 +11171,77 @@ Members of LoginRequest
 | `password` | string | yes | |
 | `username` | string | yes | |
 
+### Shape `Mail`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Mail
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `certificate` | string | yes | at most `16384` bytes |
+| `enabled` | boolean | yes | |
+| `encryption` | [`Encryption`](#shape-encryption) | yes | |
+| `from` | string | yes | at most `254` bytes |
+| `host` | string | yes | at most `253` bytes |
+| `port` | integer | yes | `1` to `65535` |
+| `username` | string | yes | at most `512` bytes |
+
+### Shape `MailInput`
+
+A member not listed here is refused.
+
+Members of MailInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `certificate` | string | yes | at most `16384` bytes |
+| `enabled` | boolean | yes | |
+| `encryption` | [`Encryption`](#shape-encryption) | yes | |
+| `from` | string | yes | at most `254` bytes |
+| `host` | string | yes | at most `253` bytes |
+| `port` | integer | yes | `1` to `65535` |
+| `username` | string | yes | at most `512` bytes |
+
+### Shape `MailOutcome`
+
+Type\: one of `"sent"`, `"host_unknown"`, `"unreachable"`, `"encryption_mismatch"`, `"certificate"`, `"sign_in_not_offered"`, `"sign_in_refused"`, `"relay_refused"`, `"sender_refused"`, `"recipient_refused"`, `"try_later"`, `"failed"`
+
+### Shape `MailSecrets`
+
+A member not listed here is refused.
+
+Members of MailSecrets
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `password` | string | yes | at most `4096` bytes; a secret, sent and never answered; format `"password"` |
+
+### Shape `MailTest`
+
+A member not listed here is refused.
+
+Members of MailTest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `secrets` | [`MailSecrets`](#shape-mailsecrets) | no | |
+| `to` | string | yes | at most `254` bytes |
+| `value` | [`MailInput`](#shape-mailinput) | yes | |
+
+### Shape `MailTested`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of MailTested
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `help` | string | yes | |
+| `outcome` | [`MailOutcome`](#shape-mailoutcome) | yes | |
+| `reply` | integer | yes | `0` to `999` |
+| `said` | string | yes | |
+
 ### Shape `MeResponse`
 
 An answer may carry members not listed here; a client ignores them.
@@ -11225,7 +11250,9 @@ Members of MeResponse
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `address_waiting` | [`AddressWaitingView`](#shape-addresswaitingview) | no | |
 | `can_link_oidc` | boolean | yes | |
+| `mail` | boolean | yes | |
 | `methods` | [`MethodsView`](#shape-methodsview) | yes | |
 | `owner` | boolean | yes | |
 | `session` | [`CurrentSessionView`](#shape-currentsessionview) | yes | |
@@ -11527,6 +11554,16 @@ Members of PasswordChangeRequest
 | `keep_keys` | boolean | no | |
 | `password` | string | yes | |
 
+### Shape `PasswordForgotRequest`
+
+A member not listed here is refused.
+
+Members of PasswordForgotRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `username` | string | yes | |
+
 ### Shape `PasswordLengthView`
 
 An answer may carry members not listed here; a client ignores them.
@@ -11582,10 +11619,23 @@ Members of Pending
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `by_link` | [`PendingByLink`](#shape-pendingbylink) | no | |
 | `methods` | array of string or null | yes | |
 | `next` | string | yes | |
 | `recovered` | boolean | no | |
 | `ticket` | string | yes | |
+
+### Shape `PendingByLink`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of PendingByLink
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `api_keys` | integer | yes | `0` to `9007199254740991` |
+| `invites` | integer | yes | `0` to `9007199254740991` |
+| `username` | string | yes | |
 
 ### Shape `PendingTOTPBeginResponse`
 
@@ -11860,7 +11910,7 @@ Members of RecoveryCodeResponse
 
 ### Shape `Refused`
 
-Type\: one of `"backup_newer"`, `"backup_older"`, `"backup_damaged"`, `"backup_other_app"`
+Type\: one of `"backup_newer"`, `"backup_older"`, `"backup_damaged"`, `"backup_other_app"`, `"backup_no_access"`
 
 ### Shape `RegistrationResponseJSON`
 
@@ -12427,6 +12477,18 @@ Members of Save\_Log\_NoSecrets
 | `secrets` | [`NoSecrets`](#shape-nosecrets) | no | |
 | `value` | [`LogInput`](#shape-loginput) | yes | |
 
+### Shape `Save_Mail_MailSecrets`
+
+A member not listed here is refused.
+
+Members of Save\_Mail\_MailSecrets
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `clear` | array of string or null | no | |
+| `secrets` | [`MailSecrets`](#shape-mailsecrets) | no | |
+| `value` | [`MailInput`](#shape-mailinput) | yes | |
+
 ### Shape `Save_Pool_NoSecrets`
 
 A member not listed here is refused.
@@ -12631,6 +12693,17 @@ Members of SessionView
 | `trusted_device` | boolean | yes | |
 | `user_agent` | string | no | |
 
+### Shape `SetPasskeyBeginRequest`
+
+A member not listed here is refused.
+
+Members of SetPasskeyBeginRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `keep_keys` | boolean | no | |
+| `ticket` | string | yes | |
+
 ### Shape `SetPasswordRequest`
 
 A member not listed here is refused.
@@ -12639,6 +12712,7 @@ Members of SetPasswordRequest
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `keep_keys` | boolean | no | |
 | `password` | string | yes | |
 | `ticket` | string | yes | |
 
@@ -12751,6 +12825,7 @@ Members of StateResponse
 | `passkey_login` | boolean | yes | |
 | `passkeys` | boolean | yes | |
 | `password_length` | [`PasswordLengthView`](#shape-passwordlengthview) | yes | |
+| `password_link` | boolean | yes | |
 | `registration` | string | yes | |
 | `restored` | boolean | yes | |
 | `secure` | boolean | yes | |
@@ -12962,6 +13037,16 @@ Members of TmpfsInput
 
 Type\: one of `"unknown"`, `"classic"`, `"fine_grained"`, `"oauth"`, `"app_user"`, `"app_installation"`, `"app"`, or a value a later version adds
 
+### Shape `TokenRequest`
+
+A member not listed here is refused.
+
+Members of TokenRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `token` | string | yes | |
+
 ### Shape `TokenResult`
 
 An answer may carry members not listed here; a client ignores them.
@@ -13106,6 +13191,21 @@ Members of View\_Log
 | `secrets` | map of string to [`SecretState`](#shape-secretstate) or null | yes | |
 | `tag` | string | yes | |
 | `value` | [`Log`](#shape-log) | yes | |
+
+### Shape `View_Mail`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of View\_Mail
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `invalid` | array of [`Fault`](#shape-fault) | no | |
+| `offered` | [`Mail`](#shape-mail) | no | |
+| `saved` | [`Saved`](#shape-saved) | no | |
+| `secrets` | map of string to [`SecretState`](#shape-secretstate) or null | yes | |
+| `tag` | string | yes | |
+| `value` | [`Mail`](#shape-mail) | yes | |
 
 ### Shape `View_Pool`
 

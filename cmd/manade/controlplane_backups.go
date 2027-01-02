@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
@@ -169,6 +170,10 @@ func runStore(args []string, stdout, stderr io.Writer) int {
 	if err == nil { // the command itself says what it does, and the log only what it cannot
 		log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: log, Build: version, KeyFile: cfg.KeyPath, Place: backupPlace})
+		conf.KeyGone = func() bool { // whoever stops a running manade then loses its key
+			_, e := sealed.OpenKeyFileReadOnly(ctx, cfg.KeyPath)
+			return e != nil
+		}
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "manade store:", err)

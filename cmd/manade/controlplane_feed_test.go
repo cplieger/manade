@@ -83,7 +83,7 @@ func saveTokenAt(t *testing.T, dataDir, keyPath, text string, change func(*confi
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys, err := openKeys(t.Context(), keyPath, st, slog.New(slog.DiscardHandler))
+	keys, err := openKeys(t.Context(), findKey(t.Context(), keyPath, slog.New(slog.DiscardHandler)), st, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

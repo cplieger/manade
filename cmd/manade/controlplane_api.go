@@ -15,7 +15,6 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
-	dbsettings "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/sqlitestore/storecmd"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/codes"
@@ -69,7 +68,7 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 	}
 	p.site = httpserver.Site{
 		CredentialNames: func() httpserver.CredentialNames { return names }, Errors: httpwire.ListenerResponder(codes.Catalog),
-		Log: []httpserver.LogOption{httpserver.WithRecordRouteMetric(r.metrics.RecordHTTP)},
+		Log: []httpserver.LogOption{httpserver.WithRecordRouteMetric(r.metrics.RecordHTTP), httpserver.WithPathValue("name", r.named)},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 			text := "nobody can sign in, since the accounts did not open at the start; the log of manade says why"
 			if p.why != nil {
@@ -99,7 +98,7 @@ func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *
 	p.why = err
 	var people *signin.Service
 	if err == nil {
-		people, err = signin.Open(ctx, &signin.Options{DB: db, Settings: st.SignIn(), Secrets: secrets, Proxies: r.proxies, Log: r.log})
+		people, err = signin.Open(ctx, &signin.Options{DB: db, Settings: st.SignIn(), Secrets: secrets, Visitor: r.visitor, Log: r.log})
 	}
 	if err != nil {
 		r.log.Error("signin.accounts.open_failed", "detail", "nobody can sign in and no key works until this is repaired and the control plane restarts; the jobs run on", "error", err)
@@ -153,7 +152,7 @@ func (p *apiPorts) facts(ctx context.Context, st *store.Store, keys *keyFile, f 
 	if p.people != nil {
 		var err error
 		if f.SignIn, err = st.SignIn().Conditions(ctx); err != nil {
-			f.Unasked = append(f.Unasked, dbsettings.ConditionCodes().Names()...)
+			f.Unasked = append(f.Unasked, signin.ConditionCodes().Names()...)
 		}
 	}
 	return f
