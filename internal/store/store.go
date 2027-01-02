@@ -26,9 +26,9 @@ import (
 const Folder = "sqlite-live"
 
 const (
-	// File is the file of manade's own rows.
+	// File is the file of manade's own rows, and AccountsFile that of who may use manade.
 	File         = "manade"
-	accountsFile = "accounts"
+	AccountsFile = "accounts"
 	// backups is the folder of the backups under DATA_DIR.
 	backups = "backups"
 )
@@ -108,7 +108,7 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	if s.db, err = set.DB(File); err != nil {
 		s.fault = fault{err}
 	}
-	s.people, s.noPeople = set.DB(accountsFile)
+	s.people, s.noPeople = set.DB(AccountsFile)
 	if s.fault != nil && s.noPeople != nil {
 		return nil, errors.Join(s.fault, set.Close(ctx))
 	}
@@ -130,7 +130,7 @@ func configOf(dataDir string, o *Options, sections *settings.Sections) sqlitesto
 	return sqlitestore.Config{
 		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: cmp.Or(o.Log, slog.Default()), Signs: o.signs(),
 		Files: []sqlitestore.File{
-			{Name: accountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part, o.SignIn.Part()}},
+			{Name: AccountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part, o.SignIn.Part()}},
 			{Name: File, Parts: []sqlitestore.Part{sections.Part(), settingsapi.Part(), part}},
 		},
 	}

@@ -85,8 +85,8 @@ func TestTheStoreGoesAwayWhileManadeRuns(t *testing.T) {
 	}
 	f := (&apiPorts{}).facts(t.Context(), st, nil, &status.Facts{})
 	gone := func(c health.Condition) bool { return c.Code == sqlitestore.CondGone && c.Unhealthy }
-	if !slices.ContainsFunc(f.Files["manade"].Conditions, gone) {
-		t.Errorf("wrong is %+v; want the store gone, which is red", f.Files["manade"].Conditions)
+	if !slices.ContainsFunc(f.Store, gone) {
+		t.Errorf("wrong is %+v; want the store gone, which is red", f.Store)
 	}
 	if _, err := st.Files(t.Context()); err == nil {
 		t.Error("nobody could ask how much room is left, and the figures would say none")
@@ -154,7 +154,7 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			}
 			if _, body := get(t, "http://"+m[1]+"/metrics"); !strings.Contains(body, "manade_booting 1\n") {
 				t.Errorf("/metrics does not read booting:\n%s", body)
-			} else if !strings.Contains(body, `manade_condition{code="store_unreadable",id=""} 1`) {
+			} else if !strings.Contains(body, `manade_condition{code="store_unreadable",id="manade"} 1`) {
 				t.Errorf("/metrics does not say that the store cannot be read:\n%s", body)
 			}
 			anybody, _ := ports(t, out, dir)
@@ -249,7 +249,7 @@ func bringBackOverADamagedStore(t *testing.T, keyToo bool) {
 	for _, c := range read[wire.StatusView](t, again.call(t, http.MethodGet, "/api/status", nil), http.StatusOK).Conditions.Conditions {
 		wrong = append(wrong, string(c.Code)+":"+c.ID)
 	}
-	want := []string{"store_damaged:manade", "store_unreadable:"}
+	want := []string{"store_unreadable:manade"}
 	if keyToo {
 		want = slices.Insert(want, 0, "key_file_unusable:")
 	}
@@ -257,7 +257,7 @@ func bringBackOverADamagedStore(t *testing.T, keyToo bool) {
 		t.Errorf("the status names %q, want %q", wrong, want)
 	}
 	m := outageOpsRe.FindStringSubmatch(out.String())
-	if _, body := get(t, "http://"+m[1]+"/metrics"); !strings.Contains(body, `manade_condition{code="store_damaged",id="manade"} 1`) || !strings.Contains(body, "manade_booting 1\n") {
+	if _, body := get(t, "http://"+m[1]+"/metrics"); !strings.Contains(body, `manade_condition{code="store_unreadable",id="manade"} 1`) || !strings.Contains(body, "manade_booting 1\n") {
 		t.Errorf("the figures do not say that the store is damaged:\n%s", body)
 	}
 	runs := read[backupapi.Runs](t, again.call(t, http.MethodGet, "/api/backups/runs", nil), http.StatusOK).Runs

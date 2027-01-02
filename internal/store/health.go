@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -14,7 +15,7 @@ import (
 // still has what was counted since it was opened, and the error says that its sizes are none.
 func (s *Store) Files(ctx context.Context) (out map[string]sqlitestore.State, err error) {
 	out = map[string]sqlitestore.State{}
-	for name, db := range map[string]*sqlitestore.DB{File: s.db, accountsFile: s.people} {
+	for name, db := range map[string]*sqlitestore.DB{File: s.db, AccountsFile: s.people} {
 		if db == nil {
 			continue
 		}
@@ -22,6 +23,12 @@ func (s *Store) Files(ctx context.Context) (out map[string]sqlitestore.State, er
 		out[name], err = st, errors.Join(err, e, st.Why)
 	}
 	return out, err
+}
+
+// Conditions answers what is wrong with the files, one that did not open included, and the codes
+// that nobody could ask for now.
+func (s *Store) Conditions(ctx context.Context) (all []health.Condition, unasked []string, err error) {
+	return s.set.Conditions(ctx)
 }
 
 // The folders as Reach names them: DATA_DIR, and the one in it that holds the store.

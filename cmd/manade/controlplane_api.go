@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
 	dbsettings "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/sqlitestore/storecmd"
 	"github.com/cplieger/manade/internal/api"
@@ -143,12 +144,16 @@ func (p *apiPorts) facts(ctx context.Context, st *store.Store, keys *keyFile, f 
 		f.KeyFile = keys.wrong()
 	}
 	if st != nil {
-		f.Files, _ = st.Files(ctx) // of a file that cannot be asked it has what is known, and names the rest
+		f.Store, f.Unasked, _ = st.Conditions(ctx) // of a file that cannot be asked it has what is known, and names the rest
+	} else {
+		for _, file := range []string{store.File, store.AccountsFile} {
+			f.Store = append(f.Store, sqlitestore.Unreadable(file, time.Time{}, p.why))
+		}
 	}
 	if p.people != nil {
 		var err error
 		if f.SignIn, err = st.SignIn().Conditions(ctx); err != nil {
-			f.Unasked = dbsettings.ConditionCodes().Names()
+			f.Unasked = append(f.Unasked, dbsettings.ConditionCodes().Names()...)
 		}
 	}
 	return f
