@@ -77,11 +77,11 @@ The `id` is `manade` for the settings and the history, or `accounts` for the peo
 
 | Code | What it means | What to do |
 | --- | --- | --- |
-| `store_unreadable` | manade cannot read its data, so it starts no job and nobody knows what else is wrong. The codes from before stay beside it. The code has no `id` | With `store_damaged` beside it, [bring back a backup](backups.md#if-the-data-of-today-is-damaged). Else read `store.files.open_failed` in the log, whose `help` says what to do |
+| `store_unreadable` | A file did not open, or takes no read now. Without `manade` no job starts, and nobody knows what else is wrong, so the codes from before stay beside it. Without `accounts` nobody can sign in. `reason` says why | [Look up the reason](#why-a-file-does-not-open) |
 | `store_end_unknown` | manade does not know whether its last save is on the disk. It ends, and Docker starts it again | Nothing, if the code goes away. If it comes back, check the disk |
 | `store_gone` | The folder with the data, or a file in it, was deleted or replaced while manade ran. Nothing can be saved. Reading goes on | Bring the disk or the folder back. Saves then go on by themselves |
 | `store_saves_failing` | The disk has refused every save for 2 minutes or longer | Free some space, and check that the disk is not read-only |
-| `store_damaged` | manade cannot read a file, or the nightly check found damage in it | [Bring back a backup](backups.md#bring-back-a-backup) from before the damage |
+| `store_damaged` | The nightly check found damage in a file that is open | [Bring back a backup](backups.md#bring-back-a-backup) from before the damage |
 | `store_disk_low` (warning) | The disk has less free space than the file is large, or less than 256 MB. An update or a backup may not fit | Free some space on the disk that holds `DATA_DIR` |
 | `store_log_long` (warning) | The write log of a file is longer than 64 MB. A read stays open, or the disk is slow | If the code stays, restart manade |
 | `backup_folder_gone` | The folder for the backups is not there, so manade makes none | Mount the share again, or choose another folder with [`backups.move`](api-reference.md#post-apibackupsmove-backupsmove) |
@@ -92,6 +92,24 @@ The `id` is `manade` for the settings and the history, or `accounts` for the peo
 | `data_reach_wide` (warning) | Every user of the computer can get at a folder, or manade cannot tell. The `id` is `data:folder`, `store:folder` or `backups:folder` | Take the rights of all other users off that folder |
 
 manade sets no size limit for its data, so `store_limit_near` and `store_limit_reached` do not occur.
+
+#### Why a file does not open
+
+This is the `reason` of `store_unreadable`. Restart manade after the repair.
+
+| Reason | What to do |
+| --- | --- |
+| `damaged` | [Bring back a backup](backups.md#if-the-data-of-today-is-damaged) |
+| `missing` | Put the file back in its place, or bring back a backup |
+| `log_alone` | Put back the very file that was there. Its log beside it can have the newest data, and an older copy does not fit. If the file is lost, move the log elsewhere first, then bring back a backup |
+| `log_missing` | Put back the very log that was there, never an older one. If you do not have it, bring back a backup |
+| `newer` | Start the newer version of manade that wrote the file. A backup does not help |
+| `copied` | The file was copied from elsewhere. Read `help` in the log line `store.files.open_failed`, which names the command that accepts it |
+| `next_start` | Restart manade |
+| `no_access` | Give the file to the user that manade runs as |
+| `full` | Free some space on the disk. Every row is still there, so a backup does not help |
+| `read_only` | Let manade write in its folder |
+| `other` | Read `store.files.open_failed` in the log |
 
 ### Sign-in and certificates
 
@@ -209,7 +227,9 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`).
 
 ## Logs
 
-manade and each machine write one JSON object a line to standard error, in UTC. `docker logs manade` shows them. `msg` is a name such as `pool.host.ready`, and `detail` says in words what it means. For lines of `name=value` in place of JSON, set `LOG_FORMAT=text` in the start file. The level is `info` at first. Change it for manade with [`settings.log.save`](api-reference.md#put-apisettingslog-settingslogsave), and for a machine with `LOG_LEVEL` in its start file.
+manade and each machine write one JSON object a line to standard error, in UTC. `docker logs manade` shows them. `msg` is a name such as `pool.host.ready`, and `detail` says in words what it means. The level is `info` at first. Change it for manade with [`settings.log.save`](api-reference.md#put-apisettingslog-settingslogsave), where you can also choose lines of `name=value` in place of JSON. For a machine, set `LOG_LEVEL` and `LOG_FORMAT=text` in its start file.
+
+Each line about a request names the address it came from, in `client_ip`. Behind a proxy that you have [named](configuration.md#reach), it is the address of the visitor.
 
 Search the log for the names on this page, or for `"level":"ERROR"`.
 

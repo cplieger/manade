@@ -26,13 +26,12 @@ You need none of them to start. The container of manade reads these:
 | `HTTPS_PROXY` | The proxy on the way to GitHub. See [Use a proxy](github.md#use-a-proxy) | _(unset)_ |
 | `HTTP_PROXY` | The proxy for plain HTTP | _(unset)_ |
 | `NO_PROXY` | Names that need no proxy | _(unset)_ |
-| `LOG_FORMAT` | The form of the log: `json`, or `text` for lines of `name=value` | `json` |
 
 To change a port on your computer, change the number before the colon under `ports`. The variables change the port inside the container.
 
 `DATA_DIR` and `KEY_PATH` have to be absolute paths, and two ports cannot be the same. If a value is wrong, manade does not start. Its log then says `app.start.failed` and names the variable.
 
-manade has no variable for its log level. It is [a setting in the app](#log).
+manade has no variables for its log. How much it logs, and in which form, are [settings in the app](#log).
 
 ## Variables of a machine
 
@@ -107,7 +106,10 @@ An API key needs the right `history` for such a save, and you need to have signe
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `level` | `info` | How much manade logs: `debug`, `info`, `warn` or `error`. Each machine has its own `LOG_LEVEL` |
+| `level` | `info` | How much manade logs: `debug`, `info`, `warn` or `error` |
+| `format` | `json` | The form of the log: `json`, or `text` for lines of `name=value` |
+
+Both count from the next line on. The first lines after a start are always JSON, until manade has read its settings. Each machine has its own `LOG_LEVEL` and `LOG_FORMAT`.
 
 ### Installation
 
