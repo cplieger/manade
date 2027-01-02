@@ -82,7 +82,7 @@ func recordLines(t *testing.T) []logLine {
 	var lines []logLine
 	synctest.Test(t, func(t *testing.T) {
 		var buf bytes.Buffer
-		h, _ := slogx.NewHandler(slogx.Options{Output: &buf})
+		h, _, _ := slogx.NewHandler(slogx.Options{Output: &buf, Format: slogx.Text})
 		m, err := newAt(load(t, defaultCapacity), testVersion, slog.New(h), time.Now)
 		if err != nil {
 			t.Fatal(err)

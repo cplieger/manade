@@ -31,6 +31,7 @@ var quietErrors = map[string]string{
 	"condition.state.stands":        "ManadeProblem and ManadeWarning read the conditions",
 	"enrol.authority.open_failed":   "the condition host_listener_down",
 	"github.session.held_elsewhere": "the condition place_not_served",
+	"lifecycle.part.ended":          "app.run.failed, which follows once the other parts have ended",
 	"pool.host.capacity_too_large":  "the condition host_room_too_large",
 	"pool.host.proof_failed":        "the condition host_test_failed",
 	"pool.host_settings.refused":    "the condition host_settings_not_applied",

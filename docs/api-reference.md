@@ -367,6 +367,7 @@ Version\: `1.0`
   - [Shape `LogActorView`](#shape-logactorview)
   - [Shape `LogClassView`](#shape-logclassview)
   - [Shape `LogEntryView`](#shape-logentryview)
+  - [Shape `LogFormat`](#shape-logformat)
   - [Shape `LogInput`](#shape-loginput)
   - [Shape `LogLevel`](#shape-loglevel)
   - [Shape `LogOrder`](#shape-logorder)
@@ -11120,6 +11121,7 @@ Members of Log
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `format` | [`LogFormat`](#shape-logformat) | yes | |
 | `level` | [`LogLevel`](#shape-loglevel) | yes | |
 
 ### Shape `LogActorView`
@@ -11181,6 +11183,10 @@ Members of LogEntryView
 | `user_id` | integer | no | `1` to `9007199254740991` |
 | `username` | string | no | |
 
+### Shape `LogFormat`
+
+Type\: one of `"json"`, `"text"`
+
 ### Shape `LogInput`
 
 A member not listed here is refused.
@@ -11189,6 +11195,7 @@ Members of LogInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `format` | [`LogFormat`](#shape-logformat) | yes | |
 | `level` | [`LogLevel`](#shape-loglevel) | yes | |
 
 ### Shape `LogLevel`

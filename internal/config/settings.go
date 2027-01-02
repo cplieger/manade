@@ -36,10 +36,10 @@ type Settings struct {
 	Log          Log                         `json:"log"`
 }
 
-// Log is how much the control plane writes; each host has a level of its own in its
-// environment.
+// Log is how much the control plane writes, and how; each host has both in its environment.
 type Log struct {
-	Level LogLevel `json:"level"`
+	Level  LogLevel  `json:"level"`
+	Format LogFormat `json:"format"`
 }
 
 // LogLevel is the least level that is written.
@@ -62,6 +62,24 @@ func (LogLevel) Values() []string {
 func (l LogLevel) Slog() slog.Level {
 	level, _ := slogx.ParseLevel(string(l), slog.LevelInfo)
 	return level
+}
+
+// LogFormat is how a line is written.
+type LogFormat string
+
+// The forms of a line.
+const (
+	logJSON LogFormat = "json"
+	logText LogFormat = "text"
+)
+
+// Values are the forms of a line.
+func (LogFormat) Values() []string { return []string{string(logJSON), string(logText)} }
+
+// Slog is f for slogx, JSON for one that is none.
+func (f LogFormat) Slog() slogx.Format {
+	form, _ := slogx.ParseFormat(string(f))
+	return form
 }
 
 // Repository is one repository manade serves, or each one of an account.
@@ -327,7 +345,7 @@ func Defaults() *Settings {
 	return &Settings{
 		Pool:     Pool{Name: "manade", RunnerVariable: "MANADE_RUNNER", HeadReserve: MillisOf(2 * time.Minute), ImageRefresh: MillisOf(time.Hour)},
 		History:  History{Runs: 90, Evidence: 7, Journal: 400},
-		Log:      Log{Level: logInfo},
+		Log:      Log{Level: logInfo, Format: logJSON},
 		Hosts:    map[string]Host{name: NewHost()},
 		Profiles: map[string]Profile{name: NewProfile()},
 	}

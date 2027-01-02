@@ -26,8 +26,9 @@ import (
 const Folder = "sqlite-live"
 
 const (
-	// File is the file of manade's own rows, and AccountsFile that of who may use manade.
-	File         = "manade"
+	// File is the file of manade's own rows.
+	File = "manade"
+	// AccountsFile is the file of who may use manade.
 	AccountsFile = "accounts"
 	// backups is the folder of the backups under DATA_DIR.
 	backups = "backups"

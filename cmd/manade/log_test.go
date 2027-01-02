@@ -27,7 +27,7 @@ func TestTheFormOfTheLog(t *testing.T) {
 	} {
 		t.Setenv("LOG_FORMAT", format)
 		var out bytes.Buffer
-		logTo(&out, nil)
+		logHost(&out)
 		slog.Info("test")
 		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 		if len(lines) != len(want) {
