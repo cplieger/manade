@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storecmd"
@@ -56,6 +57,10 @@ func newCopies(dataDir string, o *store.Options) (*copies, error) {
 	}
 	conf.Changed = func() { c.calls.Changed() }
 	conf.KeepAll = c.nobodySignsIn
+	conf.KeyGone = func() bool {
+		k := c.keys.Load()
+		return k != nil && k.wrong().Code == health.KeyFileGone().Name
+	}
 	if c.Backups, err = backup.New(conf); err != nil {
 		return nil, err
 	}

@@ -101,10 +101,15 @@ func makeOwner(t *testing.T, out *syncBuffer, dataDir string) *caller {
 // ones goes for it.
 func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 	for name, tc := range map[string]struct {
-		away   string
-		closed bool
-		want   int
-	}{"all is well": {"", false, 3}, "the key file is missing": {"key_file_missing", false, 5}, "the API is closed": {"", true, 5}} {
+		away         string
+		gone, closed bool
+		want         int
+	}{
+		"all is well":             {want: 3},
+		"the key file is missing": {away: "key_file_missing", gone: true, want: 5},
+		"the key file is gone":    {gone: true, want: 5},
+		"the API is closed":       {closed: true, want: 5},
+	} {
 		t.Run(name, func(t *testing.T) {
 			dir, o := t.TempDir(), store.Options{Log: slog.New(slog.DiscardHandler)}
 			st, err := store.Open(t.Context(), dir, o)
@@ -117,7 +122,13 @@ func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 				t.Fatal(err)
 			}
 			saved.opened(t.Context(), st, o.Log)
-			saved.keys.Store(&keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: tc.away}})
+			key := filepath.Join(dir, "manade.key")
+			if !tc.gone {
+				if err := os.WriteFile(key, []byte("a key"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			saved.keys.Store(&keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: tc.away, Path: key}})
 			saved.serving.Store(new(func() bool { return !tc.closed }))
 			for range 5 {
 				if _, err := saved.Run(t.Context(), backup.ByKey, "a script"); err != nil {
