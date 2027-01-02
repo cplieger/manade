@@ -1,5 +1,7 @@
 # manade
 
+**_manade_** /ma.nad/ _n. f. A herd of horses or bulls that roams free in the Camargue, the delta of the Rhône._
+
 [![Image Size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/manade/badges/size.json)](https://github.com/cplieger/manade/pkgs/container/manade) [![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue)](https://github.com/cplieger/manade/pkgs/container/manade) [![base: Distroless](https://img.shields.io/badge/base-Distroless_nonroot-4285F4?logo=google)](https://github.com/cplieger/manade/blob/main/Dockerfile) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/manade/badges/mutation.json)](https://github.com/cplieger/manade/issues?q=label%3Agremlins-tracker) [![SBOM](https://img.shields.io/badge/SBOM-SPDX-1D4ED8)](https://github.com/cplieger/manade/releases)
 
 <!-- hub-overview BEGIN -->
