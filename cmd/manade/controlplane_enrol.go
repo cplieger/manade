@@ -31,32 +31,45 @@ type keyFile struct {
 	*sealed.KeyFile
 	// away is why nothing opens, without a code while the right key is there.
 	away status.KeyFile
-	// gone says that the file went away, until the same key lies there again.
-	gone atomic.Bool
+	// seen is the file when it was last found to hold the key of this manade, nil while it
+	// does not.
+	seen atomic.Pointer[os.FileInfo]
 	// made says that newKey has made it, and that the store may not have noted it yet.
 	made atomic.Bool
 	// unsure says that nobody could tell whether it is the right one.
 	unsure bool
 }
 
-// there reports that the file is in its place, also where nobody can look. Once it has gone
-// only the same key counts: a wrong file there, or a folder that manade may not enter, would
-// end the warning, and the next start would lose the key.
+// there reports that the file is in its place, also where nobody can look. One that went away,
+// or that somebody has written anew, counts once it holds the key of this manade: with another
+// one there the next start would lose it.
 func (k *keyFile) there() bool {
-	if !k.gone.Load() {
-		if _, err := os.Lstat(k.away.Path); !errors.Is(err, fs.ErrNotExist) {
-			return true
-		}
-		k.gone.Store(true)
+	at, err := os.Stat(k.away.Path)
+	if none := errors.Is(err, fs.ErrNotExist); none || k.away.Code != "" {
+		k.seen.Store(nil)
+		return !none
+	}
+	was := k.seen.Load()
+	if was != nil && (err != nil || os.SameFile(*was, at) && at.ModTime().Equal((*was).ModTime()) && at.Size() == (*was).Size()) {
+		return true
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), keyFileWait)
 	defer cancel()
-	lies, err := sealed.OpenKeyFileReadOnly(ctx, k.away.Path)
+	lies, err := sealed.OpenKeyFileReadOnly(ctx, k.away.Path, sealed.WithLogger(slog.New(slog.DiscardHandler))) // the start has said who can read it
 	if err != nil || lies.KeyIDs() != k.Sealer().KeyIDs() {
+		k.seen.Store(nil)
 		return false
 	}
-	k.gone.Store(false)
+	k.seen.Store(&at)
 	return true
+}
+
+// known is k with the file there as the one that holds its key.
+func (k *keyFile) known() *keyFile {
+	if at, err := os.Stat(k.away.Path); err == nil {
+		k.seen.Store(&at)
+	}
+	return k
 }
 
 // wrong is what is wrong with the file now. One that goes away while manade runs leaves the
@@ -154,7 +167,7 @@ func openKeys(ctx context.Context, found *foundKey, st *store.Store, log *slog.L
 		return away(health.KeyFileOlder())
 	case err != nil && there: // such as beside a damaged file, where the owner still has to sign in
 		log.Warn("store.key_file.unchecked", "detail", "the store could not be read for sealed values, so nobody knows whether the key file is the right one, and manade works with it", "error", err)
-		return &keyFile{KeyFile: kf, away: status.KeyFile{Path: path}, unsure: true}, nil
+		return (&keyFile{KeyFile: kf, away: status.KeyFile{Path: path}, unsure: true}).known(), nil
 	case there:
 	case err != nil || key.Sealed > 0:
 		said := []any{"detail", "there is no key file at KEY_PATH, and what is stored sealed needs it: stop manade, put it back and start manade. If it is lost for good, manade admin new-key makes another one", "sealed", key.Sealed}
@@ -170,7 +183,7 @@ func openKeys(ctx context.Context, found *foundKey, st *store.Store, log *slog.L
 		}
 		log.Info("store.key_file.created", "detail", "it is at KEY_PATH; a backup holding it opens every sealed value, so encrypt it as you would an export")
 	}
-	return &keyFile{KeyFile: kf, away: status.KeyFile{Path: path}}, nil
+	return (&keyFile{KeyFile: kf, away: status.KeyFile{Path: path}}).known(), nil
 }
 
 // makeKey makes the key file kf and has st note its name.

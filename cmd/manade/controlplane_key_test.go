@@ -131,6 +131,20 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusOK {
 			t.Errorf("/healthz = %d %s, want 200, since a restart loses the key", code, body)
 		}
+		// Somebody swaps it in one step, so that a file is there all the time.
+		swap := func(file []byte) {
+			if err := errors.Join(os.WriteFile(key+".new", file, 0o600), os.Rename(key+".new", key)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		swap(right)
+		if got := wrong(t, asks); got != nil {
+			t.Errorf("with the same key in a new file the status names %q", got)
+		}
+		swap(foreign)
+		if got := wrong(t, asks); !slices.Equal(got, []string{"key_file_gone"}) {
+			t.Errorf("with another key swapped in the status names %q, want key_file_gone", got)
+		}
 		for what, file := range map[string][]byte{"another key": foreign, "no key": []byte("no key")} {
 			if err := os.WriteFile(key, file, 0o600); err != nil {
 				t.Fatal(err)

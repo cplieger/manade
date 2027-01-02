@@ -114,6 +114,9 @@ func TestAForgottenPassword(t *testing.T) {
 	if in.Pending == nil {
 		t.Fatal("the link alone signs in")
 	}
+	if a := post("login/set-password", map[string]any{"ticket": in.Pending.Ticket, "password": "the passphrase of a stranger", "keep_keys": true}); a.status < http.StatusBadRequest {
+		t.Fatalf("the link sets a password without the second factor: %d %s", a.status, a.body)
+	}
 	in = read[accesshttp.SignInOutcome](t, post("login/code", map[string]any{"ticket": in.Pending.Ticket, "code": signintest.Code(t, program.app, time.Now().Add(30*time.Second))}), http.StatusOK)
 	if in.Pending == nil {
 		t.Fatal("the link and a code sign in, and nobody is asked for a password")

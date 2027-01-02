@@ -128,7 +128,7 @@ func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			saved.keys.Store(&keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: tc.away, Path: key}})
+			saved.keys.Store((&keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: tc.away, Path: key}}).known())
 			saved.serving.Store(new(func() bool { return !tc.closed }))
 			for range 5 {
 				if _, err := saved.Run(t.Context(), backup.ByKey, "a script"); err != nil {
