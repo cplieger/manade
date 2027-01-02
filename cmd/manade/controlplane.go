@@ -266,9 +266,9 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 		}
 		secrets, parts = keys.secrets(), append(parts, watched(st))
 	}
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	saved.restartBy(stop, r.log)
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	saved.restartBy(func() { stop(errStartAnew) }, r.log)
 	var ports *apiPorts
 	watch := &status.Watch{Said: r.said, Read: func(context.Context) (*status.Facts, error) {
 		return ports.facts(ctx, st, keys, &status.Facts{Backups: saved.State(time.Now())}), why
@@ -367,8 +367,14 @@ func (r *cpRun) run(ctx context.Context, parts []lifecycle.Part, ends *open) int
 		r.log.Error("app.run.failed", "stage", lifecycle.Stage(err), "error", err)
 		return 1
 	}
+	if errors.Is(context.Cause(ctx), errStartAnew) {
+		return restartCode
+	}
 	return 0
 }
+
+// errStartAnew ends a control plane that somebody has asked to start anew.
+var errStartAnew = errors.New("the control plane starts anew")
 
 // Test seams for the end of the store's two files.
 var stopped, peopleStopped = (*store.Store).Stopped, (*store.Store).PeopleStopped
@@ -425,9 +431,9 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		defer aln.Close()
 	}
 
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	saved.restartBy(stop, r.log)
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	saved.restartBy(func() { stop(errStartAnew) }, r.log)
 	hosts, err := startHosts(ctx, r, st, secrets)
 	if err != nil {
 		return notStarted(r.log, "enrol", err)

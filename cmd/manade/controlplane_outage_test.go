@@ -270,7 +270,7 @@ func bringBackOverADamagedStore(t *testing.T, keyToo bool) {
 	read[backupapi.Asked](t, again.call(t, http.MethodPost, "/api/backups/restore", backupapi.Restore{Run: runs[0].Run, Agreed: runs[0].Asks}, "Account-Expect", hint), http.StatusAccepted)
 	select {
 	case code := <-ended:
-		if code != 0 {
+		if code != restartCode {
 			t.Fatalf("the control plane ended with %d; log:\n%s", code, out)
 		}
 	case <-time.After(time.Minute):

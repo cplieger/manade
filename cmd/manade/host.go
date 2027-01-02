@@ -32,7 +32,7 @@ func runHost(args []string, stderr io.Writer) int {
 	return 2
 }
 
-// restartCode is the exit of a host that restarts:
+// restartCode is the exit of a host or a control plane that ends to start anew:
 // non-zero, so on-failure restarts it too (EX_TEMPFAIL, sysexits.h).
 const restartCode = 75
 

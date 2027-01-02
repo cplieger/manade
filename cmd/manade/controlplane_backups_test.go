@@ -396,8 +396,8 @@ func TestAPersonBringsABackupBack(t *testing.T) {
 	asked := read[backupapi.Asked](t, ask(http.MethodPost, "/api/backups/restore", backupapi.Restore{Run: made.Run}), http.StatusAccepted)
 	select {
 	case code := <-ended:
-		if code != 0 {
-			t.Fatalf("the control plane ended with %d; log:\n%s", code, out)
+		if code != restartCode || strings.Contains(out.String(), "level=ERROR") || strings.Contains(out.String(), `"level":"ERROR"`) {
+			t.Fatalf("the control plane ended with %d, want %d and no error in the log:\n%s", code, restartCode, out)
 		}
 	case <-time.After(time.Minute):
 		t.Fatalf("the control plane did not end by itself; log:\n%s", out)
