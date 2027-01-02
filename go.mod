@@ -16,15 +16,15 @@ require (
 	github.com/cplieger/go/httpcache/v2 v2.0.0-dev.3
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.59
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.105
-	github.com/cplieger/go/httpwire v1.0.0-dev.148
+	github.com/cplieger/go/httpwire v1.0.0-dev.149
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.9
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
 	github.com/cplieger/go/scheduler/v3 v3.0.0-dev.41
 	github.com/cplieger/go/sqlitestore v1.0.0-dev.76
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.58
-	github.com/cplieger/go/storewire v1.0.0-dev.40
+	github.com/cplieger/go/storewire v1.0.0-dev.41
 	github.com/cplieger/go/textfold v1.0.0-dev.2
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.115
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.116
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
 )
 

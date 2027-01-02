@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin/signintest"
 	"github.com/cplieger/manade/internal/status"
@@ -141,6 +142,15 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		if err := os.Remove(key); err != nil {
 			t.Fatal(err)
 		}
+		person.Jar = program.owner.Jar
+		var runs []backupapi.Run
+		for wait := time.Now().Add(20 * time.Second); len(runs) == 0 && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+			runs = read[backupapi.Runs](t, person.call(t, http.MethodGet, "/api/backups/runs", nil), http.StatusOK).Runs
+		}
+		if len(runs) == 0 {
+			t.Fatal("no backup is named")
+		}
+		refusal(t, person.call(t, http.MethodPost, "/api/backups/restore", backupapi.Restore{Run: runs[0].Run, Agreed: runs[0].Asks}, "Account-Expect", program.hint), http.StatusConflict, "backup_key_file_gone")
 		t.Setenv("DATA_DIR", dir)
 		var said bytes.Buffer
 		if code := runStore([]string{"reset", "manade", "accounts"}, &said, &said); code == 0 || !strings.Contains(said.String(), "Do not stop it") {
