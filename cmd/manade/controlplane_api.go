@@ -15,7 +15,6 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
-	dbsettings "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/sqlitestore/storecmd"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/codes"
@@ -153,7 +152,7 @@ func (p *apiPorts) facts(ctx context.Context, st *store.Store, keys *keyFile, f 
 	if p.people != nil {
 		var err error
 		if f.SignIn, err = st.SignIn().Conditions(ctx); err != nil {
-			f.Unasked = append(f.Unasked, dbsettings.ConditionCodes().Names()...)
+			f.Unasked = append(f.Unasked, signin.ConditionCodes().Names()...)
 		}
 	}
 	return f

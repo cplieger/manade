@@ -82,15 +82,36 @@ func unusable(path, why string) *keyFile {
 	return &keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: health.KeyFileUnusable().Name, Path: path, Reason: why}}
 }
 
-// openKeys opens the key file at path. It makes one only at a first start, whose store
+// foundKey is the file at path as it lay there before the store was open, and why it did not
+// open.
+type foundKey struct {
+	*sealed.KeyFile
+	path string
+	err  error
+	// late says that it did not open in time.
+	late bool
+}
+
+// findKey opens the key file before the store, whose settings of the sign-in take the sealer
+// when they are made. Whether it is the right one only the store can say, in openKeys.
+func findKey(ctx context.Context, path string, log *slog.Logger) *foundKey {
+	within, cancel := context.WithTimeout(ctx, keyFileWait)
+	defer cancel()
+	f := &foundKey{path: path}
+	f.KeyFile, f.err = sealed.OpenKeyFile(within, path, sealed.WithLogger(log))
+	f.late = within.Err() != nil
+	return f
+}
+
+// openKeys judges the key file by st. It makes one only at a first start, whose store
 // holds nothing sealed: the disk with the old one may only be late, and a new key would
 // cost every sealed value. While the right one is not there, the control plane goes on
 // without a key. Another program that holds the file ends the start, since it may let go.
-func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logger) (*keyFile, error) {
+func openKeys(ctx context.Context, found *foundKey, st *store.Store, log *slog.Logger) (*keyFile, error) {
 	within, cancel := context.WithTimeout(ctx, keyFileWait)
 	defer cancel()
-	kf, err := sealed.OpenKeyFile(within, path, sealed.WithLogger(log))
-	if why := sealed.UnusableReason(err); why != "" && within.Err() == nil {
+	kf, path, err := found.KeyFile, found.path, found.err
+	if why := sealed.UnusableReason(err); why != "" && !found.late {
 		log.Error("store.key_file.unusable", keyFileAttrs(err, "detail", "the key file at KEY_PATH is there and manade cannot read a key out of it, so nothing sealed opens and no job starts: "+helps[why], "reason", why)...)
 		return unusable(path, why), nil
 	}

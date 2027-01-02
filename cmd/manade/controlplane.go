@@ -190,6 +190,8 @@ type cpRun struct {
 	// level is what log writes at least, and form how: info and JSON until the settings say.
 	level *slog.LevelVar
 	form  *slogx.FormatVar
+	// key is the key file as the start found it.
+	key *foundKey
 	// ports are the API's, once they are open.
 	ports atomic.Pointer[httpserver.Ports]
 }
@@ -207,8 +209,12 @@ func (r *cpRun) monitoring() *httpserver.HostPolicy {
 // its history and its housekeeping over the open store until ctx ends.
 func servePool(ctx context.Context, r *cpRun) int {
 	folder := filepath.Join(r.cfg.DataDir, store.Folder)
+	r.key = findKey(ctx, r.cfg.KeyPath, r.log)
+	if r.key.err == nil {
+		defer r.key.Close() // a second Close is harmless
+	}
 	var saved *copies
-	way, err := signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, r.log)
+	way, err := signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, r.key.Sealer(), r.log)
 	if err != nil {
 		return notStarted(r.log, "sign_in", err)
 	}
@@ -342,7 +348,7 @@ func (r *cpRun) commands(st *store.Store, keys *keyFile, ports *apiPorts, aln ne
 
 // keys opens the key file for st, and has ends close it.
 func (r *cpRun) keys(ctx context.Context, st *store.Store, saved *copies, ends *open) (*keyFile, error) {
-	keys, err := openKeys(ctx, r.cfg.KeyPath, st, r.log)
+	keys, err := openKeys(ctx, r.key, st, r.log)
 	if err != nil {
 		return nil, err
 	}

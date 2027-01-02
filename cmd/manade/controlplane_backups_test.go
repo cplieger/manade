@@ -210,7 +210,7 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 			}
 			var saved *copies
 			o := store.Options{Log: slog.New(slog.DiscardHandler)}
-			if o.SignIn, err = signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, o.Log); err != nil {
+			if o.SignIn, err = signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, nil, o.Log); err != nil {
 				t.Fatal(err)
 			}
 			if st, err = store.Open(t.Context(), dir, o); err != nil {

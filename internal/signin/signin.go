@@ -101,7 +101,7 @@ func Open(ctx context.Context, o *Options) (_ *Service, err error) {
 		Store: people, Policy: account.SingleOwnerPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: s.limiter,
 		Rules: o.Settings.set.Rules, FirstOwner: o.Settings.set.FirstOwner(),
 		TOTP:   account.TOTPConfig{Sealer: keys.codes, Away: keys.codes == nil, Issuer: appName},
-		Rights: Rights(), FailureKey: keys.failures, Logger: o.Log,
+		Mailer: o.Settings.set.Mailer(), Rights: Rights(), FailureKey: keys.failures, Logger: o.Log,
 	})
 	if err != nil {
 		return nil, errors.Join(err, s.limiter.Shutdown(ctx))
