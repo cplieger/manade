@@ -10,8 +10,8 @@ github.com/cplieger/access/accessdb v1.0.0-dev.5 h1:KbltfWKJ1CTo4Ejr3T6hqnatDlxZ
 github.com/cplieger/access/accessdb v1.0.0-dev.5/go.mod h1:xtkPzgbgS91ui0Ei7kPoAU6dXlWI+Hys8y78qoAUV94=
 github.com/cplieger/access/accesswire v1.0.0-dev.10 h1:kNNjDdD3S8/Tj4gsbU565l8id1wjv5Xy4s0m/Vl1cLA=
 github.com/cplieger/access/accesswire v1.0.0-dev.10/go.mod h1:xxjTn2upjHoV2x8r2Ci5YV+lzUIXejCYZcWrS+Z+xO4=
-github.com/cplieger/forgeapi/forgewire v1.0.0-dev.18 h1:+BoilfakR2KoiBAoogAvXiwpL6Lwkmhzql6aaDLTfP0=
-github.com/cplieger/forgeapi/forgewire v1.0.0-dev.18/go.mod h1:1+1S3HujPwGm0XSLg52rYRpZx5Tv9UJQJ4U+nHq/A58=
+github.com/cplieger/forgeapi/forgewire v1.0.0-dev.19 h1://mq048pbJmZBrvrFX+GkfmVtvxTaE1WC00b5wPaZLk=
+github.com/cplieger/forgeapi/forgewire v1.0.0-dev.19/go.mod h1:1+oWoCFP1HbnmkLCVOnhxAX/5UZGVT2+3D3Ndxd7DLg=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.139 h1:X/xWax8dPkUgchTj5ZWGriMNKavNtDfEJC+GJEzFMfk=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.139/go.mod h1:MikRXuHg58A3DWEH988THEp2qlWIRpi/TD4CBnuz1do=
 github.com/cplieger/go/apptest v1.0.0-dev.37 h1:CaDb/b+uh/Hukwf21ccQuuuV7daT/3EUUvif4DuICDQ=
@@ -42,8 +42,8 @@ github.com/cplieger/go/scheduler/v3 v3.0.0-dev.39 h1:0TmDN84Ku1JpktUdsOw3oUg13Wb
 github.com/cplieger/go/scheduler/v3 v3.0.0-dev.39/go.mod h1:BhtakWVZPp4cJuPnPvbrUQSyURY9EoeqJ185uafZOc4=
 github.com/cplieger/go/sqlitestore v1.0.0-dev.69 h1:/t+QpBvhirrY+zmEU0UDrhA7qGBNLrkCT8yJ286Z4RQ=
 github.com/cplieger/go/sqlitestore v1.0.0-dev.69/go.mod h1:RZnHdionrQwUC9B57kXZIotklai6TewOT8zBhanEbv0=
-github.com/cplieger/go/sse/v3 v3.0.0-dev.56 h1:uZGEsSdZHT/GqMsY8bwEdcY1DydsU706yCmisI11GV4=
-github.com/cplieger/go/sse/v3 v3.0.0-dev.56/go.mod h1:Wo3EtGbboeTcd5oL+7BJTu9BPgfav982DGvXzglL4T0=
+github.com/cplieger/go/sse/v3 v3.0.0-dev.57 h1:WUwUU50ZbJR7pbVrOQ7H0/JJzQIJxmyQjHmGnYRlHYA=
+github.com/cplieger/go/sse/v3 v3.0.0-dev.57/go.mod h1:kr+JoU1CgHdWLHBZSOCyYcyhEjd/ZU+Afmd2C7VXG5I=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.33 h1:Bq0Tw7YtvwyqMHbxMQBCPcMsPeZxovdvgSGfW+CGUtw=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.33/go.mod h1:tKLopaD3cSAOY7QCEaxbHKoJpkuROoj83pXAfndnSeA=
 github.com/cplieger/go/storewire v1.0.0-dev.38 h1:7Iu6Ion4MC2qAnJNImlHOvazKAGAld1m624k85qXl/Q=
