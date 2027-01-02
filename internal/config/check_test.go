@@ -168,6 +168,7 @@ func TestRulesOfThePool(t *testing.T) {
 		"a variable with a dash":     {func(s *Settings) { s.Pool.RunnerVariable = "MANADE-RUNNER" }, "pool.runner_variable: pattern"},
 		"GitHub's own variable":      {func(s *Settings) { s.Pool.RunnerVariable = "github_runner" }, "pool.runner_variable: pattern"},
 		"no log level of ours":       {func(s *Settings) { s.Log.Level = "loud" }, "log.level: enum"},
+		"no log format of ours":      {func(s *Settings) { s.Log.Format = "yaml" }, "log.format: enum"},
 		"no reserve":                 {func(s *Settings) { s.Pool.HeadReserve = 0 }, "pool.head_reserve_ms: range"},
 		"images too often":           {func(s *Settings) { s.Pool.ImageRefresh = 5 * 60 * 1000 }, "pool.image_refresh_ms: range"},
 		"runs too short":             {func(s *Settings) { s.History.Runs = 6 }, "history.runs_days: range"},
@@ -219,7 +220,7 @@ func TestTheDefaults(t *testing.T) {
 	want := &Settings{
 		Pool:    Pool{Name: "manade", RunnerVariable: "MANADE_RUNNER", HeadReserve: 2 * minute, ImageRefresh: 60 * minute},
 		History: History{Runs: 90, Evidence: 7, Journal: 400},
-		Log:     Log{Level: "info"},
+		Log:     Log{Level: "info", Format: "json"},
 		Hosts:   map[string]Host{"default": {Accepting: true, DNS: addrs("1.1.1.1", "8.8.8.8")}},
 		Profiles: map[string]Profile{"default": {
 			Access: []string{"*"}, Hosts: []string{"*"},

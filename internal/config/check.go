@@ -326,6 +326,9 @@ func (f *findings) pool(s *Settings) {
 	if !slices.Contains(s.Log.Level.Values(), string(s.Log.Level)) {
 		f.refuse("log.level", errcode.FieldEnum)
 	}
+	if !slices.Contains(s.Log.Format.Values(), string(s.Log.Format)) {
+		f.refuse("log.format", errcode.FieldEnum)
+	}
 	f.within("history.runs_days", s.History.Runs, 7, 400)
 	f.within("history.evidence_days", s.History.Evidence, 1, 400)
 	// Whoever may shorten it cannot hide what they did lately.

@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -11,11 +13,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/cplieger/go/core/masked/maskedtest"
 	"github.com/cplieger/go/httpserver/v3"
@@ -29,20 +33,60 @@ import (
 
 // syncBuffer is a log the test reads while the control plane writes it.
 type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu   sync.Mutex
+	buf  strings.Builder
+	rest []byte
 }
 
+// Write keeps a line of a JSON log as text, in which these tests look for its name and fields.
 func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.buf.Write(p)
+	b.rest = append(b.rest, p...)
+	for {
+		line, rest, whole := bytes.Cut(b.rest, []byte("\n"))
+		if !whole {
+			return len(p), nil
+		}
+		b.buf.WriteString(asText("", line) + "\n")
+		b.rest = bytes.Clone(rest)
+	}
 }
 
 func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.buf.String()
+	return b.buf.String() + string(b.rest)
+}
+
+// asText is an object as slog's text handler writes it, with group before each name, and
+// anything else as it is.
+func asText(group string, line []byte) string {
+	in := json.NewDecoder(bytes.NewReader(line))
+	if open, err := in.Token(); err != nil || open != json.Delim('{') {
+		return string(line)
+	}
+	var out []string
+	for in.More() {
+		name, err := in.Token()
+		var value json.RawMessage
+		if err != nil || in.Decode(&value) != nil {
+			return string(line)
+		}
+		var text string
+		switch {
+		case value[0] == '{':
+			out = append(out, asText(fmt.Sprint(group, name, "."), value))
+			continue
+		case json.Unmarshal(value, &text) != nil:
+			text = string(value)
+		}
+		if text == "" || strings.ContainsFunc(text, func(r rune) bool { return r == '=' || r == '"' || unicode.IsSpace(r) || !unicode.IsPrint(r) }) {
+			text = strconv.Quote(text)
+		}
+		out = append(out, fmt.Sprint(group, name, "=", text))
+	}
+	return strings.Join(out, " ")
 }
 
 // useSocket points the control plane's hosts and admin sockets at fresh
@@ -263,8 +307,8 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 			t.Setenv("DATA_DIR", tc.dataDir)
 			t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
 			useSocket(t)
-			var out bytes.Buffer
-			if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), tc.logs) {
+			out := &syncBuffer{}
+			if code := serveControlPlane(t.Context(), out); code != 1 || !strings.Contains(out.String(), tc.logs) {
 				t.Errorf("serveControlPlane = %d, want 1 naming %q; log:\n%s", code, tc.logs, out.String())
 			}
 		})
@@ -279,8 +323,8 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Setenv("HOSTS_SOCKET", filepath.Join(file, "hosts.sock"))
-		var out bytes.Buffer
-		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "msg=app.start.failed stage=hosts_socket") {
+		out := &syncBuffer{}
+		if code := serveControlPlane(t.Context(), out); code != 1 || !strings.Contains(out.String(), "msg=app.start.failed stage=hosts_socket") {
 			t.Errorf("serveControlPlane = %d, want 1 naming the socket; log:\n%s", code, out.String())
 		}
 		st, err := openStoreAt(dir)

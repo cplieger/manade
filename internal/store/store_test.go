@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -169,6 +170,22 @@ func TestAStoreIsMadeOnceAndHeldByOne(t *testing.T) {
 	defer mustClose(t, again)
 	if n := count(t, again, "runs"); n != 1 {
 		t.Errorf("%d runs after a new start, want the one saved", n)
+	}
+}
+
+// Where neither file opens, each says why by itself.
+func TestEachFileHasItsOwnReason(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(t.Context(), dir, Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil || s.Close() != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.WriteFile(filepath.Join(dir, Folder, File+".db"), bytes.Repeat([]byte{0x5a}, 16<<10), 0o600), os.Remove(filepath.Join(dir, Folder, AccountsFile+".db"))); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Open(t.Context(), dir, Options{Log: slog.New(slog.DiscardHandler)})
+	if own, accounts := Unopened(err, File), Unopened(err, AccountsFile); !errors.Is(own, sqlitestore.ErrDamaged) || errors.Is(accounts, sqlitestore.ErrDamaged) || !errors.Is(accounts, sqlitestore.ErrMissing) {
+		t.Errorf("manade's own rows do not open for %v and the accounts for %v, want damaged and missing", own, accounts)
 	}
 }
 

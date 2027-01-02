@@ -155,7 +155,7 @@ func TestAJoinTokenIsCancelled(t *testing.T) {
 func TestHowTheFilesAre(t *testing.T) {
 	s := newStore(t)
 	got, err := s.Files(t.Context())
-	if err != nil || len(got) != 2 || got[File].Bytes == 0 || got[accountsFile].Bytes == 0 {
+	if err != nil || len(got) != 2 || got[File].Bytes == 0 || got[AccountsFile].Bytes == 0 {
 		t.Errorf("%+v, %v; want both files", got, err)
 	}
 }

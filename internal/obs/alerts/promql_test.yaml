@@ -153,7 +153,7 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="store_saves_failing", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="store_unreadable", job="manade", instance="manade:29261"}'
+      - series: 'manade_condition{code="store_unreadable", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="tls_files_expiring", job="manade", instance="manade:29261"}'
         values: 1x100
@@ -594,10 +594,11 @@ tests:
           - exp_labels:
               severity: critical
               code: store_unreadable
+              id: manade
               job: manade
               instance: manade:29261
             exp_annotations:
-              summary: "manade: store_unreadable "
+              summary: "manade: store_unreadable manade"
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
