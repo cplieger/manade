@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/httpwire"
@@ -26,6 +27,7 @@ import (
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/signin/signintest"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 	"github.com/cplieger/manade/internal/wire"
@@ -129,7 +131,7 @@ func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 				}
 			}
 			saved.keys.Store((&keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: tc.away, Path: key}}).known())
-			saved.serving.Store(new(func() bool { return !tc.closed }))
+			saved.signsIn.Store(new(func() bool { return !tc.closed }))
 			for range 5 {
 				if _, err := saved.Run(t.Context(), backup.ByKey, "a script"); err != nil {
 					t.Fatal(err)
@@ -140,6 +142,70 @@ func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 				t.Errorf("%d files stay, %v; want %d of each", len(f.Backups), err, tc.want)
 			}
 		})
+	}
+}
+
+// The accounts were lost, a backup is back, and nobody has set manade up again. The nights go
+// on, and none of the good backups goes for them.
+func TestNoBackupGoesBeforeTheSetupAfterARestore(t *testing.T) {
+	dir, log := t.TempDir(), slog.New(slog.DiscardHandler)
+	saved, names := aBackup(t, dir)
+	if err := errors.Join(resetStore("accounts"), saved.Ask(t.Context(), backup.Choice{Names: names, Who: "alice"}), saved.CarryOut(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(t.Context(), dir, store.Options{Log: log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	saved.opened(t.Context(), st, log)
+	run, secrets := &cpRun{cfg: &config.ControlPlane{DataDir: dir, Addr: "127.0.0.1:0", PlainAddr: "127.0.0.1:0"}, log: log}, settings.NewSecrets(sealed.NewEphemeral())
+	source, err := newFeed(run, st, secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.close(t.Context())
+	p, err := openAPI(t.Context(), run, st, secrets, saved, &api.Options{GitHub: source, Pool: poolNow{nil, source}, Joining: &enrol.Enrol{}, Status: &status.Watch{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.end(t.Context(), log)
+	saved.signsIn.Store(new(p.signsIn))
+	if err := saved.SetKeep(map[string]backup.Keep{store.File: {Nightly: 1}, store.AccountsFile: {Nightly: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := saved.Run(t.Context(), backup.Nightly, ""); err != nil {
+		t.Fatal(err)
+	}
+	f, err := saved.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var have []string
+	for _, b := range f.Backups {
+		have = append(have, b.Name)
+	}
+	if gone := slices.DeleteFunc(slices.Clone(names), func(name string) bool { return slices.Contains(have, name) }); len(gone) != 0 || len(have) != len(names)+2 {
+		t.Errorf("after the night %q are there and %q are gone; want one more of each file, and none gone", have, gone)
+	}
+	home := account.Client{Host: "192.168.177.2:29260", Secure: true, Direct: true, Peer: netip.MustParseAddr("192.168.177.20")}
+	code, err := p.people.IssueSetupToken(t.Context(), account.OutOfBand("test"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := p.people.SetupWithPassword(t.Context(), home, account.SetupPassword{Token: code, Username: "alice@home.example", Password: access.NewSecret("a long enough passphrase")})
+	if err != nil || in.Pending == nil {
+		t.Fatalf("the setup answers %+v, %v; want a second factor asked for", in, err)
+	}
+	app, err := p.people.PendingTOTPBegin(t.Context(), home, in.Pending.Ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.people.PendingTOTPFinish(t.Context(), home, in.Pending.Ticket, signintest.Code(t, app.URI.Reveal(), time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	if saved.nobodySignsIn() {
+		t.Error("nobody can sign in after the setup, want alice")
 	}
 }
 
@@ -195,7 +261,7 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 		"an old backup on the share": {put: func(_, share string) error { return os.CopyFS(filepath.Join(share, "nas"), os.DirFS(of.Dir)) }, code: true},
 		"a broken share":             {put: func(_, share string) error { return errors.Join(os.Remove(share), os.WriteFile(share, nil, 0o600)) }, code: true},
 		"a backup":                   {put: func(dir, _ string) error { return os.CopyFS(filepath.Join(dir, "backups"), os.DirFS(of.Dir)) }, code: true},
-		"a replaced store":           {put: func(string, string) error { return resetStore() }, code: true},
+		"a replaced store":           {put: func(string, string) error { return resetStore("manade", "accounts") }, code: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, share := t.TempDir(), filepath.Join(t.TempDir(), "share")
@@ -253,11 +319,11 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 	}
 }
 
-// resetStore is `manade store reset`, after which manade has no owner and what it had can
-// come back.
-func resetStore() error {
+// resetStore is `manade store reset` of the files, after which manade has no owner and what it
+// had can come back.
+func resetStore(files ...string) error {
 	var out bytes.Buffer
-	if code := runStore([]string{"reset", "manade", "accounts"}, &out, &out); code != 0 {
+	if code := runStore(append([]string{"reset"}, files...), &out, &out); code != 0 {
 		return errors.New(out.String())
 	}
 	return nil

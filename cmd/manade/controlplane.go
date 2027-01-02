@@ -281,7 +281,7 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 	if st == nil {
 		ports.why = why
 	}
-	saved.serving.Store(new(ports.serving))
+	saved.signsIn.Store(new(ports.signsIn))
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
 	parts = append(parts, part("status", watch.Run), part("backups", saved.note))
 	if ports.ports != nil {
@@ -448,7 +448,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	if err != nil {
 		return notStarted(r.log, "api", err)
 	}
-	saved.serving.Store(new(ports.serving))
+	saved.signsIn.Store(new(ports.signsIn))
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
 	keeper := history.NewHousekeeper(st, ports.whileServing(source.config.Load), r.log)
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.Now, Housekeeping: keeper.Due})

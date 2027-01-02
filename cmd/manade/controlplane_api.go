@@ -121,6 +121,16 @@ func (p *apiPorts) accounts() *account.Service {
 // serving reports that people and programs can use the API.
 func (p *apiPorts) serving() bool { return p.people != nil && p.ports != nil }
 
+// signsIn reports that somebody can sign in, which before the first setup, and after a backup
+// of lost accounts has come back, nobody can. Accounts that cannot be read count as nobody.
+func (p *apiPorts) signsIn() bool {
+	if !p.serving() {
+		return false
+	}
+	is, err := p.people.State(context.Background(), account.Client{})
+	return err == nil && !is.SetupRequired
+}
+
 // whileServing answers what load does, and nil while nobody can sign in, who could look at
 // what goes.
 func (p *apiPorts) whileServing(load func() *config.Config) func() *config.Config {
