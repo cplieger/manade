@@ -272,7 +272,10 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 	}
 	saved.serving.Store(new(ports.serving))
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
-	parts = append(parts, part("status", watch.Run))
+	parts = append(parts, part("status", watch.Run), part("backups", func(ctx context.Context) {
+		saved.Next(ctx, time.Now(), 0) // makes none, and writes down that nobody can sign in: the night after the repair then removes none
+		<-ctx.Done()
+	}))
 	if ports.ports != nil {
 		parts = append(parts, lifecycle.Part{Name: "api", Run: ports.run})
 	}

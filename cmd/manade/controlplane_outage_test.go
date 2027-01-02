@@ -161,6 +161,15 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			if e := refusal(t, anybody.call(t, http.MethodGet, "/api/status", nil), http.StatusServiceUnavailable, "accounts_unavailable"); !strings.Contains(e.Message, "the store does not open: ") {
 				t.Errorf("the API says %q, want what helps", e.Message)
 			}
+			note := filepath.Join(dir, store.Folder, "keep-all.json")
+			for wait := time.Now().Add(10 * time.Second); time.Now().Before(wait); time.Sleep(20 * time.Millisecond) {
+				if _, err := os.Stat(note); err == nil {
+					break
+				}
+			}
+			if _, err := os.Stat(note); err != nil {
+				t.Errorf("nothing says that nobody could sign in, so the night after the repair removes backups: %v", err)
+			}
 			cancel()
 			select {
 			case <-draining:
