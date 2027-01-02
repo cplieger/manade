@@ -14,6 +14,8 @@ manade makes a backup every night, without any setup. The backups lie on the sam
 
 You change these numbers in the [settings](configuration.md#backups). If nothing changed since the night before, the new backup takes the place of the old one. So 7 nightly backups can reach back further than 7 days.
 
+While nobody can sign in, manade removes no backup, whatever the numbers say. That is so when the accounts or the key file are missing, and before somebody has finished the setup. It goes on for 24 hours after that, so you have time to take an older one back.
+
 A backup is two files from the same time:
 
 ```text
