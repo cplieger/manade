@@ -26,9 +26,10 @@ func (s *Store) Files(ctx context.Context) (out map[string]sqlitestore.State, er
 }
 
 // Conditions answers what is wrong with the files, one that did not open included, and the codes
-// that nobody could ask for now.
-func (s *Store) Conditions(ctx context.Context) (all []health.Condition, unasked []string, err error) {
-	return s.set.Conditions(ctx)
+// that nobody could ask for now. What is known holds also where one could not be asked.
+func (s *Store) Conditions(ctx context.Context) (all []health.Condition, unasked []string) {
+	all, unasked, _ = s.set.Conditions(ctx)
+	return all, unasked
 }
 
 // The folders as Reach names them: DATA_DIR, and the one in it that holds the store.

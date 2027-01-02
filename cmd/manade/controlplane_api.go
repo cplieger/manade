@@ -144,7 +144,7 @@ func (p *apiPorts) facts(ctx context.Context, st *store.Store, keys *keyFile, f 
 		f.KeyFile = keys.wrong()
 	}
 	if st != nil {
-		f.Store, f.Unasked, _ = st.Conditions(ctx) // of a file that cannot be asked it has what is known, and names the rest
+		f.Store, f.Unasked = st.Conditions(ctx)
 	} else {
 		for _, file := range []string{store.File, store.AccountsFile} {
 			f.Store = append(f.Store, sqlitestore.Unreadable(file, time.Time{}, store.Unopened(p.why, file)))
