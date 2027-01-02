@@ -9,7 +9,7 @@ import (
 	stdlog "log"
 	"log/slog"
 	"net"
-	"net/netip"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/lifecycle"
@@ -190,6 +191,10 @@ type cpRun struct {
 	// level is what log writes at least, and form how: info and JSON until the settings say.
 	level *slog.LevelVar
 	form  *slogx.FormatVar
+	// named says whether a machine or a kind of job has that name, nil without a store.
+	named func(string) bool
+	// key is the key file as the start found it.
+	key *foundKey
 	// ports are the API's, once they are open.
 	ports atomic.Pointer[httpserver.Ports]
 }
@@ -207,8 +212,12 @@ func (r *cpRun) monitoring() *httpserver.HostPolicy {
 // its history and its housekeeping over the open store until ctx ends.
 func servePool(ctx context.Context, r *cpRun) int {
 	folder := filepath.Join(r.cfg.DataDir, store.Folder)
+	r.key = findKey(ctx, r.cfg.KeyPath, r.log)
+	if r.key.err == nil {
+		defer r.key.Close() // a second Close is harmless
+	}
 	var saved *copies
-	way, err := signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, r.log)
+	way, err := signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, r.key.Sealer(), r.log)
 	if err != nil {
 		return notStarted(r.log, "sign_in", err)
 	}
@@ -305,12 +314,9 @@ func watched(st *store.Store) lifecycle.Part {
 	return lifecycle.Part{Name: "store", Last: true, Run: func(ctx context.Context) error { return storeEnds(ctx, st) }}
 }
 
-// proxies are the reverse proxies whose word counts now, by the settings that the ports are at.
-func (r *cpRun) proxies() []netip.Prefix {
-	if p := r.ports.Load(); p != nil {
-		return p.TrustedProxies().Live()
-	}
-	return nil
+// visitor says who q comes from. Nobody asks before the ports are open.
+func (r *cpRun) visitor(q *http.Request) access.ClientAddr {
+	return access.ClientAddr(r.ports.Load().Visitor(q))
 }
 
 // admin opens the socket of the commands on the server, nil where it does not open.
@@ -342,7 +348,7 @@ func (r *cpRun) commands(st *store.Store, keys *keyFile, ports *apiPorts, aln ne
 
 // keys opens the key file for st, and has ends close it.
 func (r *cpRun) keys(ctx context.Context, st *store.Store, saved *copies, ends *open) (*keyFile, error) {
-	keys, err := openKeys(ctx, r.cfg.KeyPath, st, r.log)
+	keys, err := openKeys(ctx, r.key, st, r.log)
 	if err != nil {
 		return nil, err
 	}
@@ -403,6 +409,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		return notStarted(r.log, "github", err, "detail", "the way to GitHub could not be built")
 	}
 	*ends = append(*ends, func(ctx context.Context) error { source.close(ctx); return nil })
+	r.named = source.named
 	first, err := source.first(ctx)
 	if err != nil {
 		return notStarted(r.log, "accounts", err, "detail", "manade could not work out whom it serves")

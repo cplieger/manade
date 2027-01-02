@@ -12,6 +12,7 @@ Version\: `2.0`
   - [Streams and live lists](#streams-and-live-lists)
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
+- [In common](#in-common)
 - [Area `events`](#area-events)
   - [`GET /events` events.stream](#get-events-eventsstream) - Stream runner changes
 - [Area `images`](#area-images)
@@ -219,6 +220,27 @@ Anything else, such as an undeclared 2xx or a 300\: `decode`.
 
 A body read that fails after the headers, under rule 6 or 7, is `truncated`, or `cancelled` or `timeout` when the caller's signal or the timeout aborted it.
 
+## In common
+
+Each call says which of these headers it requires. Any other is optional, unless its description says when to send it or to leave it out.
+
+Headers that several calls take
+
+| Name | Type | Constraints | Description |
+| --- | --- | --- | --- |
+| `Account-Expect` | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+| `Wire-Version` | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+
+Errors that every call can answer
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
 ## Area `events`
 
 The stream of runner changes the host sends while its link is open.
@@ -230,6 +252,8 @@ Stream runner changes
 Streams each runner change and a heartbeat while none changes; restarting is the last event before the host restarts. The request is authenticated by the listener that admitted the host's link.
 
 Access\: public\: no credential
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of events.stream
 
@@ -249,12 +273,8 @@ Errors of events.stream
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 429 Too Many Requests | [`held_limit`](#errors) |
-| 500 Internal Server Error | [`streaming_unsupported`](#errors), [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 500 Internal Server Error | [`streaming_unsupported`](#errors) |
 | 503 Service Unavailable | [`waiting_for_section`](#errors), [`starting`](#errors) |
 
 ## Area `images`
@@ -273,12 +293,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`imagePull`](#shape-imagepull)
 
-Parameters of images.pull
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of images.pull
 
@@ -290,14 +307,11 @@ Errors of images.pull
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`unknown_profile`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors) |
+| 404 Not Found | [`unknown_profile`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`waiting_for_section`](#errors), [`starting`](#errors) |
 
 ## Area `probe`
@@ -314,12 +328,9 @@ Access\: public\: no credential
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Parameters of probe.run
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of probe.run
 
@@ -331,12 +342,7 @@ Errors of probe.run
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`probe_cancelled`](#errors), [`wire_mismatch`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`waiting_for_section`](#errors), [`starting`](#errors) |
 | 504 Gateway Timeout | [`probe_timeout`](#errors) |
 
@@ -352,6 +358,8 @@ Answers every runner the host holds. The request is authenticated by the listene
 
 Access\: public\: no credential
 
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Answers of runners.all
 
 | Status | Answer |
@@ -362,11 +370,6 @@ Errors of runners.all
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`waiting_for_section`](#errors), [`starting`](#errors) |
 
 ### `DELETE /runners/{name}` runners.delete
@@ -379,14 +382,16 @@ Access\: public\: no credential
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
+
 Parameters of runners.delete
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | `1` to `64` bytes | |
 | `diag` | query | no | boolean | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
 Answers of runners.delete
 
@@ -399,13 +404,10 @@ Errors of runners.delete
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors) |
+| 404 Not Found | [`invalid_path`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`waiting_for_section`](#errors), [`starting`](#errors) |
 
 ### `POST /runners/launch` runners.launch
@@ -420,12 +422,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`RunnerRequest`](#shape-runnerrequest)
 
-Parameters of runners.launch
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of runners.launch
 
@@ -443,14 +442,12 @@ Errors of runners.launch
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`profile_refused`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`unknown_profile`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors) |
+| 403 Forbidden | [`profile_refused`](#errors) |
+| 404 Not Found | [`unknown_profile`](#errors) |
 | 409 Conflict | [`not_ready`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`waiting_for_section`](#errors), [`starting`](#errors) |
 
 ### `GET /runners/{name}/logs` runners.logs
@@ -460,6 +457,8 @@ Read a runner's log
 Answers the runner's last tail lines. The request is authenticated by the listener that admitted the host's link.
 
 Access\: public\: no credential
+
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Parameters of runners.logs
 
@@ -478,12 +477,9 @@ Errors of runners.logs
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`unknown_runner`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors) |
+| 404 Not Found | [`unknown_runner`](#errors), [`invalid_path`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`waiting_for_section`](#errors), [`starting`](#errors) |
 
 ## Area `section`
@@ -502,12 +498,9 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Section`](#shape-section)
 
-Parameters of section.deliver
+Headers\: `Wire-Version`, `Account-Expect`; [In common](#in-common) says when to send each
 
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+Errors\: those of every call, listed under [In common](#in-common), and those below
 
 Answers of section.deliver
 
@@ -519,15 +512,11 @@ Errors of section.deliver
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`section_refused`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`waiting_for_section`](#errors), [`starting`](#errors), [`applying`](#errors) |
 
 ## Area `state`
@@ -542,21 +531,13 @@ Answers the host's link, section, limits, profiles and checks. The request is au
 
 Access\: public\: no credential
 
+Errors\: those of every call, listed under [In common](#in-common)
+
 Answers of state.get
 
 | Status | Answer |
 | --- | --- |
 | 200 OK | JSON [`Status`](#shape-status) |
-
-Errors of state.get
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ## Errors
 
