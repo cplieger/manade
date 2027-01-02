@@ -30,7 +30,7 @@ const appName = "manade"
 var Sections = []string{"address", "stay", "factors", "mail", "reach"}
 
 // pages are the pages that a link in a mail opens. There is one owner, so nobody is invited.
-var pages = mailsend.Pages{Password: "/signin#link="}
+var pages = mailsend.Pages{Password: "/signin#link="} //nolint:gosec // the address of a page
 
 // Settings are what the owner decides about the sign-in and the way into manade: the
 // address people open it by, how long they stay signed in, whether they need a second
