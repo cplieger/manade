@@ -191,6 +191,8 @@ type cpRun struct {
 	// level is what log writes at least, and form how: info and JSON until the settings say.
 	level *slog.LevelVar
 	form  *slogx.FormatVar
+	// named says whether a machine or a kind of job has that name, nil without a store.
+	named func(string) bool
 	// key is the key file as the start found it.
 	key *foundKey
 	// ports are the API's, once they are open.
@@ -407,6 +409,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		return notStarted(r.log, "github", err, "detail", "the way to GitHub could not be built")
 	}
 	*ends = append(*ends, func(ctx context.Context) error { source.close(ctx); return nil })
+	r.named = source.named
 	first, err := source.first(ctx)
 	if err != nil {
 		return notStarted(r.log, "accounts", err, "detail", "manade could not work out whom it serves")

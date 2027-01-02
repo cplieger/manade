@@ -130,6 +130,17 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		if code, body := opsGet(t, out, http.MethodGet, "/healthz", ""); code != http.StatusOK {
 			t.Errorf("/healthz = %d %s, want 200, since a restart loses the key", code, body)
 		}
+		for what, file := range map[string][]byte{"another key": foreign, "no key": []byte("no key")} {
+			if err := os.WriteFile(key, file, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := wrong(t, asks); !slices.Equal(got, []string{"key_file_gone"}) {
+				t.Errorf("with %s in its place the status names %q, want still key_file_gone", what, got)
+			}
+		}
+		if err := os.Remove(key); err != nil {
+			t.Fatal(err)
+		}
 		start := map[string]string{"return_to": person.base + "/apps"}
 		refusal(t, asks.call(t, http.MethodPost, "/api/connections/start-app", start), http.StatusServiceUnavailable, "key_file_missing")
 		if err := os.WriteFile(key, right, 0o600); err != nil {

@@ -31,16 +31,32 @@ type keyFile struct {
 	*sealed.KeyFile
 	// away is why nothing opens, without a code while the right key is there.
 	away status.KeyFile
+	// gone says that the file went away, until the same key lies there again.
+	gone atomic.Bool
 	// made says that newKey has made it, and that the store may not have noted it yet.
 	made atomic.Bool
 	// unsure says that nobody could tell whether it is the right one.
 	unsure bool
 }
 
-// there reports that the file is in its place, also where nobody can look.
+// there reports that the file is in its place, also where nobody can look. Once it has gone
+// only the same key counts: a wrong file there, or a folder that manade may not enter, would
+// end the warning, and the next start would lose the key.
 func (k *keyFile) there() bool {
-	_, err := os.Lstat(k.away.Path)
-	return !errors.Is(err, fs.ErrNotExist)
+	if !k.gone.Load() {
+		if _, err := os.Lstat(k.away.Path); !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+		k.gone.Store(true)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), keyFileWait)
+	defer cancel()
+	lies, err := sealed.OpenKeyFileReadOnly(ctx, k.away.Path)
+	if err != nil || lies.KeyIDs() != k.Sealer().KeyIDs() {
+		return false
+	}
+	k.gone.Store(false)
+	return true
 }
 
 // wrong is what is wrong with the file now. One that goes away while manade runs leaves the
