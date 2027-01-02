@@ -41,7 +41,6 @@ func well() *Facts {
 			Accounts: []store.Account{{Credential: "home", ID: 5, Name: "alice"}},
 			Serves:   []serving.Row{{Profile: "small", Account: 5, Repository: 12}},
 		},
-		Files: map[string]sqlitestore.State{"manade": {Bytes: 1, DiskBytes: 1 << 40}},
 		Reach: map[string]*filesafe.Reach{"data": nil, "store": nil},
 		Pool: pool.Snapshot{
 			At: at, Booted: true,
@@ -303,7 +302,7 @@ func TestWhatIsWrong(t *testing.T) {
 			f.Ports = []health.Condition{{Code: "tls_reissue_failed", Level: health.LevelProblem, Since: at}}
 		}, "tls_reissue_failed::"},
 		"what is wrong with a file and the backups": {func(f *Facts) {
-			f.Files["manade"] = sqlitestore.State{Conditions: []health.Condition{{Code: sqlitestore.CondDamaged, ID: "manade", Level: health.LevelProblem, Since: at}}}
+			f.Store = []health.Condition{{Code: sqlitestore.CondDamaged, ID: "manade", Level: health.LevelProblem, Since: at}}
 			late := health.Condition{Code: backup.CondLate, Level: health.LevelProblem, Since: at}
 			late.Facts.SetInstant("last_good_at", at)
 			f.Backups.Conditions = []health.Condition{late}
@@ -428,10 +427,10 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	}
 	w.Read = func(context.Context) (*Facts, error) { return &Facts{}, errors.New("test: the file is gone") }
 	before := all
-	if all, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small", "store_unreadable "}) || !slices.Equal(all, before) {
+	if all, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small", "store_unreadable manade"}) || !slices.Equal(all, before) {
 		t.Errorf("%q are wrong with a store that cannot be read, want that and what was so before", on)
 	}
-	if first, _ := (&Watch{Read: w.Read}).Now(t.Context()); len(first) != 1 || first[0].Code != string(codeStoreUnreadable) {
+	if first, _ := (&Watch{Read: w.Read}).Now(t.Context()); len(first) != 1 || first[0].Code != sqlitestore.CondUnreadable {
 		t.Errorf("%+v are wrong with a store that nobody has read yet", first)
 	}
 }
@@ -476,7 +475,7 @@ func TestSinceWhen(t *testing.T) {
 			t.Errorf("since %v, want now", got)
 		}
 		closed.Store(true)
-		if all, _ := w.Now(ctx); len(all) != 1 || all[0].Code != string(codeStoreUnreadable) {
+		if all, _ := w.Now(ctx); len(all) != 1 || all[0].Code != sqlitestore.CondUnreadable {
 			t.Errorf("a store that cannot be read says %+v, want that alone", all)
 		}
 	})
@@ -521,15 +520,16 @@ func TestWhatNobodyCouldAskIsNotOver(t *testing.T) {
 	f := well()
 	w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
 	for _, look := range []struct {
-		now  sqlitestore.State
-		want int
+		now     []health.Condition
+		unasked []string
+		want    int
 	}{
-		{sqlitestore.State{Conditions: []health.Condition{low}}, 1},
-		{sqlitestore.State{Unasked: []string{sqlitestore.CondDiskLow}}, 1},
-		{sqlitestore.State{Unasked: []string{sqlitestore.CondDiskLow}}, 1},
-		{sqlitestore.State{}, 0},
+		{[]health.Condition{low}, nil, 1},
+		{nil, []string{sqlitestore.CondDiskLow}, 1},
+		{nil, []string{sqlitestore.CondDiskLow}, 1},
+		{nil, nil, 0},
 	} {
-		f.Files["manade"] = look.now
+		f.Store, f.Unasked = look.now, look.unasked
 		got, _ := w.Now(t.Context())
 		if len(got) != look.want || len(got) > 0 && !reflect.DeepEqual(got[0], low) {
 			t.Errorf("with %+v: %+v; want %d as at first", look.now, got, look.want)
@@ -555,25 +555,21 @@ func TestWhatIsKnownWithoutTheStore(t *testing.T) {
 		t.Fatalf("%q are wrong, want %q", got, want)
 	}
 	f, broken = &Facts{Backups: backup.State{Conditions: []health.Condition{{Code: backup.CondLate, Level: health.LevelProblem, Since: at}}}}, fmt.Errorf("test: %w", sqlitestore.ErrDamaged)
-	if got, want := codes(), []string{"backup_late:", "host_disconnected:nas", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
+	if got, want := codes(), []string{"backup_late:", "host_disconnected:nas", "store_unreadable:manade"}; !slices.Equal(got, want) {
 		t.Errorf("%q are wrong with a damaged store, want %q", got, want)
 	}
-	broken = sqlitestore.ErrBusy
-	if got, want := codes(), []string{"backup_late:", "host_disconnected:nas", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
-		t.Errorf("%q are wrong while the damaged store is busy, want still %q", got, want)
-	}
 	gone := health.Condition{Code: sqlitestore.CondGone, ID: "manade", Level: health.LevelProblem, Since: at, Unhealthy: true}
-	f, broken = &Facts{Files: map[string]sqlitestore.State{"manade": {Conditions: []health.Condition{gone}}}}, sqlitestore.ErrGone
-	if got, want := codes(), []string{"host_disconnected:nas", "store_damaged:manade", "store_gone:manade", "store_unreadable:"}; !slices.Equal(got, want) {
+	f, broken = &Facts{Store: []health.Condition{gone}}, sqlitestore.ErrGone
+	if got, want := codes(), []string{"host_disconnected:nas", "store_gone:manade", "store_unreadable:manade"}; !slices.Equal(got, want) {
 		t.Errorf("%q are wrong without the folder, want %q", got, want)
 	}
 	hurt := health.Condition{Code: sqlitestore.CondDamaged, ID: "accounts", Level: health.LevelProblem, Since: at}
-	f, broken = &Facts{Files: map[string]sqlitestore.State{"manade": {}, "accounts": {Conditions: []health.Condition{hurt}}}}, sqlitestore.ErrDamaged
-	if got, want := codes(), []string{"host_disconnected:nas", "store_damaged:accounts", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
+	f, broken = &Facts{Store: []health.Condition{hurt, sqlitestore.Unreadable("manade", at, sqlitestore.ErrDamaged)}}, sqlitestore.ErrDamaged
+	if got, want := codes(), []string{"host_disconnected:nas", "store_damaged:accounts", "store_unreadable:manade"}; !slices.Equal(got, want) {
 		t.Errorf("%q are wrong with both files damaged, want %q", got, want)
 	}
-	f, broken = &Facts{Files: map[string]sqlitestore.State{"manade": {}}}, sqlitestore.ErrBusy
-	if got, want := codes(), []string{"host_disconnected:nas", "store_damaged:accounts", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
+	f, broken = &Facts{Unasked: sqlitestore.ConditionCodes().Names()}, sqlitestore.ErrBusy
+	if got, want := codes(), []string{"host_disconnected:nas", "store_damaged:accounts", "store_unreadable:manade"}; !slices.Equal(got, want) {
 		t.Errorf("%q are wrong while nothing can be read again, want %q", got, want)
 	}
 	f, broken = well(), nil
@@ -594,13 +590,13 @@ func TestWhatTurnsTheContainerRed(t *testing.T) {
 		"a key file missing": {func(f *Facts) { f.KeyFile = KeyFile{Code: "key_file_missing", Path: "/data/keys/manade.key"} }, "key_file_missing"},
 		"a key file gone while manade holds the key": {func(f *Facts) { f.KeyFile = KeyFile{Code: "key_file_gone", Path: "/data/keys/manade.key"} }, ""},
 		"the data folder gone": {func(f *Facts) {
-			f.Files = map[string]sqlitestore.State{"manade": {Conditions: []health.Condition{gone}}}
+			f.Store = []health.Condition{gone}
 		}, sqlitestore.CondGone},
 		"the data folder gone, and nothing can be read": {func(f *Facts) {
-			*f = Facts{Files: map[string]sqlitestore.State{"manade": {Conditions: []health.Condition{gone}}}}
+			*f = Facts{Store: []health.Condition{gone}}
 		}, "store_unreadable " + sqlitestore.CondGone},
 		"a file damaged, and nothing can be read": {func(f *Facts) {
-			*f = Facts{Files: map[string]sqlitestore.State{"manade": {}}}
+			*f = Facts{}
 		}, "store_unreadable"},
 		"the accounts do not open": {func(f *Facts) { f.APIClosed = true }, "api_closed"},
 		"a machine away": {func(f *Facts) {

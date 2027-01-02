@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/accounts"
@@ -140,7 +141,7 @@ func feedOver(t *testing.T, st *store.Store, secrets *settings.Secrets) (f *feed
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err = newFeed(&cpRun{cfg: &config.ControlPlane{}, metrics: m, log: slog.New(slog.DiscardHandler), level: new(slog.LevelVar)}, st, secrets)
+	f, err = newFeed(&cpRun{cfg: &config.ControlPlane{}, metrics: m, log: slog.New(slog.DiscardHandler), level: new(slog.LevelVar), form: new(slogx.FormatVar)}, st, secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +281,7 @@ func TestASaveGoesToThePool(t *testing.T) {
 	}
 	*given = nil
 	if err := st.Edit(t.Context(), "test", func(set *config.Settings) error {
-		set.Log.Level, set.Installation.HostAddress = "debug", "192.0.2.7:7464"
+		set.Log, set.Installation.HostAddress = config.Log{Level: "debug", Format: "text"}, "192.0.2.7:7464"
 		return tick(11)(set)
 	}); err != nil {
 		t.Fatal(err)
@@ -292,8 +293,8 @@ func TestASaveGoesToThePool(t *testing.T) {
 	if got.Revision <= now.Revision || len(got.Config.Repos) != 1 || a.config.Load().Installation.HostAddress != "192.0.2.7:7464" {
 		t.Errorf("revision %d after %d, serving %+v at %q; want the save's", got.Revision, now.Revision, got.Config.Repos, a.config.Load().Installation.HostAddress)
 	}
-	if a.r.level.Level() != slog.LevelDebug {
-		t.Errorf("the log's level is %s, want the save's", a.r.level.Level())
+	if a.r.level.Level() != slog.LevelDebug || a.r.form.Format() != slogx.Text {
+		t.Errorf("the log is %s and %v, want the save's", a.r.level.Level(), a.r.form.Format())
 	}
 	for name, sec := range got.Sections {
 		if uint64(sec.Body.Revision) != got.Revision {

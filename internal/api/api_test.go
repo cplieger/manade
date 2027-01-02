@@ -339,7 +339,7 @@ func TestTheCheckSaysWhatTheSaveSays(t *testing.T) {
 		"installation": {`{"value":{"host_address":"192.168.1.10:7464"}}`, `{"value":{"host_address":"192.168.1.10"}}`, `{"value":{"host_address":""}}`},
 		"history":      {`{"value":{"runs_days":30,"evidence_days":7,"evidence_of_all":true,"journal_days":400}}`, `{"value":{"runs_days":3,"evidence_days":401,"evidence_of_all":false,"journal_days":400}}`},
 		"general":      {`{"value":{"time_zone":"Europe/Paris"}}`, `{"value":{"time_zone":"Nowhere/Else"}}`, `{"value":{"time_zone":"Local"}}`, `{"value":{"time_zone":""}}`},
-		"log":          {`{"value":{"level":"warn"}}`, `{"value":{"level":""}}`},
+		"log":          {`{"value":{"level":"warn","format":"text"}}`, `{"value":{"level":"warn","format":""}}`},
 	} {
 		for i, body := range bodies {
 			t.Run(section+string(rune('a'+i)), func(t *testing.T) {
