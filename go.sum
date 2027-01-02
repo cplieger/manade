@@ -14,8 +14,8 @@ github.com/cplieger/forgeapi/forgewire v1.0.0-dev.20 h1:Yc6e/nOHFt29av0kPLAjYzXQ
 github.com/cplieger/forgeapi/forgewire v1.0.0-dev.20/go.mod h1:L2XhuJ2iIibs0RB/hn76z69m99mWFJH3gNa+E7YKsqo=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.141 h1:ik0eyM6IiOg2FVGPOjmeYTeClODroRxkYeJOgG5YWb0=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.141/go.mod h1:Scth1CtRY2sIFx0OrXdK08q+8DLaMCgAooOX2axY/g8=
-github.com/cplieger/go/apptest v1.0.0-dev.38 h1:i9z6uhfml1vpoOz1ZDN4ToNub2n168qUbO1vU2L7CzU=
-github.com/cplieger/go/apptest v1.0.0-dev.38/go.mod h1:zcOyH32L1w+jDxzjl0SUSJDmeWLUy80qs0DmB8LxdNo=
+github.com/cplieger/go/apptest v1.0.0-dev.39 h1:9re8RwLyEV6XrzmVtOzvG7arvEr0MpGoWf4qETqgqM0=
+github.com/cplieger/go/apptest v1.0.0-dev.39/go.mod h1:zcOyH32L1w+jDxzjl0SUSJDmeWLUy80qs0DmB8LxdNo=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.23 h1:zz5yTI0m2Yrh3cVrXoZB0swY31/iPfcNWNDjqxaAogQ=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.23/go.mod h1:Lg1B4oTO6a8kUZixetko5Zljhk00oMZQtSSaSiXkYwA=
 github.com/cplieger/go/core v1.0.0-dev.28 h1:rOlsuaa4x08smiBdHoKu5xpG1p0LkqMUKJcvAXM50mU=

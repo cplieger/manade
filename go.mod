@@ -9,7 +9,7 @@ require (
 	github.com/cplieger/access/accesswire v1.0.0-dev.12
 	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.20
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.141
-	github.com/cplieger/go/apptest v1.0.0-dev.38
+	github.com/cplieger/go/apptest v1.0.0-dev.39
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.23
 	github.com/cplieger/go/core v1.0.0-dev.28
 	github.com/cplieger/go/health/v2 v2.1.0-dev.32
