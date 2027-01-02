@@ -143,6 +143,35 @@ func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 	}
 }
 
+// A start at which the store did not open writes down that nobody can sign in, and reports no
+// night as late for it.
+func TestTheNoteOfAnOutage(t *testing.T) {
+	dir := t.TempDir()
+	saved, err := newCopies(dir, &store.Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(dir, store.Folder)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() { defer close(ended); saved.note(ctx) }()
+	for wait := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(folder, "keep-all.json")); err == nil {
+			break
+		} else if time.Now().After(wait) {
+			t.Fatal(err)
+		}
+	}
+	stop()
+	<-ended
+	if got := saved.State(time.Now().Add(72 * time.Hour)).Conditions; len(got) != 0 {
+		t.Errorf("after three days without a store %+v are wrong with its backups, want nothing", got)
+	}
+}
+
 // Whoever sets manade up beside old backups could bring them back, so they give the code
 // at home too. An empty share asks for nothing, and neither does manade's own folder before
 // it has an owner.

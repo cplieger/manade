@@ -111,9 +111,25 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	}
 	s.people, s.noPeople = set.DB(AccountsFile)
 	if s.fault != nil && s.noPeople != nil {
-		return nil, errors.Join(s.fault, set.Close(ctx))
+		return nil, &openError{error: errors.Join(s.fault, set.Close(ctx)), accounts: s.noPeople}
 	}
 	return s, nil
+}
+
+// openError is the one of manade's own rows where neither file opens.
+type openError struct {
+	error
+	accounts error
+}
+
+func (e *openError) Unwrap() error { return e.error }
+
+// Unopened answers what of err, the answer of Open, is about that file.
+func Unopened(err error, file string) error {
+	if e, both := errors.AsType[*openError](err); both && file == AccountsFile {
+		return e.accounts
+	}
+	return err
 }
 
 // signs are what a lost store has left outside of its own folder.

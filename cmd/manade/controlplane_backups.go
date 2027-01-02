@@ -28,6 +28,8 @@ var backupPlace = "/backups"
 // the key of its secrets before they are open.
 type copies struct {
 	*backup.Backups
+	// conf is what Backups was made of.
+	conf  backup.Config
 	calls *backupapi.Calls
 	// restart begins to end the control plane, nil until there is something to end.
 	restart atomic.Pointer[func()]
@@ -64,6 +66,7 @@ func newCopies(dataDir string, o *store.Options) (*copies, error) {
 	if c.Backups, err = backup.New(conf); err != nil {
 		return nil, err
 	}
+	c.conf = conf
 	c.calls, err = api.NewBackups(c.Backups, &conf, &api.BackupsOn{
 		Place: backupPlace, Log: o.Log,
 		Restart: func() {
@@ -83,6 +86,28 @@ func newCopies(dataDir string, o *store.Options) (*copies, error) {
 		},
 	})
 	return c, err
+}
+
+// noteEvery is how often note looks again, for a disk that was full.
+const noteEvery = 10 * time.Minute
+
+// note writes down until ctx ends whether anybody can sign in, and makes no backup: the night
+// after the repair then removes none. Next needs an hour for that, which nobody can read from
+// a store that does not open, so it is asked of other Backups, and State reports no night as
+// late that there was not.
+func (c *copies) note(ctx context.Context) {
+	look, err := backup.New(c.conf)
+	if err != nil { // newCopies has made one of the same
+		<-ctx.Done()
+		return
+	}
+	for ctx.Err() == nil {
+		look.Next(ctx, time.Now(), 0)
+		select {
+		case <-ctx.Done():
+		case <-time.After(noteEvery):
+		}
+	}
 }
 
 // nobodySignsIn reports that nobody can look at the backups and take one back: the API is

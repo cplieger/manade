@@ -42,6 +42,23 @@ func TestTheFormOfTheLog(t *testing.T) {
 	}
 }
 
+// The control plane logs JSON from its first line on, whatever the start file says.
+func TestTheControlPlaneLogsJSON(t *testing.T) {
+	was := slog.Default()
+	defer slog.SetDefault(was)
+	t.Setenv("LOG_FORMAT", "text")
+	t.Setenv("DATA_DIR", "no absolute path")
+	var out bytes.Buffer
+	if code := serveControlPlane(t.Context(), &out); code != 1 || strings.Count(out.String(), "\n") < 2 {
+		t.Fatalf("serveControlPlane = %d, want 1 with a line for the start and one for its end; log:\n%s", code, &out)
+	}
+	for line := range strings.Lines(out.String()) {
+		if !json.Valid([]byte(line)) {
+			t.Errorf("the line is %q, want JSON", line)
+		}
+	}
+}
+
 // A line about a connection that failed says why in a sentence, and in one word for an alarm.
 func TestTheLogHasAWordForTheCause(t *testing.T) {
 	was := slog.Default()
