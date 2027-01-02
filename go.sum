@@ -4,10 +4,10 @@ github.com/VictoriaMetrics/metricsql v0.87.6 h1:ntNG1DIPuodX4K/PA/fHHOW3ZyfIQBi/
 github.com/VictoriaMetrics/metricsql v0.87.6/go.mod h1:d4EisFO6ONP/HIGDYTAtwrejJBBeKGQYiRl095bS4QQ=
 github.com/actions/scaleset v0.5.0 h1:IoE2xjt9cXyTndIrpz5pMoKpzV/fW2ECIEJc5xuHRbM=
 github.com/actions/scaleset v0.5.0/go.mod h1:LCtLcbityq9lCavtAK5l6ot7FwiQOfIsGB5027dfk6c=
-github.com/cplieger/access v1.0.0-dev.110 h1:+HlHSwM4tkhwAv7ADVeaXxhTcIkJgBqA6yWtglz2444=
-github.com/cplieger/access v1.0.0-dev.110/go.mod h1:vKETJQVx0pitEoH2PlQ0lCGHpQTa80R4P0kWvSyw2VM=
-github.com/cplieger/access/accessdb v1.0.0-dev.5 h1:KbltfWKJ1CTo4Ejr3T6hqnatDlxZgVj7SKFdTIQJcHk=
-github.com/cplieger/access/accessdb v1.0.0-dev.5/go.mod h1:xtkPzgbgS91ui0Ei7kPoAU6dXlWI+Hys8y78qoAUV94=
+github.com/cplieger/access v1.0.0-dev.111 h1:yZ6mznR1X/wvvxLAwM82hwVtIP7MjTndPgSoi3lMRp8=
+github.com/cplieger/access v1.0.0-dev.111/go.mod h1:No3rtKGWYL3Zd9DNOiaSWpHsSTiF5GZZr05Bm2PfoXY=
+github.com/cplieger/access/accessdb v1.0.0-dev.6 h1:/VyCjpdF+e48iKcElSnDlRu7qwGeNkOyMlQOvmZ1dFw=
+github.com/cplieger/access/accessdb v1.0.0-dev.6/go.mod h1:FgaqvlkbOSFi1OUCWV1CUiG+GSbX2wLWmdzJYiL2ORw=
 github.com/cplieger/access/accesswire v1.0.0-dev.10 h1:kNNjDdD3S8/Tj4gsbU565l8id1wjv5Xy4s0m/Vl1cLA=
 github.com/cplieger/access/accesswire v1.0.0-dev.10/go.mod h1:xxjTn2upjHoV2x8r2Ci5YV+lzUIXejCYZcWrS+Z+xO4=
 github.com/cplieger/forgeapi/forgewire v1.0.0-dev.19 h1://mq048pbJmZBrvrFX+GkfmVtvxTaE1WC00b5wPaZLk=
@@ -40,8 +40,8 @@ github.com/cplieger/go/proxyrule v1.0.0-dev.6 h1:WYjFVRRnuV/HUCqwrf921XESCdUYw0z
 github.com/cplieger/go/proxyrule v1.0.0-dev.6/go.mod h1:rcgJsKk+gAduuXZwUAuzQwXDorhfkVJ0XWn1zuNrIT8=
 github.com/cplieger/go/scheduler/v3 v3.0.0-dev.41 h1:NQRPAv6jOaIzpiRN37pZV1Tf8XQ02ZWavPMCca3akM4=
 github.com/cplieger/go/scheduler/v3 v3.0.0-dev.41/go.mod h1:9bS4okoFa3EUDZ8fCGxfjRmfPEoJLFq8F+o5GcIpY8M=
-github.com/cplieger/go/sqlitestore v1.0.0-dev.69 h1:/t+QpBvhirrY+zmEU0UDrhA7qGBNLrkCT8yJ286Z4RQ=
-github.com/cplieger/go/sqlitestore v1.0.0-dev.69/go.mod h1:RZnHdionrQwUC9B57kXZIotklai6TewOT8zBhanEbv0=
+github.com/cplieger/go/sqlitestore v1.0.0-dev.71 h1:h+qMqBIVezWiNJcnq1bGXskGkCz7NMuMwxpdTcLvFv8=
+github.com/cplieger/go/sqlitestore v1.0.0-dev.71/go.mod h1:BBNWdA36lJNvc1Y3ve60zn0DI9ESC+M958WaxmO/wGk=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.57 h1:WUwUU50ZbJR7pbVrOQ7H0/JJzQIJxmyQjHmGnYRlHYA=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.57/go.mod h1:kr+JoU1CgHdWLHBZSOCyYcyhEjd/ZU+Afmd2C7VXG5I=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.33 h1:Bq0Tw7YtvwyqMHbxMQBCPcMsPeZxovdvgSGfW+CGUtw=
