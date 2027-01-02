@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/netip"
 	"time"
 
@@ -52,8 +53,9 @@ type Options struct {
 	// Secrets hold no key while the key file is away. Who has an authenticator app needs a
 	// passkey then, and nobody sets one up.
 	Secrets *settings.Secrets
-	// Proxies are the reverse proxies whose word counts now, nil for none.
-	Proxies func() []netip.Prefix
+	// Visitor says who a request comes from, as the ports have judged it: the wrong passwords
+	// of one person behind a proxy hold up nobody else there.
+	Visitor func(*http.Request) access.ClientAddr
 	// Log is nil for slog.Default().
 	Log *slog.Logger
 }
@@ -85,7 +87,7 @@ func Open(ctx context.Context, o *Options) (_ *Service, err error) {
 	hasher, err1 := access.NewHasher(access.HasherConfig{})
 	people := accessdb.New(o.DB)
 	authn, err2 := access.New(account.AuthStore(people), access.Config{
-		Cookie: access.CookieConfig{Name: "manade_session"}, ClientAddr: client(o.Proxies), TimeoutSource: o.Settings.set.Timeouts, ActivityThrottle: time.Minute, Logger: o.Log,
+		Cookie: access.CookieConfig{Name: "manade_session"}, ClientAddr: o.Visitor, TimeoutSource: o.Settings.set.Timeouts, ActivityThrottle: time.Minute, Logger: o.Log,
 	})
 	if e := errors.Join(err1, err2); e != nil {
 		return nil, e
@@ -101,7 +103,7 @@ func Open(ctx context.Context, o *Options) (_ *Service, err error) {
 		Store: people, Policy: account.SingleOwnerPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: s.limiter,
 		Rules: o.Settings.set.Rules, FirstOwner: o.Settings.set.FirstOwner(),
 		TOTP:   account.TOTPConfig{Sealer: keys.codes, Away: keys.codes == nil, Issuer: appName},
-		Rights: Rights(), FailureKey: keys.failures, Logger: o.Log,
+		Mailer: o.Settings.set.Mailer(), Rights: Rights(), FailureKey: keys.failures, Logger: o.Log,
 	})
 	if err != nil {
 		return nil, errors.Join(err, s.limiter.Shutdown(ctx))

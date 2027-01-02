@@ -160,6 +160,13 @@ func (a *feed) run(ctx context.Context) {
 	}
 }
 
+// named reports that a machine or a kind of job has that name.
+func (a *feed) named(name string) bool {
+	c := a.config.Load()
+	return c != nil && (slices.ContainsFunc(c.Hosts, func(h config.Host) bool { return h.Name == name }) ||
+		slices.ContainsFunc(c.Profiles, func(p config.Profile) bool { return p.Name == name }))
+}
+
 // goesOn renews run's lease.
 func (a *feed) goesOn() {
 	now := time.Now()

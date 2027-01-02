@@ -31,16 +31,45 @@ type keyFile struct {
 	*sealed.KeyFile
 	// away is why nothing opens, without a code while the right key is there.
 	away status.KeyFile
+	// seen is the file when it was last found to hold the key of this manade, nil while it
+	// does not.
+	seen atomic.Pointer[os.FileInfo]
 	// made says that newKey has made it, and that the store may not have noted it yet.
 	made atomic.Bool
 	// unsure says that nobody could tell whether it is the right one.
 	unsure bool
 }
 
-// there reports that the file is in its place, also where nobody can look.
+// there reports that the file is in its place, also where nobody can look. One that went away,
+// or that somebody has written anew, counts once it holds the key of this manade: with another
+// one there the next start would lose it.
 func (k *keyFile) there() bool {
-	_, err := os.Lstat(k.away.Path)
-	return !errors.Is(err, fs.ErrNotExist)
+	at, err := os.Stat(k.away.Path)
+	if none := errors.Is(err, fs.ErrNotExist); none || k.away.Code != "" {
+		k.seen.Store(nil)
+		return !none
+	}
+	was := k.seen.Load()
+	if was != nil && (err != nil || os.SameFile(*was, at) && at.ModTime().Equal((*was).ModTime()) && at.Size() == (*was).Size()) {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), keyFileWait)
+	defer cancel()
+	lies, err := sealed.OpenKeyFileReadOnly(ctx, k.away.Path, sealed.WithLogger(slog.New(slog.DiscardHandler))) // the start has said who can read it
+	if err != nil || lies.KeyIDs() != k.Sealer().KeyIDs() {
+		k.seen.Store(nil)
+		return false
+	}
+	k.seen.Store(&at)
+	return true
+}
+
+// known is k with the file there as the one that holds its key.
+func (k *keyFile) known() *keyFile {
+	if at, err := os.Stat(k.away.Path); err == nil {
+		k.seen.Store(&at)
+	}
+	return k
 }
 
 // wrong is what is wrong with the file now. One that goes away while manade runs leaves the
@@ -82,15 +111,36 @@ func unusable(path, why string) *keyFile {
 	return &keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: health.KeyFileUnusable().Name, Path: path, Reason: why}}
 }
 
-// openKeys opens the key file at path. It makes one only at a first start, whose store
+// foundKey is the file at path as it lay there before the store was open, and why it did not
+// open.
+type foundKey struct {
+	*sealed.KeyFile
+	path string
+	err  error
+	// late says that it did not open in time.
+	late bool
+}
+
+// findKey opens the key file before the store, whose settings of the sign-in take the sealer
+// when they are made. Whether it is the right one only the store can say, in openKeys.
+func findKey(ctx context.Context, path string, log *slog.Logger) *foundKey {
+	within, cancel := context.WithTimeout(ctx, keyFileWait)
+	defer cancel()
+	f := &foundKey{path: path}
+	f.KeyFile, f.err = sealed.OpenKeyFile(within, path, sealed.WithLogger(log))
+	f.late = within.Err() != nil
+	return f
+}
+
+// openKeys judges the key file by st. It makes one only at a first start, whose store
 // holds nothing sealed: the disk with the old one may only be late, and a new key would
 // cost every sealed value. While the right one is not there, the control plane goes on
 // without a key. Another program that holds the file ends the start, since it may let go.
-func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logger) (*keyFile, error) {
+func openKeys(ctx context.Context, found *foundKey, st *store.Store, log *slog.Logger) (*keyFile, error) {
 	within, cancel := context.WithTimeout(ctx, keyFileWait)
 	defer cancel()
-	kf, err := sealed.OpenKeyFile(within, path, sealed.WithLogger(log))
-	if why := sealed.UnusableReason(err); why != "" && within.Err() == nil {
+	kf, path, err := found.KeyFile, found.path, found.err
+	if why := sealed.UnusableReason(err); why != "" && !found.late {
 		log.Error("store.key_file.unusable", keyFileAttrs(err, "detail", "the key file at KEY_PATH is there and manade cannot read a key out of it, so nothing sealed opens and no job starts: "+helps[why], "reason", why)...)
 		return unusable(path, why), nil
 	}
@@ -117,7 +167,7 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 		return away(health.KeyFileOlder())
 	case err != nil && there: // such as beside a damaged file, where the owner still has to sign in
 		log.Warn("store.key_file.unchecked", "detail", "the store could not be read for sealed values, so nobody knows whether the key file is the right one, and manade works with it", "error", err)
-		return &keyFile{KeyFile: kf, away: status.KeyFile{Path: path}, unsure: true}, nil
+		return (&keyFile{KeyFile: kf, away: status.KeyFile{Path: path}, unsure: true}).known(), nil
 	case there:
 	case err != nil || key.Sealed > 0:
 		said := []any{"detail", "there is no key file at KEY_PATH, and what is stored sealed needs it: stop manade, put it back and start manade. If it is lost for good, manade admin new-key makes another one", "sealed", key.Sealed}
@@ -133,7 +183,7 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 		}
 		log.Info("store.key_file.created", "detail", "it is at KEY_PATH; a backup holding it opens every sealed value, so encrypt it as you would an export")
 	}
-	return &keyFile{KeyFile: kf, away: status.KeyFile{Path: path}}, nil
+	return (&keyFile{KeyFile: kf, away: status.KeyFile{Path: path}}).known(), nil
 }
 
 // makeKey makes the key file kf and has st note its name.

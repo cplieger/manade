@@ -128,7 +128,7 @@ func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			saved.keys.Store(&keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: tc.away, Path: key}})
+			saved.keys.Store((&keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: tc.away, Path: key}}).known())
 			saved.serving.Store(new(func() bool { return !tc.closed }))
 			for range 5 {
 				if _, err := saved.Run(t.Context(), backup.ByKey, "a script"); err != nil {
@@ -210,7 +210,7 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 			}
 			var saved *copies
 			o := store.Options{Log: slog.New(slog.DiscardHandler)}
-			if o.SignIn, err = signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, o.Log); err != nil {
+			if o.SignIn, err = signin.NewSettings(func(ctx context.Context) bool { return saved.calls.Found(ctx) }, nil, o.Log); err != nil {
 				t.Fatal(err)
 			}
 			if st, err = store.Open(t.Context(), dir, o); err != nil {

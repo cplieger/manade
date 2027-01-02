@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -13,6 +14,8 @@ import (
 	"github.com/cplieger/access/accesswire"
 	wire "github.com/cplieger/access/accesswire/signin"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/access/mailsend"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
@@ -24,11 +27,14 @@ import (
 const appName = "manade"
 
 // Sections are the names of the sections of Settings.
-var Sections = []string{"address", "stay", "factors", "reach"}
+var Sections = []string{"address", "stay", "factors", "mail", "reach"}
+
+// pages are the pages that a link in a mail opens. There is one owner, so nobody is invited.
+var pages = mailsend.Pages{Password: "/signin#link="} //nolint:gosec // the address of a page
 
 // Settings are what the owner decides about the sign-in and the way into manade: the
 // address people open it by, how long they stay signed in, whether they need a second
-// factor, and which proxies it trusts. They lie in the file of the people, so they count
+// factor, the mail server for a forgotten password, and which proxies it trusts. They lie in the file of the people, so they count
 // also on a day on which manade's own file does not open.
 type Settings struct {
 	// Reach is the way in, on which the ports act.
@@ -41,8 +47,9 @@ type Settings struct {
 
 // NewSettings answers the settings of one store. older reports that something older lies
 // beside this manade, such as backups, which whoever sets it up could bring back; nil is
-// nothing.
-func NewSettings(older func(context.Context) bool, log *slog.Logger) (*Settings, error) {
+// nothing. seal is for the password of the mail server; without it none
+// is saved and the stored one does not open.
+func NewSettings(older func(context.Context) bool, seal *sealed.Sealer, log *slog.Logger) (*Settings, error) {
 	s := &Settings{renamed: make(chan struct{}, 1), log: cmp.Or(log, slog.Default())}
 	var err error
 	if s.Reach, err = reachapi.New(&reachapi.Config{
@@ -52,7 +59,7 @@ func NewSettings(older func(context.Context) bool, log *slog.Logger) (*Settings,
 		return nil, fmt.Errorf("signin: %w", err)
 	}
 	if s.set, err = wire.New(wire.Config{
-		App: appName, Title: appName, ReadRight: access.RightSettings, Logger: log,
+		App: appName, Title: appName, ReadRight: access.RightSettings, Logger: log, Pages: pages, Sealer: cmp.Or(seal, new(sealed.Sealer)),
 		Rules:    account.Rules{SetupTokenRequired: codeNeeded(older), KeyPrefix: "manade_"},
 		Sections: []settings.Definition{s.Reach.Definition()}, Rows: []settingsapi.Row{s.Reach.Row()}, Landed: s.Reach.Apply,
 		Named: func(wire.Address) {
@@ -115,7 +122,20 @@ func (s *Settings) Adapter(people *account.Service, own settingsapi.Set) (*httpw
 	return s.set.Adapter(people, own)
 }
 
-// Conditions are the sections with a stored value that this version does not take.
+// Close ends the sending of mails. Whoever still waits for one asks again.
+func (s *Settings) Close(ctx context.Context) error { return s.set.Shutdown(ctx) }
+
+// Stored are all sections as their file holds them.
+func (s *Settings) Stored() *settings.Settings { return s.set.Settings() }
+
+// ConditionCodes are what Conditions can name. What accesswire says of a login service is not
+// among them, since manade has none.
+func ConditionCodes() health.Codes {
+	return append(settings.ConditionCodes(), slices.DeleteFunc(accesswire.ConditionCodes(), func(c health.Code) bool { return c.Name != "mail_failing" })...)
+}
+
+// Conditions are the sections with a stored value that this version does not take, and a mail
+// server that takes no mail.
 func (s *Settings) Conditions(ctx context.Context) ([]health.Condition, error) {
 	return s.set.Conditions(ctx)
 }
