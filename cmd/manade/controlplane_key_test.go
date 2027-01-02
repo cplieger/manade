@@ -141,6 +141,11 @@ func TestWithoutItsKeyFile(t *testing.T) {
 		if err := os.Remove(key); err != nil {
 			t.Fatal(err)
 		}
+		t.Setenv("DATA_DIR", dir)
+		var said bytes.Buffer
+		if code := runStore([]string{"reset", "manade", "accounts"}, &said, &said); code == 0 || !strings.Contains(said.String(), "Do not stop it") {
+			t.Errorf("the command on the server ends with %d and says %q, want that nobody stops manade now", code, &said)
+		}
 		start := map[string]string{"return_to": person.base + "/apps"}
 		refusal(t, asks.call(t, http.MethodPost, "/api/connections/start-app", start), http.StatusServiceUnavailable, "key_file_missing")
 		if err := os.WriteFile(key, right, 0o600); err != nil {
