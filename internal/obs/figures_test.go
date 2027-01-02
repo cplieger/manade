@@ -27,7 +27,7 @@ func logged(t *testing.T, form slogx.Format) (lines []string) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		var out bytes.Buffer
-		h, _ := slogx.NewHandler(slogx.Options{Output: &out, Format: form})
+		h, _, _ := slogx.NewHandler(slogx.Options{Output: &out, Format: form})
 		log := slog.New(h)
 		for _, msg := range startLines {
 			log.Info(msg)

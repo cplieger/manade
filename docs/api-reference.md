@@ -367,6 +367,7 @@ Version\: `1.0`
   - [Shape `LogActorView`](#shape-logactorview)
   - [Shape `LogClassView`](#shape-logclassview)
   - [Shape `LogEntryView`](#shape-logentryview)
+  - [Shape `LogFormat`](#shape-logformat)
   - [Shape `LogInput`](#shape-loginput)
   - [Shape `LogLevel`](#shape-loglevel)
   - [Shape `LogOrder`](#shape-logorder)
@@ -9560,7 +9561,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"jobs_held"`, `"api_closed"`, `"store_unreadable"`, `"data_reach_wide"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"settings_unconfirmed"`, `"settings_invalid"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, or a value a later version adds
+Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"jobs_held"`, `"api_closed"`, `"data_reach_wide"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_older"`, `"key_file_unusable"`, `"key_file_gone"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"settings_unconfirmed"`, `"settings_invalid"`, `"store_unreadable"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, or a value a later version adds
 
 ### Shape `Connection`
 
@@ -11120,6 +11121,7 @@ Members of Log
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `format` | [`LogFormat`](#shape-logformat) | yes | |
 | `level` | [`LogLevel`](#shape-loglevel) | yes | |
 
 ### Shape `LogActorView`
@@ -11181,6 +11183,10 @@ Members of LogEntryView
 | `user_id` | integer | no | `1` to `9007199254740991` |
 | `username` | string | no | |
 
+### Shape `LogFormat`
+
+Type\: one of `"json"`, `"text"`
+
 ### Shape `LogInput`
 
 A member not listed here is refused.
@@ -11189,6 +11195,7 @@ Members of LogInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `format` | [`LogFormat`](#shape-logformat) | yes | |
 | `level` | [`LogLevel`](#shape-loglevel) | yes | |
 
 ### Shape `LogLevel`

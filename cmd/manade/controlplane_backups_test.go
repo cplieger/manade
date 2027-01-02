@@ -101,10 +101,15 @@ func makeOwner(t *testing.T, out *syncBuffer, dataDir string) *caller {
 // ones goes for it.
 func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 	for name, tc := range map[string]struct {
-		away   string
-		closed bool
-		want   int
-	}{"all is well": {"", false, 3}, "the key file is missing": {"key_file_missing", false, 5}, "the API is closed": {"", true, 5}} {
+		away         string
+		gone, closed bool
+		want         int
+	}{
+		"all is well":             {want: 3},
+		"the key file is missing": {away: "key_file_missing", gone: true, want: 5},
+		"the key file is gone":    {gone: true, want: 5},
+		"the API is closed":       {closed: true, want: 5},
+	} {
 		t.Run(name, func(t *testing.T) {
 			dir, o := t.TempDir(), store.Options{Log: slog.New(slog.DiscardHandler)}
 			st, err := store.Open(t.Context(), dir, o)
@@ -117,7 +122,13 @@ func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 				t.Fatal(err)
 			}
 			saved.opened(t.Context(), st, o.Log)
-			saved.keys.Store(&keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: tc.away}})
+			key := filepath.Join(dir, "manade.key")
+			if !tc.gone {
+				if err := os.WriteFile(key, []byte("a key"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			saved.keys.Store(&keyFile{KeyFile: &sealed.KeyFile{}, away: status.KeyFile{Code: tc.away, Path: key}})
 			saved.serving.Store(new(func() bool { return !tc.closed }))
 			for range 5 {
 				if _, err := saved.Run(t.Context(), backup.ByKey, "a script"); err != nil {
@@ -129,6 +140,35 @@ func TestNoBackupGoesWhileNobodyCanSignIn(t *testing.T) {
 				t.Errorf("%d files stay, %v; want %d of each", len(f.Backups), err, tc.want)
 			}
 		})
+	}
+}
+
+// A start at which the store did not open writes down that nobody can sign in, and reports no
+// night as late for it.
+func TestTheNoteOfAnOutage(t *testing.T) {
+	dir := t.TempDir()
+	saved, err := newCopies(dir, &store.Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(dir, store.Folder)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() { defer close(ended); saved.note(ctx) }()
+	for wait := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(folder, "keep-all.json")); err == nil {
+			break
+		} else if time.Now().After(wait) {
+			t.Fatal(err)
+		}
+	}
+	stop()
+	<-ended
+	if got := saved.State(time.Now().Add(72 * time.Hour)).Conditions; len(got) != 0 {
+		t.Errorf("after three days without a store %+v are wrong with its backups, want nothing", got)
 	}
 }
 

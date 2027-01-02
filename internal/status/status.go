@@ -3,7 +3,6 @@ package status
 import (
 	"cmp"
 	"context"
-	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -38,8 +37,8 @@ type KeyFile struct {
 // Facts are what the conditions are derived from, all read at one time.
 type Facts struct {
 	Known *store.Overview
-	// Files is how each file of the store is, by its name.
-	Files map[string]sqlitestore.State
+	// Store is what is wrong with the files of the store.
+	Store []health.Condition
 	// Reach is who besides manade's own user can get at each folder that holds data.
 	Reach map[string]*filesafe.Reach
 	// Backups is how the backups of the store stand.
@@ -54,9 +53,9 @@ type Facts struct {
 	APIClosed bool
 	// KeyFile is what is wrong with the key file.
 	KeyFile KeyFile
-	// SignIn is what is wrong with the settings of the sign-in, and Unasked the codes that
-	// nobody could ask for now.
-	SignIn  []health.Condition
+	// SignIn is what is wrong with the settings of the sign-in.
+	SignIn []health.Condition
+	// Unasked are the codes that nobody could ask for now.
 	Unasked []string
 }
 
@@ -150,33 +149,18 @@ func (w *Watch) found(f *Facts) []health.Condition {
 	if !f.behind() { // else it may still be so, and whoever is told must not hear that it is over
 		w.judged = byPool(f)
 	}
-	unasked := slices.Clone(f.Unasked)
-	for _, s := range f.Files {
-		unasked = append(unasked, s.Unasked...)
-	}
-	return w.known.Fill(append(derive(f), w.judged...), unasked...)
+	return w.known.Fill(append(derive(f), w.judged...), f.Unasked...)
 }
 
 // unread answers what is wrong where the store cannot be read, for err: that, what f knows
 // without it, and what was wrong before of all the rest.
 func (w *Watch) unread(f *Facts, err error) []health.Condition {
 	all := beside(f)
-	all.add(codeStoreUnreadable, "", time.Time{})
-	all[len(all)-1].Unhealthy = true // no job starts
-	damaged := func(c health.Condition) bool { return c.Code == sqlitestore.CondDamaged && c.ID == store.File }
-	if errors.Is(err, sqlitestore.ErrDamaged) && !slices.ContainsFunc(all, damaged) {
-		all.add(sqlitestore.CondDamaged, store.File, time.Time{})
+	if !slices.ContainsFunc(all, func(c health.Condition) bool { return c.Code == sqlitestore.CondUnreadable && c.ID == store.File }) {
+		all = append(all, sqlitestore.Unreadable(store.File, time.Time{}, err)) // it has opened, and takes no read now
 	}
-	asked := slices.Concat(httpserver.ConditionCodes(), backup.ConditionCodes()).Names()
-	if len(f.Files) > 0 {
-		asked = append(asked, sqlitestore.ConditionCodes().Names()...)
-	}
-	// Only a read that works again says that the file is not damaged.
-	unasked := []string{sqlitestore.CondDamaged}
-	for _, s := range f.Files {
-		unasked = append(unasked, s.Unasked...)
-	}
-	asked = slices.DeleteFunc(asked, func(code string) bool { return slices.Contains(unasked, code) })
+	asked := slices.Concat(httpserver.ConditionCodes(), backup.ConditionCodes(), sqlitestore.ConditionCodes()).Names()
+	asked = slices.DeleteFunc(asked, func(code string) bool { return slices.Contains(f.Unasked, code) })
 	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed), health.KeyFileMissing().Name, health.KeyFileForeign().Name, health.KeyFileOlder().Name, health.KeyFileUnusable().Name, health.KeyFileGone().Name)
 	return w.known.Fill(all, slices.DeleteFunc(Codes.Names(), func(code string) bool { return slices.Contains(asked, code) })...)
 }
@@ -201,7 +185,7 @@ func (w *Watch) since(all []health.Condition) []health.Condition {
 
 // things are the ids of what the settings name and the keys reach, by what a code is about.
 func (f *Facts) things() map[string][]string {
-	set, out := f.Known.Settings.Settings, map[string][]string{subjectFile: slices.Collect(maps.Keys(f.Files)), subjectSection: slices.Concat(f.Known.Settings.Sections, signin.Sections)}
+	set, out := f.Known.Settings.Settings, map[string][]string{subjectFile: {store.File, store.AccountsFile}, subjectSection: slices.Concat(f.Known.Settings.Sections, signin.Sections)}
 	for name := range f.Reach {
 		out[codeDataReach.Subject] = append(out[codeDataReach.Subject], folderID(name))
 	}
@@ -292,10 +276,7 @@ func derive(f *Facts) conditions {
 
 // beside answers what is wrong by what f knows without the store.
 func beside(f *Facts) conditions {
-	cs := conditions(slices.Concat(f.Ports, f.Backups.Conditions, f.SignIn))
-	for _, s := range f.Files {
-		cs = append(cs, s.Conditions...)
-	}
+	cs := conditions(slices.Concat(f.Ports, f.Backups.Conditions, f.SignIn, f.Store))
 	if k := f.KeyFile; k.Code != "" {
 		facts := cs.add(ConditionCode(k.Code), "", time.Time{})
 		facts.SetText("path", health.Text(k.Path))

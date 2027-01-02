@@ -458,6 +458,7 @@ func (a *feed) settings(ctx context.Context) (s *pool.Settings, changed bool, er
 	a.places.Store(places)
 	if a.last == nil || a.last.revision != now.revision {
 		a.r.level.Set(set.Log.Level.Slog())
+		a.r.form.Set(set.Log.Format.Slog())
 		a.stopped = stoppedBy(known.Settings, a.r.log)
 	}
 	changed = a.last == nil || a.last.revision != now.revision || a.last.confirmed != now.confirmed || !maps.Equal(a.last.sides, now.sides) || !reflect.DeepEqual(a.last.scopes, now.scopes) || !reflect.DeepEqual(a.last.repos, now.repos) || !slices.Equal(a.last.out, now.out)

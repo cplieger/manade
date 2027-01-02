@@ -27,8 +27,9 @@ const Folder = "sqlite-live"
 
 const (
 	// File is the file of manade's own rows.
-	File         = "manade"
-	accountsFile = "accounts"
+	File = "manade"
+	// AccountsFile is the file of who may use manade.
+	AccountsFile = "accounts"
 	// backups is the folder of the backups under DATA_DIR.
 	backups = "backups"
 )
@@ -108,11 +109,27 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	if s.db, err = set.DB(File); err != nil {
 		s.fault = fault{err}
 	}
-	s.people, s.noPeople = set.DB(accountsFile)
+	s.people, s.noPeople = set.DB(AccountsFile)
 	if s.fault != nil && s.noPeople != nil {
-		return nil, errors.Join(s.fault, set.Close(ctx))
+		return nil, &openError{error: errors.Join(s.fault, set.Close(ctx)), accounts: s.noPeople}
 	}
 	return s, nil
+}
+
+// openError is the one of manade's own rows where neither file opens.
+type openError struct {
+	error
+	accounts error
+}
+
+func (e *openError) Unwrap() error { return e.error }
+
+// Unopened answers what of err, the answer of Open, is about that file.
+func Unopened(err error, file string) error {
+	if e, both := errors.AsType[*openError](err); both && file == AccountsFile {
+		return e.accounts
+	}
+	return err
 }
 
 // signs are what a lost store has left outside of its own folder.
@@ -130,7 +147,7 @@ func configOf(dataDir string, o *Options, sections *settings.Sections) sqlitesto
 	return sqlitestore.Config{
 		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: cmp.Or(o.Log, slog.Default()), Signs: o.signs(),
 		Files: []sqlitestore.File{
-			{Name: accountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part, o.SignIn.Part()}},
+			{Name: AccountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part, o.SignIn.Part()}},
 			{Name: File, Parts: []sqlitestore.Part{sections.Part(), settingsapi.Part(), part}},
 		},
 	}

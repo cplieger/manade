@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/memlimit"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
@@ -88,7 +89,7 @@ func notStarted(log *slog.Logger, stage string, err error, more ...any) int {
 // starting while the store opens and draining until the pool has shut down.
 func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	failed := measure.NewErrorsLogged()
-	level := logTo(stderr, func(event string) { failed.Inc(event) })
+	level, form := logAs(stderr, slogx.JSON, func(event string) { failed.Inc(event) })
 	log := slog.Default()
 	memlimit.Set(memlimit.Config{Logger: log, Beside: storeFiles * sqlitestore.MemoryPerFile})
 	said := status.NewLog(log)
@@ -104,7 +105,7 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	}
 	opsCtx, stopOps := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopOps()
-	r := &cpRun{cfg: cfg, metrics: m, health: hc, said: said, log: log, level: level}
+	r := &cpRun{cfg: cfg, metrics: m, health: hc, said: said, log: log, level: level, form: form}
 	ops, err := httpserver.ListenOps(opsCtx, httpserver.OpsConfig{
 		Metrics: m.Handler(), Healthz: hc.handler(), Readyz: hc.readyz(), Logger: log,
 		Setting: "OPS_LISTEN_ADDR", Addr: cfg.OpsAddr, HostPolicy: r.monitoring,
@@ -186,8 +187,9 @@ type cpRun struct {
 	log *slog.Logger
 	// said has the conditions as they were last looked at.
 	said *health.ConditionLog
-	// level is what log writes at least, info until the settings say.
+	// level is what log writes at least, and form how: info and JSON until the settings say.
 	level *slog.LevelVar
+	form  *slogx.FormatVar
 	// ports are the API's, once they are open.
 	ports atomic.Pointer[httpserver.Ports]
 }
@@ -272,7 +274,7 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 	}
 	saved.serving.Store(new(ports.serving))
 	*ends = append(*ends, func(ctx context.Context) error { ports.end(ctx, r.log); return nil })
-	parts = append(parts, part("status", watch.Run))
+	parts = append(parts, part("status", watch.Run), part("backups", saved.note))
 	if ports.ports != nil {
 		parts = append(parts, lifecycle.Part{Name: "api", Run: ports.run})
 	}
