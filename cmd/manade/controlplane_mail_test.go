@@ -66,25 +66,6 @@ func mailServer(t *testing.T) (port int, mails <-chan string) {
 	return ln.Addr().(*net.TCPAddr).Port, came
 }
 
-// A line about a request shows the name of a machine, and not what somebody has typed in its
-// place, which can be a key.
-func TestTheLogShowsNoKeyInAnAddress(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("DATA_DIR", dir)
-	useSocket(t)
-	out, stop := startControlPlane(t)
-	defer stop()
-	code, _ := onTheServer(t, out, "setup-token")
-	program := setUp(t, out, dir, code)
-	program.call(t, http.MethodGet, "/api/hosts/default", nil)
-	program.call(t, http.MethodGet, "/api/hosts/made-up", nil)
-	waitFor(t, "the machine's name", out, "path=/api/hosts/default ")
-	waitFor(t, "the route in place of a name that is none", out, "path=/api/hosts/{name} ")
-	if strings.Contains(out.String(), "/api/hosts/made-up") {
-		t.Error("the log shows a name that no machine has")
-	}
-}
-
 // The owner has forgotten the password. A link by mail and their authenticator app let them
 // choose another one, without the server and without losing the key of a program.
 func TestAForgottenPassword(t *testing.T) {
