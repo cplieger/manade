@@ -101,7 +101,7 @@ person "$API/backups/runs" | jq -r '.runs[] | [.run, .made] | @tsv'
 person "$API/backups/restore" -H "Account-Expect: $WHO" -d '{"run": "20260131T020000Z-0123456789ab"}' | jq .
 ```
 
-manade then restarts by itself, which needs `restart: unless-stopped` in the start file. Afterwards, `change` in [`backups.state`](api-reference.md#get-apibackupsstate-backupsstate) says how it went. If it has `refused`, nothing changed. manade forgets the request if it does not start within an hour.
+manade then restarts by itself, which needs a `restart` line in the start file, such as `restart: unless-stopped`. Afterwards, `change` in [`backups.state`](api-reference.md#get-apibackupsstate-backupsstate) says how it went. If it has `refused`, nothing changed. manade forgets the request if it does not start within an hour.
 
 To bring back the settings alone, without a restart, use [`backups.settings`](api-reference.md#post-apibackupssettings-backupssettings).
 
